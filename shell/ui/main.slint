@@ -163,16 +163,19 @@ export component AppWindow inherits Window {
         else { rotwrap.into-switcher(); }
     }
 
-    rotwrap := Rectangle {
+    // The screen turn: this outer element turns, the one inside keeps the
+    // interface as one saved picture while it turns. With the turn and the
+    // saved picture on the same element the picture was drawn again on
+    // every frame (40-47 ms a frame on the Mali-T830)
+    rotturn := Rectangle {
     width: root.width; height: root.height;
     transform-rotation: Shell.rot-from * 1deg;
     transform-scale: Shell.rot-scale;
-    // no cached layer while turning: on the Mali-T830 turning a saved
-    // 1200 x 1920 picture took 40-47 ms a frame, drawing the interface
-    // turned (with its animations held still) about 12
-    cache-rendering-hint: false;
     animate transform-rotation { duration: Shell.rot-snap ? 0ms : 360ms; easing: cubic-bezier(0.2, 0.0, 0.0, 1.0); }
     animate transform-scale { duration: Shell.rot-snap ? 0ms : 360ms; easing: cubic-bezier(0.2, 0.0, 0.0, 1.0); }
+    rotwrap := Rectangle {
+    width: root.width; height: root.height;
+    cache-rendering-hint: Shell.rotating;
     // How much the home is dimmed under an app window (0..0.85)
     property <float> dim-a: (Shell.app-open || Shell.screen == ScreenId.switcher) ? 0.85 * (1 - root.drag-p) : 0;
     animate dim-a { duration: root.dragging ? 0ms : Theme.slow; easing: Theme.ease; }
@@ -1077,6 +1080,7 @@ export component AppWindow inherits Window {
     if Sys.night-alpha > 0.001 && !Shell.capturing: Rectangle {
         background: #ffa64d.with-alpha(Sys.night-alpha);
         animate background { duration: 1200ms; easing: Theme.ease; }
+    }
     }
     }
 }
