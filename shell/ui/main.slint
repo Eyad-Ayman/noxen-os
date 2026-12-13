@@ -167,7 +167,10 @@ export component AppWindow inherits Window {
     width: root.width; height: root.height;
     transform-rotation: Shell.rot-from * 1deg;
     transform-scale: Shell.rot-scale;
-    cache-rendering-hint: Shell.rotating;
+    // no cached layer while turning: on the Mali-T830 turning a saved
+    // 1200 x 1920 picture took 40-47 ms a frame, drawing the interface
+    // turned (with its animations held still) about 12
+    cache-rendering-hint: false;
     animate transform-rotation { duration: Shell.rot-snap ? 0ms : 360ms; easing: cubic-bezier(0.2, 0.0, 0.0, 1.0); }
     animate transform-scale { duration: Shell.rot-snap ? 0ms : 360ms; easing: cubic-bezier(0.2, 0.0, 0.0, 1.0); }
     // How much the home is dimmed under an app window (0..0.85)
