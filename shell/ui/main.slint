@@ -121,7 +121,7 @@ component NavKey inherits Rectangle {
 }
 
 export component AppWindow inherits Window {
-    title: @tr("Cheip OS");
+    title: @tr("NOXEN OS");
     preferred-width: 360px;
     preferred-height: 640px;
     background: Theme.surface;
@@ -1007,7 +1007,7 @@ export component AppWindow inherits Window {
         init => { self.opacity = 1; }
         animate opacity { duration: 260ms; easing: Theme.ease; }
         TouchArea { }
-        CheipLoader { x: (parent.width - 64px) / 2; y: parent.height / 2 - 60px; size: 64px; tint: #9ef2e0; }
+        CheipLoader { x: (parent.width - 64px) / 2; y: parent.height / 2 - 60px; size: 64px; tint: #b9a6ff; }
         Text {
             y: parent.height / 2 + 22px; width: parent.width; horizontal-alignment: center;
             text: Shell.powering == "reboot" ? @tr("Restarting") : @tr("Powering off");
@@ -1029,7 +1029,7 @@ export component AppWindow inherits Window {
             Icon { x: (parent.width - 36px) / 2; y: 46px; d: Icons.restart-f; size: 36px; tint: Theme.on-primary-container; }
             Text {
                 y: 118px; width: parent.width; horizontal-alignment: center;
-                text: @tr("Cheip OS ") + Sys.update-version + @tr(" is ready");
+                text: @tr("NOXEN OS ") + Sys.update-version + @tr(" is ready");
                 color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 500;
             }
             Text {

@@ -81,7 +81,7 @@ fn options(ui: &AppWindow, id: &str) -> Vec<OptRow> {
             choice("clock_snooze", "Snooze", "How long an alarm waits before ringing again", &["5 minutes", "10 minutes", "15 minutes"], num("clock_snooze", 1)),
         ],
         "mail" => vec![
-            switch("mail_sig", "Signature", "Adds \"Sent from Cheip OS\" under what you write", pref("mail_sig").as_deref() == Some("1")),
+            switch("mail_sig", "Signature", "Adds \"Sent from NOXEN OS\" under what you write", pref("mail_sig").as_deref() == Some("1")),
             choice("mail_check", "Check for new mail", "A notification when mail arrives. It uses a little battery and data", &["Off", "Every 15 minutes", "Every hour"], num("mail_check", 0)),
             choice("mail_count", "Messages to load", "More takes longer to open a folder", &["20", "40", "80"], num("mail_count", 1)),
             action("mail_signout", "Sign out", "Removes the account and its password from this device"),
@@ -144,7 +144,7 @@ pub fn show(ui: &AppWindow, id: &str) {
     g.set_about(info.about.clone().into());
     g.set_whatsnew(info.new.clone().into());
     let fixed = FIXED_APPS.contains(&id);
-    let mut facts = format!("Part of Cheip OS {}. Updates arrive with Cheip OS updates", controller::VERSION);
+    let mut facts = format!("Part of NOXEN OS {}. Updates arrive with NOXEN OS updates", controller::VERSION);
     if let Some(u) = &up {
         facts = format!("Version {} is ready: {}. {}", u.version, if u.new.is_empty() { "fixes and improvements" } else { u.new.as_str() }, facts);
     }
@@ -349,7 +349,7 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
     g.on_update(|| {
         let Some(ui) = controller::ui_handle() else { return };
         controller::start_os_update(&ui);
-        controller::toast(&ui, "Updating with Cheip OS");
+        controller::toast(&ui, "Updating with NOXEN OS");
         ui.global::<AppOpts>().set_has_update(false);
     });
 }

@@ -321,7 +321,7 @@ fn sys_item(ui: &AppWindow, id: &str, name: &str, os_busy: bool, os_p: f32) -> S
     let (action, busy, progress) = if gone {
         ("Install", false, 0.0)
     } else if up.is_some() && os_busy {
-        (if controller::apps_release() { "Updating" } else { "Updating with Cheip OS" }, true, os_p)
+        (if controller::apps_release() { "Updating" } else { "Updating with NOXEN OS" }, true, os_p)
     } else if up.is_some() {
         ("Update", false, 0.0)
     } else {
@@ -747,7 +747,7 @@ pub fn open_detail(ui: &AppWindow, id: &str) {
         g.set_detail_desc(desc.into());
         g.set_detail_meta(
             format!(
-                "Version {}  ·  Cheip Studio  ·  {}  ·  Updates come with Cheip OS",
+                "Version {}  ·  NOXEN  ·  {}  ·  Updates come with NOXEN OS",
                 info.version,
                 if FIXED_APPS.contains(&sid) { "Built in" } else { "Can be removed" }
             )
@@ -950,7 +950,7 @@ pub fn wire(ui: &AppWindow) {
             } else if crate::appinfo::update(sys_id).is_some() {
                 if ui.global::<crate::Sys>().get_update_progress() < 0.0 {
                     controller::start_os_update(&ui);
-                    controller::toast(&ui, if controller::apps_release() { "Downloading the update" } else { "Updating with Cheip OS" });
+                    controller::toast(&ui, if controller::apps_release() { "Downloading the update" } else { "Updating with NOXEN OS" });
                 }
             } else {
                 let w = ui.window().size().to_logical(ui.window().scale_factor());

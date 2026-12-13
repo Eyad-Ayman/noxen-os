@@ -8,7 +8,7 @@ export component BootSplash inherits Rectangle {
     // 0 dark, 1 bloom, 2 wordmark, 3 leaving, 4 gone
     property <int> phase: 0;
     property <int> beat: 0;
-    background: #0a0d0c;
+    background: #0b0a14;
     visible: self.phase < 4;
     opacity: self.phase >= 3 ? 0 : 1;
     animate opacity { duration: 480ms; easing: ease-in-out; }
@@ -60,7 +60,7 @@ export component BootSplash inherits Rectangle {
     Text {
         x: 0; width: root.width;
         y: root.cy - self.height / 2;
-        text: "C";
+        text: "N";
         horizontal-alignment: center;
         font-family: Theme.display; font-weight: 700; font-size: root.logo * 0.5;
         color: Theme.on-primary;
@@ -72,7 +72,7 @@ export component BootSplash inherits Rectangle {
     Text {
         x: 0; width: root.width;
         y: root.cy + root.logo * 1.05 + (root.phase >= 2 ? 0px : 24px);
-        text: @tr("Cheip OS");
+        text: @tr("NOXEN OS");
         horizontal-alignment: center;
         font-family: Theme.display; font-weight: 700; font-size: 34px;
         letter-spacing: -0.5px;

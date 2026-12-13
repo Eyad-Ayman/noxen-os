@@ -739,8 +739,8 @@ msgid " is doing, updated every few seconds"
 msgstr " ، يتحدث كل بضع ثوانٍ"
 
 #: shell/ui/main.slint:124 shell/ui/settings.slint:362 shell/ui/splash.slint:74
-msgid "Cheip OS"
-msgstr "Cheip OS"
+msgid "NOXEN OS"
+msgstr "NOXEN OS"
 
 #: shell/ui/main.slint:770
 msgid "Write an answer"
@@ -767,8 +767,8 @@ msgid "Powering off"
 msgstr "جارٍ إيقاف التشغيل"
 
 #: shell/ui/main.slint:1026 shell/ui/screens.slint:2324 shell/ui/settings.slint:335
-msgid "Cheip OS "
-msgstr "Cheip OS "
+msgid "NOXEN OS "
+msgstr "NOXEN OS "
 
 #: shell/ui/main.slint:1026
 msgid " is ready"
@@ -2175,8 +2175,8 @@ msgid "Changing language…"
 msgstr "جارٍ تغيير اللغة…"
 
 #: shell/ui/setup.slint:96
-msgid "Welcome to Cheip OS"
-msgstr "أهلًا بك في Cheip OS"
+msgid "Welcome to NOXEN OS"
+msgstr "أهلًا بك في NOXEN OS"
 
 #: shell/ui/setup.slint:102
 msgid "Let's set your time zone, the date and the time. It takes ten seconds."
@@ -2299,8 +2299,8 @@ msgid "Up to date"
 msgstr "محدّث"
 
 #: shell/ui/store.slint:180
-msgid "Cheip OS checks for app updates every few hours"
-msgstr "يبحث Cheip OS عن تحديثات التطبيقات كل بضع ساعات"
+msgid "NOXEN OS checks for app updates every few hours"
+msgstr "يبحث NOXEN OS عن تحديثات التطبيقات كل بضع ساعات"
 
 #: shell/ui/store.slint:198 shell/src/controller.rs:148
 msgid "Store"
@@ -3619,8 +3619,8 @@ msgid "Pick a JPG or PNG picture"
 msgstr "اختر صورة JPG أو PNG"
 
 #: apps/novagram/src/ui.rs:1385
-msgid "Voice messages play in Novagram on Cheip OS"
-msgstr "الرسائل الصوتية تعمل في Novagram على Cheip OS"
+msgid "Voice messages play in Novagram on NOXEN OS"
+msgstr "الرسائل الصوتية تعمل في Novagram على NOXEN OS"
 
 #: apps/novagram/src/ui.rs:1451
 msgid "The microphone recorded nothing"
@@ -3767,8 +3767,8 @@ msgid "Checking for updates"
 msgstr "جارٍ البحث عن تحديثات"
 
 #: shell/src/ctl_appopts.rs:352
-msgid "Updating with Cheip OS"
-msgstr "جارٍ التحديث مع Cheip OS"
+msgid "Updating with NOXEN OS"
+msgstr "جارٍ التحديث مع NOXEN OS"
 
 #: shell/src/ctl_audio.rs:397
 msgid "No stations found. Check the connection"
@@ -3879,8 +3879,8 @@ msgid "The microphone could not start"
 msgstr "تعذّر تشغيل الميكروفون"
 
 #: shell/src/ctl_settings.rs:369
-msgid "Cheip OS is made with people who port it to their phones, build apps, translate and test. Thank you!"
-msgstr "Cheip OS مصنوع مع أشخاص ينقلونه إلى هواتفهم، ويصنعون التطبيقات، ويترجمون ويختبرون. شكرًا لكم!"
+msgid "NOXEN OS is made with people who port it to their phones, build apps, translate and test. Thank you!"
+msgstr "NOXEN OS مصنوع مع أشخاص ينقلونه إلى هواتفهم، ويصنعون التطبيقات، ويترجمون ويختبرون. شكرًا لكم!"
 
 #: shell/src/ctl_settings.rs:622
 msgid "Wi-Fi on"
@@ -4335,8 +4335,8 @@ msgid "USB repair access"
 msgstr "وصول الإصلاح عبر USB"
 
 #: shell/src/ctl_settings.rs:880
-msgid "Lets the Cheip OS developer connect over the USB cable with his key, to fix this phone. From the next start"
-msgstr "يسمح لمطور Cheip OS بالاتصال عبر كابل USB بمفتاحه، لإصلاح هذا الجهاز. من التشغيل القادم"
+msgid "Lets the NOXEN OS developer connect over the USB cable with his key, to fix this phone. From the next start"
+msgstr "يسمح لمطور NOXEN OS بالاتصال عبر كابل USB بمفتاحه، لإصلاح هذا الجهاز. من التشغيل القادم"
 
 #: shell/src/ctl_settings.rs:890
 msgid "This device"
@@ -4363,8 +4363,8 @@ msgid "Software"
 msgstr "البرمجيات"
 
 #: shell/src/ctl_settings.rs:898
-msgid "Cheip OS version"
-msgstr "إصدار Cheip OS"
+msgid "NOXEN OS version"
+msgstr "إصدار NOXEN OS"
 
 #: shell/src/ctl_settings.rs:900
 msgid "Kernel"
@@ -4427,8 +4427,8 @@ msgid "About phone"
 msgstr "حول الجهاز"
 
 #: shell/src/ctl_settings.rs:1224
-msgid "Cheip phone"
-msgstr "جهاز Cheip"
+msgid "NOXEN phone"
+msgstr "جهاز NOXEN"
 
 #: shell/src/ctl_settings.rs:750
 msgid "Security & privacy"
@@ -4478,3 +4478,21 @@ msgstr "السماعات ورقم الهاتف"
 msgid "This phone has a 32-bit processor"
 msgstr "هذا الجهاز به معالج 32-بت"
 
+
+msgid "Based on Cheip OS"
+msgstr "مبني على Cheip OS"
+
+msgid "Made by"
+msgstr "صُنع بواسطة"
+
+msgid "The Cheip OS team"
+msgstr "فريق Cheip OS"
+
+msgid "Hide the Cheip OS team"
+msgstr "إخفاء فريق Cheip OS"
+
+msgid "The people who build Cheip OS, which NOXEN OS is made from"
+msgstr "الأشخاص الذين يصنعون Cheip OS، الذي بُني عليه NOXEN OS"
+
+msgid "Cheip OS is made with people who port it to their phones, build apps, translate and test. Thank you!"
+msgstr "Cheip OS مصنوع مع أشخاص ينقلونه إلى هواتفهم، ويصنعون التطبيقات، ويترجمون ويختبرون. شكرًا لكم!"

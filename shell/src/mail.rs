@@ -976,7 +976,7 @@ pub fn build(acc: &Account, o: &Outgoing) -> Vec<u8> {
         m.push_str(&format!("In-Reply-To: {}\r\n", o.in_reply_to));
         m.push_str(&format!("References: {}\r\n", if o.references.is_empty() { o.in_reply_to.clone() } else { format!("{} {}", o.references, o.in_reply_to) }));
     }
-    m.push_str("MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\nUser-Agent: Cheip OS Mail\r\n\r\n");
+    m.push_str("MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\nUser-Agent: NOXEN OS Mail\r\n\r\n");
     let body = o.body.replace("\r\n", "\n").replace('\n', "\r\n");
     let enc = b64(body.as_bytes());
     for chunk in enc.as_bytes().chunks(76) {

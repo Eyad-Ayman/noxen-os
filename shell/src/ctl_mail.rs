@@ -611,7 +611,7 @@ fn send(ui: &AppWindow, to: String, cc: String, bcc: String, subject: String, bo
     let (irt, refs) = V.with(|v| (v.borrow().reply_id.clone(), v.borrow().reply_refs.clone()));
     let sent_box = V.with(|v| v.borrow().boxes.iter().find(|f| f.kind == "sent").map(|f| f.raw.clone()));
     // the signature, when turned on in the app's settings
-    let body = if pref("mail_sig").as_deref() == Some("1") { format!("{}\n\n-- \nSent from Cheip OS", body.trim_end()) } else { body };
+    let body = if pref("mail_sig").as_deref() == Some("1") { format!("{}\n\n-- \nSent from NOXEN OS", body.trim_end()) } else { body };
     crate::bg(move || {
         let out = mail::Outgoing { to: rcpt.clone(), cc: cc.clone(), subject, body, in_reply_to: irt, references: refs };
         let raw = mail::build(&acc, &out);
@@ -1031,7 +1031,7 @@ pub fn preview(ui: &AppWindow) {
         Summary { uid: 9, from: "Kickstarter".into(), addr: "no-reply@kickstarter.com".into(), subject: "Your project is ready for review".into(), snippet: "Great news! Our team took a look at Cheip Phone and it is ready to launch".into(), date: now - 600, seen: false, attach: false, flag: false },
         Summary { uid: 8, from: "Tom".into(), addr: "g@example.com".into(), subject: "Cena stasera?".into(), snippet: "Porto io il pane, tu pensa al dolce".into(), date: now - 3600 * 3, seen: false, attach: false, flag: false },
         Summary { uid: 7, from: "GitHub".into(), addr: "noreply@github.com".into(), subject: "[cheip-os] Release 0.6.34 published".into(), snippet: "The release workflow finished. 3 assets uploaded".into(), date: now - 3600 * 26, seen: true, attach: false, flag: false },
-        Summary { uid: 6, from: "Reddit".into(), addr: "noreply@reddit.com".into(), subject: "Your post in r/windowsphone is trending".into(), snippet: "Cheip OS: I put a new OS on my old Lumia 735 and it runs Android apps".into(), date: now - 3600 * 50, seen: true, attach: false, flag: false },
+        Summary { uid: 6, from: "Reddit".into(), addr: "noreply@reddit.com".into(), subject: "Your post in r/windowsphone is trending".into(), snippet: "NOXEN OS: I put a new OS on my old Lumia 735 and it runs Android apps".into(), date: now - 3600 * 50, seen: true, attach: false, flag: false },
         Summary { uid: 5, from: "Fred".into(), addr: "fred@example.com".into(), subject: "Map component screenshots".into(), snippet: "Here are the screenshots from the client app, the pins look right now".into(), date: now - 3600 * 24 * 4, seen: true, attach: true, flag: true },
         Summary { uid: 4, from: "Aruba".into(), addr: "comunicazioni@aruba.it".into(), subject: "Fattura disponibile".into(), snippet: "La fattura del tuo dominio cheipstudio.org è disponibile nell'area clienti".into(), date: now - 3600 * 24 * 9, seen: true, attach: true, flag: false },
     ];

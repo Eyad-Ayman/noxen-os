@@ -1111,7 +1111,7 @@ fn sandbox_args(keep: &str) -> Option<Vec<String>> {
         // its own namespaces and /proc: that has to work inside ours
         let nested = plain && run(&["bwrap", "--unshare-all", "--dev-bind", "/", "/", "--proc", "/proc", "--dev", "/dev", "true"]);
         eprintln!(
-            "wayland: Cheip OS' own data is {} Store apps, {} the browser",
+            "wayland: NOXEN OS' own data is {} Store apps, {} the browser",
             if plain { "hidden from" } else { "open to (no bubblewrap here)" },
             if nested { "hidden from" } else { "open to" }
         );

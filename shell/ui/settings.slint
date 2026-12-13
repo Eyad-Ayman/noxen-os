@@ -332,7 +332,7 @@ export component SettingsApp inherits Rectangle {
                     Rectangle { height: 14px; }
                     MainRow { first: true; icon: Icons.android-f; hue: 1; label: @tr("Android apps"); detail: Sys.android-phase == "download" ? @tr("Downloading") : Sys.android-phase == "setup" ? @tr("Setting up") : Sys.android-phase == "starting" ? @tr("Starting") : Sys.android-running ? @tr("Running") : Sys.android-ready ? @tr("Suspended") : @tr("Not set up"); clicked => { Settings.open-page("android"); } }
                     MainRow { icon: Icons.phone-device; hue: 1; label: @tr("System"); detail: @tr("Languages, time, reset"); clicked => { Settings.open-page("system"); } }
-                    MainRow { icon: Icons.update-f; hue: 1; label: @tr("System update"); detail: Sys.update-available ? @tr("Update available: ") + Sys.update-version : @tr("Cheip OS ") + Sys.version; clicked => { Settings.open-page("update"); } }
+                    MainRow { icon: Icons.update-f; hue: 1; label: @tr("System update"); detail: Sys.update-available ? @tr("Update available: ") + Sys.update-version : @tr("NOXEN OS ") + Sys.version; clicked => { Settings.open-page("update"); } }
                     MainRow { last: true; icon: Icons.info-f; hue: 1; label: @tr("About ") + Sys.dev; detail: Sys.model; clicked => { Settings.open-page("about"); } }
                 }
                 if Sys.demo && Settings.query == "": Header { text: @tr("   Try it (demo only)"); }
@@ -351,21 +351,36 @@ export component SettingsApp inherits Rectangle {
         visible: self.x < root.width;
         animate x { duration: Shell.rotating ? 0ms : Theme.spatial; easing: Theme.ease; }
         title: Settings.title;
-        // About: the Cheip OS mark, the version, then what this device is
+        // About: the NOXEN OS mark, its name, what it is made from, the
+        // version, who made it, then what this device is
         if Settings.title == "About " + Sys.dev: Rectangle {
-            height: 250px;
+            height: 352px;
+            // the mark: an N cut from a rounded square, in the theme's colours
             Rectangle {
                 x: (parent.width - 112px) / 2; y: 8px; width: 112px; height: 112px; border-radius: 36px;
-                background: Theme.primary-container;
-                CheipLoader { size: 84px; running: false; tint: Theme.on-primary-container; }
+                background: @linear-gradient(135deg, Theme.primary 0%, Theme.tertiary 100%);
+                drop-shadow-blur: 18px; drop-shadow-offset-y: 6px; drop-shadow-color: Theme.primary.with-alpha(0.35);
+                Text { text: "N"; color: Theme.on-primary; font-family: Theme.display; font-size: 64px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; }
             }
-            Text { y: 134px; width: parent.width; text: @tr("Cheip OS"); color: Theme.on-surface; font-family: Theme.display; font-size: 34px; font-weight: 500; horizontal-alignment: center; }
+            Text { y: 134px; width: parent.width; text: "NOXEN OS"; color: Theme.on-surface; font-family: Theme.display; font-size: 34px; font-weight: 700; letter-spacing: 2px; horizontal-alignment: center; }
+            Text { y: 178px; width: parent.width; text: @tr("Based on Cheip OS"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; horizontal-alignment: center; }
             Rectangle {
-                y: 182px; height: 30px; width: vt.preferred-width + 28px; x: (parent.width - self.width) / 2; border-radius: 15px;
+                y: 208px; height: 30px; width: vt.preferred-width + 28px; x: (parent.width - self.width) / 2; border-radius: 15px;
                 background: Theme.secondary-container;
                 vt := Text { text: @tr("Version ") + Sys.version; color: Theme.on-secondary-container; font-family: Theme.body; font-size: 14px; font-weight: 600; }
             }
-            Text { y: 220px; width: parent.width; text: Sys.model; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; horizontal-alignment: center; overflow: elide; }
+            // the signature
+            Rectangle {
+                y: 254px; height: 44px; width: mk.preferred-width + 40px; x: (parent.width - self.width) / 2; border-radius: 22px;
+                background: @linear-gradient(90deg, Theme.primary-container 0%, Theme.tertiary-container 100%);
+                border-width: 1px; border-color: Theme.primary.with-alpha(0.4);
+                mk := HorizontalLayout {
+                    alignment: center; spacing: 6px;
+                    Text { text: @tr("Made by"); color: Theme.on-primary-container; font-family: Theme.body; font-size: 14px; vertical-alignment: center; }
+                    Text { text: "Eyad Ayman"; color: Theme.on-primary-container; font-family: Theme.display; font-size: 17px; font-weight: 700; letter-spacing: 0.5px; vertical-alignment: center; }
+                }
+            }
+            Text { y: 316px; width: parent.width; text: Sys.model; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; horizontal-alignment: center; overflow: elide; }
         }
         for r[i] in Settings.rows: Rectangle {
             height: r.kind == 0 ? 48px : g.height;
@@ -830,7 +845,7 @@ export component SettingsApp inherits Rectangle {
                 fill: Sys.update-available ? Theme.primary : Theme.secondary-container;
             }
             Icon { x: 36px; y: 36px; d: Icons.update-f; size: 32px; tint: Sys.update-available ? Theme.on-primary : Theme.on-secondary-container; }
-            Text { x: 100px; y: 26px; text: @tr("Cheip OS ") + (Sys.update-available ? Sys.update-version : Sys.version); color: Theme.on-surface; font-family: Theme.display; font-size: 24px; font-weight: 500; }
+            Text { x: 100px; y: 26px; text: @tr("NOXEN OS ") + (Sys.update-available ? Sys.update-version : Sys.version); color: Theme.on-surface; font-family: Theme.display; font-size: 24px; font-weight: 500; }
             notes := Text { x: 100px; y: 58px; width: parent.width - 120px; height: self.preferred-height; text: Sys.update-state; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; wrap: word-wrap; }
             // checking: the Cheip star turns where the button was
             if Sys.update-progress < 0 && Sys.update-state == "Checking…": CheipLoader { x: parent.width - 56px; y: parent.height - 60px; size: 36px; }
@@ -877,7 +892,7 @@ export component SettingsApp inherits Rectangle {
             PillButton { label: @tr("Open"); icon: Icons.play-f; solid: true; clicked => { Shell.open-app(Settings.info-id, root.width / 2 - 28px, 300px, 56px); } }
             if Settings.info-android || Settings.info-kind == "Linux app": PillButton { label: @tr("Uninstall"); icon: Icons.trash; active: true; clicked => { Shell.uninstall(Settings.info-id); } }
         }
-        InfoItem { first: true; label: @tr("Storage"); value: Settings.info-android ? "Managed by Android" : Settings.info-kind == "Linux app" ? "Installed from the Linux repositories" : "Part of Cheip OS"; }
+        InfoItem { first: true; label: @tr("Storage"); value: Settings.info-android ? "Managed by Android" : Settings.info-kind == "Linux app" ? "Installed from the Linux repositories" : "Part of NOXEN OS"; }
         InfoItem { last: true; label: @tr("Version"); value: Settings.info-android ? "From Android" : Settings.info-kind == "Linux app" ? "Updated with the system" : Sys.version; }
         // what the app may use, each with its switch
         if Settings.info-perms.length > 0 || Settings.info-perm-note != "": Text {

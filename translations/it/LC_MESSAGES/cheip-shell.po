@@ -739,8 +739,8 @@ msgid " is doing, updated every few seconds"
 msgstr ", aggiornato ogni pochi secondi"
 
 #: shell/ui/main.slint:124 shell/ui/settings.slint:362 shell/ui/splash.slint:74
-msgid "Cheip OS"
-msgstr "Cheip OS"
+msgid "NOXEN OS"
+msgstr "NOXEN OS"
 
 #: shell/ui/main.slint:770
 msgid "Write an answer"
@@ -767,8 +767,8 @@ msgid "Powering off"
 msgstr "Spegnimento"
 
 #: shell/ui/main.slint:1026 shell/ui/screens.slint:2324 shell/ui/settings.slint:335
-msgid "Cheip OS "
-msgstr "Cheip OS "
+msgid "NOXEN OS "
+msgstr "NOXEN OS "
 
 #: shell/ui/main.slint:1026
 msgid " is ready"
@@ -2175,8 +2175,8 @@ msgid "Changing language…"
 msgstr "Cambio lingua…"
 
 #: shell/ui/setup.slint:96
-msgid "Welcome to Cheip OS"
-msgstr "Benvenuto in Cheip OS"
+msgid "Welcome to NOXEN OS"
+msgstr "Benvenuto in NOXEN OS"
 
 #: shell/ui/setup.slint:102
 msgid "Let's set your time zone, the date and the time. It takes ten seconds."
@@ -2299,8 +2299,8 @@ msgid "Up to date"
 msgstr "Aggiornata"
 
 #: shell/ui/store.slint:180
-msgid "Cheip OS checks for app updates every few hours"
-msgstr "Cheip OS cerca aggiornamenti delle app ogni poche ore"
+msgid "NOXEN OS checks for app updates every few hours"
+msgstr "NOXEN OS cerca aggiornamenti delle app ogni poche ore"
 
 #: shell/ui/store.slint:198 shell/src/controller.rs:148
 msgid "Store"
@@ -3619,8 +3619,8 @@ msgid "Pick a JPG or PNG picture"
 msgstr "Scegli una foto JPG o PNG"
 
 #: apps/novagram/src/ui.rs:1385
-msgid "Voice messages play in Novagram on Cheip OS"
-msgstr "I vocali si ascoltano in Novagram su Cheip OS"
+msgid "Voice messages play in Novagram on NOXEN OS"
+msgstr "I vocali si ascoltano in Novagram su NOXEN OS"
 
 #: apps/novagram/src/ui.rs:1451
 msgid "The microphone recorded nothing"
@@ -3767,8 +3767,8 @@ msgid "Checking for updates"
 msgstr "Cerco aggiornamenti"
 
 #: shell/src/ctl_appopts.rs:352
-msgid "Updating with Cheip OS"
-msgstr "Si aggiorna con Cheip OS"
+msgid "Updating with NOXEN OS"
+msgstr "Si aggiorna con NOXEN OS"
 
 #: shell/src/ctl_audio.rs:397
 msgid "No stations found. Check the connection"
@@ -3879,8 +3879,8 @@ msgid "The microphone could not start"
 msgstr "Il microfono non è partito"
 
 #: shell/src/ctl_settings.rs:369
-msgid "Cheip OS is made with people who port it to their phones, build apps, translate and test. Thank you!"
-msgstr "Cheip OS lo fanno anche le persone che lo portano sui loro telefoni, creano app, traducono e provano. Grazie!"
+msgid "NOXEN OS is made with people who port it to their phones, build apps, translate and test. Thank you!"
+msgstr "NOXEN OS lo fanno anche le persone che lo portano sui loro telefoni, creano app, traducono e provano. Grazie!"
 
 #: shell/src/ctl_settings.rs:622
 msgid "Wi-Fi on"
@@ -4335,8 +4335,8 @@ msgid "USB repair access"
 msgstr "Accesso di riparazione via USB"
 
 #: shell/src/ctl_settings.rs:880
-msgid "Lets the Cheip OS developer connect over the USB cable with his key, to fix this phone. From the next start"
-msgstr "Permette allo sviluppatore di Cheip OS di collegarsi via cavo USB con la sua chiave, per riparare questo telefono. Dal prossimo avvio"
+msgid "Lets the NOXEN OS developer connect over the USB cable with his key, to fix this phone. From the next start"
+msgstr "Permette allo sviluppatore di NOXEN OS di collegarsi via cavo USB con la sua chiave, per riparare questo telefono. Dal prossimo avvio"
 
 #: shell/src/ctl_settings.rs:890
 msgid "This device"
@@ -4363,8 +4363,8 @@ msgid "Software"
 msgstr "Software"
 
 #: shell/src/ctl_settings.rs:898
-msgid "Cheip OS version"
-msgstr "Versione di Cheip OS"
+msgid "NOXEN OS version"
+msgstr "Versione di NOXEN OS"
 
 #: shell/src/ctl_settings.rs:900
 msgid "Kernel"
@@ -4427,8 +4427,8 @@ msgid "About phone"
 msgstr "Info sul telefono"
 
 #: shell/src/ctl_settings.rs:1224
-msgid "Cheip phone"
-msgstr "Cheip phone"
+msgid "NOXEN phone"
+msgstr "NOXEN phone"
 
 #: shell/src/ctl_settings.rs:750
 msgid "Security & privacy"

@@ -2,7 +2,7 @@
 use crate::vfs::VEntry;
 
 pub static FILES: &[VEntry] = &[
-    VEntry { path: "/home/cheip/Documents/Cheip OS install guide.pdf", size: 1260, age: 600, data: None, thumb: None, info: "", title: "", artist: "", secs: 0, pages: &[include_bytes!("../web/demo/a001_page1.png"), include_bytes!("../web/demo/a002_page2.png")] },
+    VEntry { path: "/home/cheip/Documents/NOXEN OS install guide.pdf", size: 1260, age: 600, data: None, thumb: None, info: "", title: "", artist: "", secs: 0, pages: &[include_bytes!("../web/demo/a001_page1.png"), include_bytes!("../web/demo/a002_page2.png")] },
     VEntry { path: "/home/cheip/Documents/Client brief.docx", size: 279, age: 2400, data: Some(include_bytes!("../web/demo/a003_doc.docx")), thumb: None, info: "", title: "", artist: "", secs: 0, pages: &[] },
     VEntry { path: "/home/cheip/Documents/groceries.txt", size: 20, age: 4200, data: Some(include_bytes!("../web/demo/a004_doc.txt")), thumb: None, info: "", title: "", artist: "", secs: 0, pages: &[] },
     VEntry { path: "/home/cheip/Downloads/Speed Launcher.apk", size: 1045, age: 6000, data: Some(include_bytes!("../web/demo/a005_app.apk")), thumb: None, info: "", title: "", artist: "", secs: 0, pages: &[] },

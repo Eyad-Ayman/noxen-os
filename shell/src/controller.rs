@@ -1507,7 +1507,7 @@ fn check_usb_host(ui: &AppWindow) {
     let Some(st) = shared() else { return };
     let Ok(mut s) = st.try_borrow_mut() else { return };
     let on = s.store.data.prefs.get("usb_files").map(|v| v == "1").unwrap_or(false);
-    let text = if on { "File transfer on: open Cheip OS on the computer" } else { "Charging. Tap to turn on File transfer" };
+    let text = if on { "File transfer on: open NOXEN OS on the computer" } else { "Charging. Tap to turn on File transfer" };
     s.notify("usb", "Connected to a computer", text);
     push_notifs(ui, &s);
 }
@@ -1703,7 +1703,7 @@ fn push_power(ui: &AppWindow, hw: &Hw) {
         None => "Not reported by this battery".to_string(),
     }.into());
     s.set_bat_cycles(match p.cycles {
-        Some(c) if p.cycles_counted => format!("{c:.1} since Cheip OS was installed"),
+        Some(c) if p.cycles_counted => format!("{c:.1} since NOXEN OS was installed"),
         Some(c) => format!("{c:.0}"),
         None => String::new(),
     }.into());
@@ -2626,7 +2626,7 @@ fn check_update(ui: &AppWindow, live: bool) {
                     if !s.get_update_available() {
                         if let Some(st) = shared() {
                             let mut st = st.borrow_mut();
-                            st.notify("settings", "System update", &format!("Cheip OS {} is ready to install", m.version));
+                            st.notify("settings", "System update", &format!("NOXEN OS {} is ready to install", m.version));
                             push_notifs(&ui, &st);
                         }
                     }

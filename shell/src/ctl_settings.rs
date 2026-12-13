@@ -366,12 +366,30 @@ fn credit_rows() -> Vec<SRow> {
     if people.is_empty() {
         return vec![];
     }
-    let mut v = vec![h("Credits"), note("Cheip OS is made with people who port it to their phones, build apps, translate and test. Thank you!")];
+    let mut v = vec![note("Cheip OS is made with people who port it to their phones, build apps, translate and test. Thank you!")];
     for p in people {
         v.push(SRow { kind: 3, key: "".into(), title: p.who.into(), subtitle: p.did.into(), glyph: "".into(), on: false, value: 0.0 });
     }
     v
 }
+thread_local! {
+    /// Settings > About: the Cheip OS team shown (a button opens the list)
+    static TEAM_OPEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// NOXEN OS is based on Cheip OS: the people behind it are one tap away
+fn team_rows(i: &Icons) -> Vec<SRow> {
+    let open = TEAM_OPEN.with(|t| t.get());
+    let mut v = vec![
+        h("Based on Cheip OS"),
+        act("act:team", if open { "Hide the Cheip OS team" } else { "The Cheip OS team" }, "The people who build Cheip OS, which NOXEN OS is made from", i.get_info_f()),
+    ];
+    if open {
+        v.extend(credit_rows());
+    }
+    v
+}
+
 fn note(t: &str) -> SRow {
     row(8, "", t, "", "".into(), false, 0.0)
 }
@@ -704,7 +722,7 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
                 let on = !crate::controller::notif_off(st, id);
                 // Settings speaks for the system: updates of Cheip OS, Android starting
                 let (name, what) = match *id {
-                    "settings" => ("System and updates", "Updates of Cheip OS, Android"),
+                    "settings" => ("System and updates", "Updates of NOXEN OS, Android"),
                     "store" => (*name, "App updates"),
                     "files" => (*name, "Downloads"),
                     _ => (*name, ""),
@@ -878,7 +896,7 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
         "developer" => ("Developer options".into(), vec![
             sw("p:fps", "Show frame rate", "Frames per second and renderer, in a corner", pb(st, "fps", false)),
             sw("ch:test", "Test updates", "New builds first, may have bugs", if st.live { crate::update::channel() == "test" } else { pb(st, "ch_test", false) }),
-            sw("x:remote", "USB repair access", "Lets the Cheip OS developer connect over the USB cable with his key, to fix this phone. From the next start", std::path::Path::new("/var/lib/cheip/remote-on").exists()),
+            sw("x:remote", "USB repair access", "Lets the NOXEN OS developer connect over the USB cable with his key, to fix this phone. From the next start", std::path::Path::new("/var/lib/cheip/remote-on").exists()),
         ]),
         "about" => {
             let sysg = ui.global::<Sys>();
@@ -896,11 +914,11 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
                 val("", "Storage", &ui.global::<Settings>().get_storage_total()),
                 val("", "Screen", &format!("{} x {}", size.width.min(size.height), size.width.max(size.height))),
                 h("Software"),
-                val("", "Cheip OS version", &sysg.get_version()),
+                val("", "NOXEN OS version", &sysg.get_version()),
                 val("", "System", arch),
                 val("", "Kernel", &sysg.get_kernel()),
-                val("act:build", "Build number", &format!("cheip-{}-mainline", crate::controller::VERSION)),
-            ].into_iter().chain(credit_rows()).collect())
+                val("act:build", "Build number", &format!("noxen-{}", crate::controller::VERSION)),
+            ].into_iter().chain(team_rows(&i)).collect())
         }
         _ => (page.to_string(), vec![]),
     }
@@ -969,7 +987,7 @@ fn compute_usage() -> Usage {
 
     // the rest of what is used: Cheip OS itself, caches, app data
     let known: u64 = items.iter().map(|i| i.2).sum();
-    items.push(UsageItem("system", "System", used.saturating_sub(known), "Cheip OS, caches and app settings".into()));
+    items.push(UsageItem("system", "System", used.saturating_sub(known), "NOXEN OS, caches and app settings".into()));
     Usage { used, total, items }
 }
 
@@ -983,7 +1001,7 @@ fn demo_usage() -> Usage {
         UsageItem("docs", "Documents", 21 * M, "Documents and other files".into()),
         UsageItem("downloads", "Downloads", 58 * M, "The Downloads folder".into()),
         UsageItem("images", "Android system", 880 * M, "The Android system images".into()),
-        UsageItem("system", "System", 1129 * M, "Cheip OS, caches and app settings".into()),
+        UsageItem("system", "System", 1129 * M, "NOXEN OS, caches and app settings".into()),
     ];
     Usage { used: items.iter().map(|i| i.2).sum(), total: 6010 * M, items }
 }
@@ -1222,7 +1240,7 @@ fn app_perms(ui: &AppWindow, id: &str, android: bool) {
 
 /// The name this device goes by: About, Bluetooth, the network
 pub fn device_name(st: &State) -> String {
-    st.store.data.prefs.get("devname").cloned().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| crate::system::dev_text("Cheip phone"))
+    st.store.data.prefs.get("devname").cloned().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| crate::system::dev_text("NOXEN phone"))
 }
 
 /// Letters, digits, spaces and . _ - only, 30 at most: what a hostname and
@@ -1464,6 +1482,14 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                 g.set_choice_items(slint::ModelRc::new(slint::VecModel::from(list.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())));
                 g.set_choice_open(true);
             }
+        } else if key == "act:team" {
+            TEAM_OPEN.with(|t| t.set(!t.get()));
+            let w = ui.as_weak();
+            slint::Timer::single_shot(std::time::Duration::from_millis(0), move || {
+                if let Some(ui) = w.upgrade() {
+                    refresh(&ui);
+                }
+            });
         } else if key == "act:devname" {
             let g = ui.global::<Settings>();
             g.set_name_title(crate::i18n::tr("Device name").into());

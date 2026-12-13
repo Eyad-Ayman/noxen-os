@@ -12,6 +12,9 @@ use slint::{Color, ComponentHandle, Model, ModelRc, VecModel};
 use std::cell::RefCell;
 
 /// Colori base offerti oltre a quelli presi dallo sfondo
+/// the seed of NOXEN OS' backgrounds and panels (see apply)
+const NOXEN_NIGHT: u32 = 0x4b3fa8;
+
 pub const BASIC: [(&str, u32); 12] = [
     // the first six keep their place: saved choices are indexes
     ("Blue", 0x4285f4),
@@ -20,7 +23,8 @@ pub const BASIC: [(&str, u32); 12] = [
     ("Pink", 0xe8508a),
     ("Orange", 0xf08a24),
     ("Lime", 0xa8d930),
-    ("Cheip", 0x1f8a70),
+    // NOXEN OS' own colour: electric violet
+    ("Noxen", 0x6c3bff),
     ("Indigo", 0x5b5fd6),
     ("Red", 0xd93b3b),
     ("Amber", 0xf2b705),
@@ -309,9 +313,10 @@ pub fn apply(ui: &AppWindow, dark: bool, wp: i32, palette: i32, kind: i32) {
     t.set_inverse_primary(col(s.inverse_primary()));
     t.set_scrim(col(s.scrim()));
     // The colour goes on icons, buttons, switches and highlights only:
-    // backgrounds, cards and panels stay neutral grey whatever the
-    // wallpaper (a tinted veil over everything was tiring to look at)
-    let n = SchemeMonochrome::with_spec(Hct::new(src), dark, None, SpecVersion::Spec2025, Platform::Phone).scheme;
+    // backgrounds, cards and panels keep NOXEN OS' own night tint whatever
+    // the wallpaper: a quiet blue-violet, the same with every accent (a
+    // strong tinted veil over everything was tiring to look at)
+    let n = SchemeNeutral::with_spec(Hct::new(rgb(NOXEN_NIGHT)), dark, None, SpecVersion::Spec2025, Platform::Phone).scheme;
     t.set_surface(col(n.surface()));
     t.set_surface_dim(col(n.surface_dim()));
     t.set_surface_bright(col(n.surface_bright()));
