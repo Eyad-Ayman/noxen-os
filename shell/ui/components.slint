@@ -90,7 +90,7 @@ export component Battery inherits Rectangle {
             border-radius: 2.5px;
             background: root.fill;
             clip: true;
-            animate width { duration: 700ms; easing: Theme.ease; }
+            animate width { duration: Shell.rotating ? 0ms : 700ms; easing: Theme.ease; }
             animate background { duration: 400ms; }
 
             // No moving shine while charging: animation-tick() kept the whole
@@ -110,7 +110,7 @@ export component Battery inherits Rectangle {
             width: max(0px, root.body-w - self.x);
             height: parent.height;
             clip: true;
-            animate x { duration: 700ms; easing: Theme.ease; }
+            animate x { duration: Shell.rotating ? 0ms : 700ms; easing: Theme.ease; }
             BatLabel {
                 x: -parent.x; y: 0px;
                 width: root.body-w; height: root.height;
@@ -494,7 +494,7 @@ export component Switch inherits Rectangle {
         x: root.on ? root.width - self.s - 4px : (ta.pressed ? 2px : 8px);
         y: (root.height - self.s) / 2;
         background: root.on ? Theme.on-primary : Theme.outline;
-        animate x, width, height { duration: 380ms; easing: spring(0.35); }
+        animate x, width, height { duration: Shell.rotating ? 0ms : 380ms; easing: spring(0.35); }
         animate background { duration: 220ms; }
         if root.on: Icon { d: Icons.check; size: 16px; tint: Theme.on-primary-container; }
     }
@@ -546,7 +546,7 @@ export component Slider inherits Rectangle {
         width: ta.pressed ? 2px : 4px; height: root.height;
         border-radius: 2px;
         background: Theme.primary;
-        animate width { duration: 160ms; }
+        animate width { duration: Shell.rotating ? 0ms : 160ms; }
     }
     ta := TouchArea {
         pointer-event(e) => {
@@ -597,13 +597,13 @@ export component Chip inherits Rectangle {
     background: root.selected ? Theme.secondary-container : (ta.pressed ? Theme.state-pressed : transparent);
     border-width: root.selected ? 0px : 1px;
     border-color: Theme.outline-variant;
-    animate width { duration: 300ms; easing: spring(0.3); }
+    animate width { duration: Shell.rotating ? 0ms : 300ms; easing: spring(0.3); }
     if root.selected: Icon { x: 10px; d: Icons.check; size: 18px; tint: Theme.on-secondary-container; }
     t := Text {
         x: root.selected ? 34px : 16px;
         text: root.label; color: root.selected ? Theme.on-secondary-container : Theme.on-surface-variant;
         font-family: Theme.body; font-size: 14px; font-weight: 600; height: parent.height; vertical-alignment: center;
-        animate x { duration: 300ms; easing: spring(0.3); }
+        animate x { duration: Shell.rotating ? 0ms : 300ms; easing: spring(0.3); }
     }
     ta := TouchArea {
         pointer-event(ev) => { if (ev.kind == PointerEventKind.down) { Shell.haptic(); } }
@@ -677,7 +677,7 @@ export component NavBar inherits Rectangle {
             Rectangle {
                 y: 12px; width: sel ? 64px : 32px; height: 32px; border-radius: 16px;
                 background: sel ? Theme.secondary-container : transparent;
-                animate width { duration: 380ms; easing: spring(0.35); }
+                animate width { duration: Shell.rotating ? 0ms : 380ms; easing: spring(0.35); }
                 Icon { d: sel ? it.icon-f : it.icon; size: 24px; tint: sel ? Theme.on-secondary-container : Theme.on-surface-variant; }
             }
             Text {

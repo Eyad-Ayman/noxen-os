@@ -252,7 +252,7 @@ export component FilesApp inherits Rectangle {
             Thumb {
                 x: e.selected ? 8px : 0px; y: self.x;
                 width: parent.width - 2 * self.x; height: self.width; item: e; radius: e.selected ? 16px : 10px;
-                animate x, radius { duration: 200ms; easing: Theme.ease; }
+                animate x, radius { duration: Shell.rotating ? 0ms : 200ms; easing: Theme.ease; }
             }
             if e.selected: Rectangle {
                 x: 6px; y: 6px; width: 26px; height: 26px; border-radius: 13px; background: Theme.primary;

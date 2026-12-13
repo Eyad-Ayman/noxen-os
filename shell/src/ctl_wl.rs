@@ -76,6 +76,9 @@ struct Scene {
 /// A frame was handed to the renderer: once it is drawn, the compositor is
 /// told (frame callbacks, next frame). False while no notifier is installed
 static PACED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Frames the interface has drawn (the screen turn waits for the first one
+/// in its new layout)
+pub static FRAMES_DRAWN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 thread_local! {
     static PRESENT_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -370,8 +373,11 @@ pub fn start(ui: &AppWindow) {
     let installed = ui
         .window()
         .set_rendering_notifier(|state, _| {
-            if matches!(state, slint::RenderingState::AfterRendering) && PRESENT_PENDING.with(|p| p.replace(false)) {
-                presented();
+            if matches!(state, slint::RenderingState::AfterRendering) {
+                FRAMES_DRAWN.fetch_add(1, Ordering::Relaxed);
+                if PRESENT_PENDING.with(|p| p.replace(false)) {
+                    presented();
+                }
             }
         })
         .is_ok();

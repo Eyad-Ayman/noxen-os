@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Clock, Sys, AlarmRow, CityRow, LapRow } from "data.slint";
+import { Clock, Sys, AlarmRow, CityRow, LapRow, Shell } from "data.slint";
 import { Icon, Icons, Shapes, StatusBar, RoundButton, PillButton, Switch, Fab, NavBar, Chip, Field, AppGear } from "components.slint";
 
 // Arco di avanzamento, parte da ore 12 in senso orario. Viewbox 0..100.
@@ -21,7 +21,7 @@ component AlarmCard inherits Rectangle {
     height: root.open ? 196px : 132px;
     border-radius: 28px;
     background: root.alarm.on ? Theme.primary-container.mix(Theme.container-high, 0.35) : Theme.container-high;
-    animate height { duration: 420ms; easing: spring(0.3); }
+    animate height { duration: Shell.rotating ? 0ms : 420ms; easing: spring(0.3); }
     animate background { duration: 260ms; }
     clip: true;
     TouchArea { clicked => { root.open = !root.open; } }
@@ -116,7 +116,7 @@ export component TimePicker inherits Rectangle {
         Rectangle {
             x: dial.c + dial.rr * sin(dial.sel-pos * 30deg) - 22px; y: dial.c - dial.rr * cos(dial.sel-pos * 30deg) - 22px;
             width: 44px; height: 44px; border-radius: 22px; background: Theme.primary;
-            animate x, y { duration: 300ms; easing: spring(0.3); }
+            animate x, y { duration: Shell.rotating ? 0ms : 300ms; easing: spring(0.3); }
         }
         // anello esterno
         for k[i] in 12: Rectangle {
@@ -195,7 +195,7 @@ component AlarmsTab inherits Rectangle {
         width: min(parent.width - 32px, parent.width > parent.height ? 620px : 480px); x: (parent.width - self.width) / 2;
         height: min(480px, parent.height - 24px);
         y: root.picking ? (parent.height - self.height) / 2 : parent.height + 20px;
-        animate y { duration: 480ms; easing: spring(0.3); }
+        animate y { duration: Shell.rotating ? 0ms : 480ms; easing: spring(0.3); }
         cancel => { root.picking = false; }
         done => { root.picking = false; Clock.alarm-add(self.hour, self.minute, ""); }
     }
@@ -429,7 +429,7 @@ component StopwatchTab inherits Rectangle {
         }
         Rectangle {
             width: Clock.sw-running ? 120px : 156px; border-radius: b.pressed ? 20px : (Clock.sw-running ? 28px : 48px); background: Theme.primary;
-            animate width, border-radius { duration: 420ms; easing: spring(0.3); }
+            animate width, border-radius { duration: Shell.rotating ? 0ms : 420ms; easing: spring(0.3); }
             Icon { d: Clock.sw-running ? Icons.pause-f : Icons.play-f; size: 36px; tint: Theme.on-primary; }
             b := TouchArea { clicked => { Clock.sw-toggle(); } }
         }

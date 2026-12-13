@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Setup, Clock, Settings } from "data.slint";
+import { Setup, Clock, Settings, Shell } from "data.slint";
 import { Icon, Icons, PillButton } from "components.slint";
 import { TimePicker } from "clock.slint";
 
@@ -26,7 +26,7 @@ component Dial inherits Rectangle {
     Rectangle {
         x: root.c + root.rr * sin(root.selected * 30deg) - 23px; y: root.c - root.rr * cos(root.selected * 30deg) - 23px;
         width: 46px; height: 46px; border-radius: 23px; background: Theme.primary;
-        animate x, y { duration: 320ms; easing: spring(0.3); }
+        animate x, y { duration: Shell.rotating ? 0ms : 320ms; easing: spring(0.3); }
     }
     for l[i] in root.labels: Rectangle {
         x: root.c + root.rr * sin(i * 30deg) - 23px; y: root.c - root.rr * cos(i * 30deg) - 23px;
@@ -80,7 +80,7 @@ export component SetupScreen inherits Rectangle {
         for i in 4: Rectangle {
             width: i == root.dot ? 28px : 8px; height: 8px; border-radius: 4px;
             background: i <= root.dot ? Theme.primary : Theme.container-highest;
-            animate width { duration: 300ms; easing: spring(0.35); }
+            animate width { duration: Shell.rotating ? 0ms : 300ms; easing: spring(0.35); }
         }
     }
 

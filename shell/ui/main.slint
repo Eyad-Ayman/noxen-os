@@ -81,7 +81,7 @@ component NavKey inherits Rectangle {
     Rectangle {
         width: nta.pressed ? 56px : 36px; height: 32px; border-radius: 16px;
         background: nta.pressed ? root.tint.with-alpha(0.16) : transparent;
-        animate width { duration: 180ms; easing: ease-out; }
+        animate width { duration: Shell.rotating ? 0ms : 180ms; easing: ease-out; }
     }
     // Indietro: freccia con estremi arrotondati
     if root.kind == 0: Path {
@@ -381,7 +381,7 @@ export component AppWindow inherits Window {
     // from a long press)
     AppOptsPage {
         x: AppOpts.open ? 0px : root.width;
-        animate x { duration: Theme.spatial; easing: Theme.ease; }
+        animate x { duration: Shell.rotating ? 0ms : Theme.spatial; easing: Theme.ease; }
         // clear of the 3-button bar: at the side when sideways, at the bottom upright
         width: root.width - root.side-w; height: root.height - root.bottom-h;
         visible: self.x < root.width - 1px;
@@ -782,7 +782,7 @@ export component AppWindow inherits Window {
     lock := LockScreen {
         width: root.width; height: root.height;
         y: Shell.screen == ScreenId.lock ? 0px : -root.height;
-        animate y { duration: Theme.slow; easing: Theme.ease; }
+        animate y { duration: Shell.rotating ? 0ms : Theme.slow; easing: Theme.ease; }
         visible: root.awake && self.y > -root.height + 0.5px;
     }
 
@@ -804,7 +804,7 @@ export component AppWindow inherits Window {
     call := CallOverlay {
         width: root.width; height: root.height;
         y: (Phone.in-call || Phone.incoming) ? 0px : root.height;
-        animate y { duration: Theme.slow; easing: Theme.ease; }
+        animate y { duration: Shell.rotating ? 0ms : Theme.slow; easing: Theme.ease; }
         visible: self.y < root.height - 0.5px;
     }
 
@@ -824,7 +824,7 @@ export component AppWindow inherits Window {
         x: (root.width - self.width) / 2;
         // above the dock on the home, above the gesture bar in apps
         y: Shell.toast-shown ? root.height - (Shell.app-open || Shell.screen != ScreenId.home ? 96px : 212px) - self.height : root.height + 20px;
-        animate y { duration: 380ms; easing: spring(0.3); }
+        animate y { duration: Shell.rotating ? 0ms : 380ms; easing: spring(0.3); }
         opacity: Shell.toast-shown ? 1 : 0;
         animate opacity { duration: 220ms; }
         visible: self.y < root.height;
@@ -848,7 +848,7 @@ export component AppWindow inherits Window {
     alarm := AlarmOverlay {
         width: root.width; height: root.height;
         y: Clock.ringing ? 0px : root.height;
-        animate y { duration: Theme.slow; easing: Theme.ease; }
+        animate y { duration: Shell.rotating ? 0ms : Theme.slow; easing: Theme.ease; }
         visible: self.y < root.height - 0.5px;
     }
 
@@ -865,7 +865,7 @@ export component AppWindow inherits Window {
         x: Shell.volume-hud ? root.width - self.width - 16px : root.width + 10px;
         y: root.height * 0.2;
         width: self.two ? 136px : 64px; height: 340px;
-        animate x { duration: 360ms; easing: spring(0.3); }
+        animate x { duration: Shell.rotating ? 0ms : 360ms; easing: spring(0.3); }
         visible: self.x < root.width;
         // ring mode: ring, vibrate, silent (media keeps playing)
         Rectangle {
@@ -951,7 +951,7 @@ export component AppWindow inherits Window {
         compact: root.width > root.height && root.height < 500px;
         width: root.width;
         y: root.kb-open ? root.height - self.height : root.height;
-        animate y { duration: Theme.fast; easing: Theme.ease; }
+        animate y { duration: Shell.rotating ? 0ms : Theme.fast; easing: Theme.ease; }
         visible: self.y < root.height - 0.5px;
     }
 

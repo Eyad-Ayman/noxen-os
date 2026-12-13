@@ -241,6 +241,10 @@ fn stop_sensor() {
 }
 
 /// Turn the screen to `deg` with the animation
+thread_local! {
+    static TURN_TIMER: std::cell::RefCell<Option<slint::Timer>> = const { std::cell::RefCell::new(None) };
+}
+
 fn turn(ui: &AppWindow, deg: u32) {
     let from = NOW.with(|n| n.replace(deg));
     if from == deg {
@@ -267,24 +271,34 @@ fn turn(ui: &AppWindow, deg: u32) {
         sh.set_rot_snap(true);
         sh.set_rot_from(-delta as f32);
         sh.set_rot_scale(if delta.abs() == 90 { 360.0 / 640.0 } else { 1.0 });
-        // the turn starts once the new layout has been drawn into the layer:
-        // at 24 ms the first frame (a whole new layout, 1200 x 1920) was not
-        // there yet and the turn began with a jump
+        // the turn starts once the new layout has been drawn into the layer.
+        // That first frame takes 50 to 200 ms on the Tab A (a whole new
+        // layout, 1200 x 1920): a fixed wait started the turn while it was
+        // still being drawn and the turn began with a jump
+        let f0 = crate::ctl_wl::FRAMES_DRAWN.load(std::sync::atomic::Ordering::Relaxed);
+        let started = std::time::Instant::now();
         let w = ui.as_weak();
-        slint::Timer::single_shot(std::time::Duration::from_millis(60), move || {
-            if let Some(ui) = w.upgrade() {
-                let sh = ui.global::<Shell>();
-                sh.set_rot_snap(false);
-                sh.set_rot_from(0.0);
-                sh.set_rot_scale(1.0);
+        let timer = slint::Timer::default();
+        timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(8), move || {
+            let drawn = crate::ctl_wl::FRAMES_DRAWN.load(std::sync::atomic::Ordering::Relaxed) > f0;
+            if !drawn && started.elapsed() < std::time::Duration::from_millis(400) {
+                return;
             }
+            TURN_TIMER.with(|t| if let Some(t) = t.borrow().as_ref() { t.stop(); });
+            let Some(ui) = w.upgrade() else { return };
+            let sh = ui.global::<Shell>();
+            sh.set_rot_snap(false);
+            sh.set_rot_from(0.0);
+            sh.set_rot_scale(1.0);
+            let w = ui.as_weak();
+            // the turn's 360 ms, then the layer goes
+            slint::Timer::single_shot(std::time::Duration::from_millis(400), move || {
+                if let Some(ui) = w.upgrade() {
+                    ui.global::<Shell>().set_rotating(false);
+                }
+            });
         });
-        let w = ui.as_weak();
-        slint::Timer::single_shot(std::time::Duration::from_millis(460), move || {
-            if let Some(ui) = w.upgrade() {
-                ui.global::<Shell>().set_rotating(false);
-            }
-        });
+        TURN_TIMER.with(|t| *t.borrow_mut() = Some(timer));
     }
     ui.window().request_redraw();
     eprintln!("rotate: screen at {deg}°");

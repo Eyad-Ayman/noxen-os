@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Web } from "data.slint";
+import { Web, Shell } from "data.slint";
 import { Icon, Icons, StatusBar, RoundButton, Title, ListRow } from "components.slint";
 
 export component BrowserApp inherits Rectangle {
@@ -18,7 +18,7 @@ export component BrowserApp inherits Rectangle {
         border-radius: 23px; background: addr.has-focus ? Theme.container-highest : Theme.container-high;
         border-width: addr.has-focus ? 2px : 0px; border-color: Theme.primary;
         animate background { duration: Theme.fast; }
-        animate x, width { duration: Theme.fast; easing: Theme.ease; }
+        animate x, width { duration: Shell.rotating ? 0ms : Theme.fast; easing: Theme.ease; }
         Icon { x: 14px; d: Icons.globe; size: 16px; tint: Theme.muted; }
         Text {
             x: 38px; width: parent.width - 50px; height: parent.height;

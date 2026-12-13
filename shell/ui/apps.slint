@@ -217,7 +217,7 @@ export component CalendarApp inherits Rectangle {
         width: min(parent.width - 32px, parent.width > parent.height ? 620px : 480px); x: (parent.width - self.width) / 2;
         height: min(480px, parent.height - 24px);
         y: root.picking ? (parent.height - self.height) / 2 : parent.height + 20px;
-        animate y { duration: 480ms; easing: spring(0.3); }
+        animate y { duration: Shell.rotating ? 0ms : 480ms; easing: spring(0.3); }
         cancel => { root.picking = false; }
         done => { root.picking = false; root.ev-hour = self.hour; root.ev-minute = self.minute; }
     }
@@ -381,7 +381,7 @@ export component NotesApp inherits Rectangle {
         width: ol.preferred-width + 72px; height: 48px; border-radius: 24px;
         opacity: root.menu ? 1 : 0;
         visible: self.opacity > 0;
-        animate y, opacity { duration: 260ms; easing: Theme.ease; }
+        animate y, opacity { duration: Shell.rotating ? 0ms : 260ms; easing: Theme.ease; }
         background: ota.pressed ? Theme.secondary-container.darker(0.08) : Theme.secondary-container;
         Icon { x: 18px; d: opt.icon; size: 22px; tint: Theme.on-secondary-container; }
         ol := Text { x: 52px; text: opt.label; color: Theme.on-secondary-container; font-family: Theme.body; font-size: 15px; font-weight: 600; vertical-alignment: center; height: parent.height; }
@@ -411,7 +411,7 @@ export component NotesApp inherits Rectangle {
         y: root.editing > -2 ? 0px : root.height;
         height: root.height;
         background: Theme.surface;
-        animate y { duration: Theme.slow; easing: Theme.ease; }
+        animate y { duration: Shell.rotating ? 0ms : Theme.slow; easing: Theme.ease; }
         StatusBar { y: 0; width: parent.width; }
         RoundButton { x: 16px; y: 32px; icon: Icons.back; clicked => { root.close-editor(); } }
         if root.editing >= 0 && !root.list-open: RoundButton { x: root.width - 172px; y: 32px; icon: Icons.share; clicked => { ShareG.share(t.text, t.text == "" ? b.text : t.text + "\n\n" + b.text); } }
@@ -575,7 +575,7 @@ export component CameraApp inherits Rectangle {
         x: root.ax + (root.aw - root.pw) / 2; y: root.ay + (root.ah - root.ph) / 2;
         width: root.pw; height: root.ph;
         border-radius: 4px; background: #101010; clip: true;
-        animate width, height, x, y { duration: 260ms; easing: Theme.ease; }
+        animate width, height, x, y { duration: Shell.rotating ? 0ms : 260ms; easing: Theme.ease; }
         // the frame comes unturned and is turned here, on the GPU: turning
         // it in the pipeline took a whole CPU core (13/12)
         if Cam.live: Image {
@@ -687,7 +687,7 @@ export component CameraApp inherits Rectangle {
             height: self.width;
             border-radius: Cam.recording ? 7px : self.width / 2;
             background: root.video ? #ea4335 : #fff;
-            animate width, border-radius { duration: 220ms; easing: Theme.ease; }
+            animate width, border-radius { duration: Shell.rotating ? 0ms : 220ms; easing: Theme.ease; }
         }
         sh := TouchArea { enabled: Cam.live || Cam.recording; clicked => { Shell.haptic(); Cam.shutter(); } }
     }

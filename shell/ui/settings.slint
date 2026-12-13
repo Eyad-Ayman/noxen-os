@@ -89,7 +89,7 @@ component GenRow inherits GroupItem {
     if root.item.kind == 5: Rectangle {
         x: Sys.rtl ? 24px : parent.width - 48px; width: 24px; height: 24px; border-radius: 12px;
         border-width: 2px; border-color: root.item.on ? Theme.primary : Theme.on-surface-variant;
-        Rectangle { width: root.item.on ? 12px : 0px; height: self.width; border-radius: self.width / 2; background: Theme.primary; animate width { duration: 260ms; easing: spring(0.35); } }
+        Rectangle { width: root.item.on ? 12px : 0px; height: self.width; border-radius: self.width / 2; background: Theme.primary; animate width { duration: Shell.rotating ? 0ms : 260ms; easing: spring(0.35); } }
     }
     if root.item.kind == 4: Slider {
         x: 16px; y: 46px; width: parent.width - 32px;
@@ -152,7 +152,7 @@ component RadioRow inherits GroupItem {
     Rectangle {
         x: Sys.rtl ? 24px : parent.width - 48px; width: 24px; height: 24px; border-radius: 12px;
         border-width: 2px; border-color: root.on ? Theme.primary : Theme.on-surface-variant;
-        Rectangle { width: root.on ? 12px : 0px; height: self.width; border-radius: self.width / 2; background: Theme.primary; animate width { duration: 260ms; easing: spring(0.35); } }
+        Rectangle { width: root.on ? 12px : 0px; height: self.width; border-radius: self.width / 2; background: Theme.primary; animate width { duration: Shell.rotating ? 0ms : 260ms; easing: spring(0.35); } }
     }
     ta := TouchArea { clicked => { root.clicked(); } }
 }
@@ -237,7 +237,7 @@ component StorageItem inherits GroupItem {
         Rectangle {
             x: 0; border-radius: 4px; background: StoragePalette.tint(root.item.hue);
             width: root.item.frac <= 0 ? 0px : max(8px, parent.width * min(1, root.item.frac / root.max-frac));
-            animate width { duration: 500ms; easing: Theme.ease; }
+            animate width { duration: Shell.rotating ? 0ms : 500ms; easing: Theme.ease; }
         }
     }
     dl := Text {
@@ -272,7 +272,7 @@ export component SettingsApp inherits Rectangle {
         width: root.wide ? root.lw : root.width;
         x: root.main || root.wide ? 0px : -root.width * 0.2;
         opacity: root.main || root.wide ? 1 : 0;
-        animate x { duration: Theme.spatial; easing: Theme.ease; }
+        animate x { duration: Shell.rotating ? 0ms : Theme.spatial; easing: Theme.ease; }
         animate opacity { duration: 220ms; }
         StatusBar { y: 0; width: parent.width; }
         Flickable {
@@ -349,7 +349,7 @@ export component SettingsApp inherits Rectangle {
 
         width: root.pane-w; pane: root.wide;
         visible: self.x < root.width;
-        animate x { duration: Theme.spatial; easing: Theme.ease; }
+        animate x { duration: Shell.rotating ? 0ms : Theme.spatial; easing: Theme.ease; }
         title: Settings.title;
         // About: the Cheip OS mark, the version, then what this device is
         if Settings.title == "About " + Sys.dev: Rectangle {
@@ -385,7 +385,7 @@ export component SettingsApp inherits Rectangle {
 
         width: root.pane-w; pane: root.wide;
         visible: self.x < root.width;
-        animate x { duration: Theme.spatial; easing: Theme.ease; }
+        animate x { duration: Shell.rotating ? 0ms : Theme.spatial; easing: Theme.ease; }
         title: @tr("Internet");
         Rectangle {
             height: 72px; border-radius: 36px; background: Sys.wifi-on ? Theme.primary-container : Theme.container-high;
@@ -409,7 +409,7 @@ export component SettingsApp inherits Rectangle {
             first: i == 0; last: i == Settings.networks.length - 1;
             height: !Sys.wifi-on ? 0px : root.pw-ssid == n.ssid ? 184px : 68px;
             opacity: Sys.wifi-on ? 1 : 0;
-            animate height { duration: 420ms; easing: spring(0.3); }
+            animate height { duration: Shell.rotating ? 0ms : 420ms; easing: spring(0.3); }
             animate opacity { duration: 200ms; }
             clip: true;
             Rectangle {
@@ -447,7 +447,7 @@ export component SettingsApp inherits Rectangle {
 
         width: root.pane-w; pane: root.wide;
         visible: self.x < root.width;
-        animate x { duration: Theme.spatial; easing: Theme.ease; }
+        animate x { duration: Shell.rotating ? 0ms : Theme.spatial; easing: Theme.ease; }
         title: @tr("Sound & vibration");
         // ring mode: the same three as the volume panel, with their icons,
         // always showing what is on (no copy of the state inside)
@@ -519,7 +519,7 @@ export component SettingsApp inherits Rectangle {
 
         width: root.pane-w; pane: root.wide;
         visible: self.x < root.width;
-        animate x { duration: Theme.spatial; easing: Theme.ease; }
+        animate x { duration: Shell.rotating ? 0ms : Theme.spatial; easing: Theme.ease; }
         title: @tr("Keyboard");
         Header { text: @tr("   Typing"); }
         SwitchItem { first: true; label: @tr("Vibrate on keypress"); detail: @tr("A light tick on every key"); on: Sys.kbd-vibrate; toggled(v) => { Sys.pref("kbd_vibrate", v ? 1 : 0); } }
@@ -546,7 +546,7 @@ export component SettingsApp inherits Rectangle {
 
         width: root.pane-w; pane: root.wide;
         visible: self.x < root.width;
-        animate x { duration: Theme.spatial; easing: Theme.ease; }
+        animate x { duration: Shell.rotating ? 0ms : Theme.spatial; easing: Theme.ease; }
         title: @tr("Display & touch");
         Header { text: @tr("   Brightness"); }
         GroupItem {
@@ -603,7 +603,7 @@ export component SettingsApp inherits Rectangle {
 
         width: root.pane-w; pane: root.wide;
         visible: self.x < root.width;
-        animate x { duration: Theme.spatial; easing: Theme.ease; }
+        animate x { duration: Shell.rotating ? 0ms : Theme.spatial; easing: Theme.ease; }
         title: @tr("Battery");
         GroupItem {
             first: true; last: true; height: 206px;
@@ -627,7 +627,7 @@ export component SettingsApp inherits Rectangle {
                 Rectangle {
                     x: 0; width: parent.width * max(0, Sys.battery) / 100; border-radius: 8px;
                     background: Sys.charging ? Theme.primary : Sys.battery <= Sys.low-warn ? Theme.error : Sys.eco-on ? Theme.tertiary : Theme.primary;
-                    animate width { duration: 600ms; easing: Theme.ease; }
+                    animate width { duration: Shell.rotating ? 0ms : 600ms; easing: Theme.ease; }
                 }
             }
         }
@@ -718,7 +718,7 @@ export component SettingsApp inherits Rectangle {
 
         width: root.pane-w; pane: root.wide;
         visible: self.x < root.width;
-        animate x { duration: Theme.spatial; easing: Theme.ease; }
+        animate x { duration: Shell.rotating ? 0ms : Theme.spatial; easing: Theme.ease; }
         title: @tr("Storage");
         // the used space as one bar, split by kind of data
         sg := GroupItem {
@@ -769,7 +769,7 @@ export component SettingsApp inherits Rectangle {
 
         width: root.pane-w; pane: root.wide;
         visible: self.x < root.width;
-        animate x { duration: Theme.spatial; easing: Theme.ease; }
+        animate x { duration: Shell.rotating ? 0ms : Theme.spatial; easing: Theme.ease; }
         title: @tr("Android apps");
         property <string> ph: Sys.android-phase;
         property <bool> busy: self.ph == "download" || self.ph == "setup" || self.ph == "starting" || self.ph == "stopping";
@@ -790,7 +790,7 @@ export component SettingsApp inherits Rectangle {
                 x: 20px; y: 112px; width: parent.width - 40px; height: 8px; border-radius: 4px; background: Theme.secondary-container; clip: true;
                 if Sys.android-progress >= 0: Rectangle {
                     x: 0; width: parent.width * Sys.android-progress; border-radius: 4px; background: Theme.primary;
-                    animate width { duration: 600ms; easing: Theme.ease; }
+                    animate width { duration: Shell.rotating ? 0ms : 600ms; easing: Theme.ease; }
                 }
                 if Sys.android-progress < 0: Rectangle {
                     width: parent.width * 0.3; border-radius: 4px; background: Theme.primary;
@@ -819,7 +819,7 @@ export component SettingsApp inherits Rectangle {
 
         width: root.pane-w; pane: root.wide;
         visible: self.x < root.width;
-        animate x { duration: Theme.spatial; easing: Theme.ease; }
+        animate x { duration: Shell.rotating ? 0ms : Theme.spatial; easing: Theme.ease; }
         title: @tr("System update");
         GroupItem {
             // grows with the release notes, the button always below them
@@ -848,7 +848,7 @@ export component SettingsApp inherits Rectangle {
                 background: Theme.primary.with-alpha(0.2);
                 Rectangle {
                     x: 0; width: parent.width * max(0.03, Sys.update-progress); border-radius: 4px; background: Theme.primary;
-                    animate width { duration: 250ms; }
+                    animate width { duration: Shell.rotating ? 0ms : 250ms; }
                 }
             }
         }
@@ -859,7 +859,7 @@ export component SettingsApp inherits Rectangle {
 
         width: root.pane-w; pane: root.wide;
         visible: self.x < root.width;
-        animate x { duration: Theme.spatial; easing: Theme.ease; }
+        animate x { duration: Shell.rotating ? 0ms : Theme.spatial; easing: Theme.ease; }
         title: @tr("App info");
         Rectangle {
             height: 170px;
@@ -910,7 +910,7 @@ export component SettingsApp inherits Rectangle {
 
         width: root.pane-w; pane: root.wide;
         visible: self.x < root.width;
-        animate x { duration: Theme.spatial; easing: Theme.ease; }
+        animate x { duration: Shell.rotating ? 0ms : Theme.spatial; easing: Theme.ease; }
         title: @tr("Wallpaper & home");
         // Anteprima: blocco e home affiancati
         // A tablet gets its own two pictures, the screen's shape and the
@@ -1134,7 +1134,7 @@ export component SettingsApp inherits Rectangle {
     Rectangle {
         property <length> sh: min(root.height * 0.8, 150px + Sys.standby-apps.length * 56px);
         y: Sys.standby-sheet ? root.height - self.sh : root.height + 8px;
-        animate y { duration: 340ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1); }
+        animate y { duration: Shell.rotating ? 0ms : 340ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1); }
         visible: self.y < root.height;
         height: self.sh; width: root.width;
         border-top-left-radius: 28px; border-top-right-radius: 28px;
@@ -1212,7 +1212,7 @@ export component SettingsApp inherits Rectangle {
     Rectangle {
         property <length> sh: min(root.height * 0.75, 96px + Settings.choice-items.length * 56px);
         y: Settings.choice-open ? root.height - self.sh : root.height + 8px;
-        animate y { duration: 340ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1); }
+        animate y { duration: Shell.rotating ? 0ms : 340ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1); }
         visible: self.y < root.height;
         height: self.sh; width: root.width;
         border-top-left-radius: 28px; border-top-right-radius: 28px;

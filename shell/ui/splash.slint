@@ -1,3 +1,4 @@
+import { Shell } from "data.slint";
 // Boot animation: shapes bloom out of the dark, the wordmark rises,
 // then the whole thing lifts away onto the lock screen.
 import { Theme } from "theme.slint";
@@ -77,7 +78,7 @@ export component BootSplash inherits Rectangle {
         letter-spacing: -0.5px;
         color: #f2f5f3;
         opacity: root.phase >= 2 && root.phase < 3 ? 1 : 0;
-        animate y { duration: 520ms; easing: spring(0.3); }
+        animate y { duration: Shell.rotating ? 0ms : 520ms; easing: spring(0.3); }
         animate opacity { duration: 360ms; }
     }
 

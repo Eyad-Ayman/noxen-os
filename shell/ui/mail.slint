@@ -148,7 +148,7 @@ component MailCompose inherits Rectangle {
     TouchArea { }
     Rectangle {
         y: root.oy; height: root.height;
-        animate y { duration: 380ms; easing: Theme.decel; }
+        animate y { duration: Shell.rotating ? 0ms : 380ms; easing: Theme.decel; }
         background: Theme.surface;
         StatusBar { y: 0; width: parent.width; }
         RoundButton {
