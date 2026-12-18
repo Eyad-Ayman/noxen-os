@@ -99,6 +99,8 @@ package() {
 	install -Dm755 system/cheip-charge "$pkgdir"/usr/libexec/cheip/cheip-charge
 	install -Dm755 system/cheip-bootfix "$pkgdir"/usr/libexec/cheip/cheip-bootfix
 	install -Dm755 system/cheip-apk-hook "$pkgdir"/etc/apk/commit_hooks.d/cheip-bootfix.sh
+	# NOXEN: apk and apt from the terminal (sudo when needed)
+	install -Dm644 system/noxen-apk.sh "$pkgdir"/etc/profile.d/noxen-apk.sh
 	install -Dm755 system/cheip-cmdline "$pkgdir"/usr/libexec/cheip/cheip-cmdline
 	# Boot logo (Plymouth theme, goes into the initramfs)
 	for f in system/plymouth/cheip/*; do

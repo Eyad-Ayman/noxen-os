@@ -31,6 +31,11 @@ pub fn long_label(d: NaiveDate) -> String {
     if crate::i18n::current() == "en" { format!("{wd}, {mo} {}", d.day()) } else { format!("{wd} {} {mo}", d.day()) }
 }
 
+/// "WEDNESDAY", for the calendar widget
+pub fn weekday_upper(d: NaiveDate) -> String {
+    crate::i18n::tr(WEEKDAYS[d.weekday().num_days_from_monday() as usize]).to_uppercase()
+}
+
 /// "Nov 25"
 pub fn short_label(d: NaiveDate) -> String {
     let mo: String = crate::i18n::tr(MONTHS[d.month0() as usize]).chars().take(3).collect();

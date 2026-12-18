@@ -8,10 +8,10 @@
 // while the home is still
 
 import { Theme } from "../theme.slint";
-import { Sys, Shell, Style, AppEntry, Weather, Audio, Cal } from "../data.slint";
+import { Sys, Shell, Style, AppEntry, Weather, Audio, Cal, Clock } from "../data.slint";
 import { Icon, Icons, AppIcon, Dot } from "../components.slint";
 import { Wallpaper } from "../screens.slint";
-import { Wm, NoxIcons, LibCat } from "wm.slint";
+import { Wm, NoxIcons, LibCat, Perf } from "wm.slint";
 
 // Frosted glass: the blurred wallpaper under it, plus a tint. sw/sh: the
 // screen size, so the blurred picture lines up with the real one
@@ -41,86 +41,112 @@ component WCard inherits Rectangle {
     in property <length> sw;
     in property <length> sh;
     callback tap();
-    border-radius: 28px;
+    border-radius: 26px;
     Glass { sw: root.sw; sh: root.sh; border-radius: root.border-radius; width: root.width; height: root.height; }
     @children
     TouchArea { clicked => { root.tap(); } }
 }
 
+// (see Widgets) the next events, wide, upright when nothing plays
+component UpNext inherits WCard {
+    tap => { Shell.open-app("calendar", self.absolute-position.x, self.absolute-position.y, 56px); }
+    Text { x: 20px; y: 16px; text: @tr("UP NEXT"); color: #ff5a4f; font-family: Theme.body; font-size: 12px; font-weight: 700; letter-spacing: 0.8px; }
+    if Cal.upcoming.length == 0: Text { x: 20px; y: 44px; width: parent.width - 40px; text: @tr("No events. Enjoy the day"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; wrap: word-wrap; }
+    for e[i] in Cal.upcoming: Rectangle {
+        visible: i < 3 && 44px + (i + 1) * 46px <= root.height;
+        x: 20px; y: 42px + i * 46px; width: parent.width - 40px; height: 42px;
+        Rectangle { x: 0; width: 4px; height: 36px; border-radius: 2px; background: #ff5a4f; }
+        Text { x: 14px; y: 0; width: parent.width - 14px; text: e.title; color: Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; overflow: elide; }
+        Text { x: 14px; y: 20px; width: parent.width - 14px; text: e.day + " " + e.time; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; overflow: elide; }
+    }
+}
+
+// A ring for the small widgets (battery, memory)
+component Ring inherits Rectangle {
+    in property <float> frac;
+    in property <color> tint: Theme.primary;
+    in property <length> stroke: 8px;
+    Path {
+        width: root.width; height: root.height; viewbox-width: 100; viewbox-height: 100;
+        commands: "M 50 7 A 43 43 0 1 1 49.99 7";
+        stroke: Theme.on-surface.with-alpha(0.14); stroke-width: root.stroke; fill: transparent;
+    }
+    Path {
+        property <float> a: Math.max(0.5, Math.min(root.frac, 0.999) * 360);
+        width: root.width; height: root.height; viewbox-width: 100; viewbox-height: 100;
+        commands: "M 50 7 A 43 43 0 " + (self.a > 180 ? "1" : "0") + " 1 " + (50 + 43 * Math.sin(self.a * 1deg)) + " " + (50 - 43 * Math.cos(self.a * 1deg));
+        stroke: root.tint; stroke-width: root.stroke; fill: transparent;
+    }
+    @children
+}
+
+// iPadOS-style widgets: square small ones and wide medium ones on glass.
+// Landscape: a column of two wide and two small. Upright: one row
 component Widgets inherits Rectangle {
     in property <length> sw;
     in property <length> sh;
-    // upright: two cards side by side in a row
     in property <bool> upright: false;
-    property <length> gap: 14px;
-    property <length> cw: root.upright ? (root.width - root.gap) / 2 : root.width;
-    // clock and date
+    property <length> gap: 16px;
+    // the side of a small widget
+    property <length> sq: root.upright ? (root.width - 3 * root.gap) / 4 : (root.width - root.gap) / 2;
+    property <length> wide: 2 * root.sq + root.gap;
+    property <color> red: #ff5a4f;
+    // today: the time, the date and the weather (wide)
     WCard {
         sw: root.sw; sh: root.sh;
-        x: 0; y: 0; width: root.cw; height: root.upright ? root.height : 150px;
+        x: 0; y: 0; width: root.wide; height: root.sq;
         tap => { Shell.open-app("clock", self.absolute-position.x, self.absolute-position.y, 56px); }
-        Text { x: 22px; y: 18px; text: Sys.time; color: Theme.on-surface; font-family: Theme.display; font-size: 56px; font-weight: 600; }
-        Text { x: 24px; y: 92px; width: parent.width - 48px; text: Sys.date; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; font-weight: 500; overflow: elide; }
-        if Weather.temp != "": Text {
-            x: 24px; y: 116px; width: parent.width - 48px;
-            text: Weather.place != "" ? Weather.temp + " · " + Weather.desc + " · " + Weather.place : Weather.temp + " · " + Weather.desc;
-            color: Theme.primary; font-family: Theme.body; font-size: 13px; font-weight: 600; overflow: elide;
+        Text { x: 20px; y: 16px; text: Sys.time; color: Theme.on-surface; font-family: Theme.display; font-size: Math.min(54px, root.sq * 0.36); font-weight: 600; }
+        Text { x: 22px; y: parent.height - 58px; width: parent.width * 0.6; text: Sys.date; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; font-weight: 600; overflow: elide; }
+        Text {
+            x: 22px; y: parent.height - 36px; width: parent.width - 44px;
+            text: Clock.next-alarm != "" ? @tr("Alarm {}", Clock.next-alarm) : @tr("No alarms");
+            color: Theme.on-surface-variant.with-alpha(0.8); font-family: Theme.body; font-size: 13px; overflow: elide;
+        }
+        // the weather on the right
+        if Weather.temp != "": VerticalLayout {
+            x: parent.width - 120px; y: 16px; width: 100px; height: 90px; alignment: start; spacing: 2px;
+            Icon { d: Weather.glyph != "" ? Weather.glyph : Icons.sun-f; size: 30px; tint: #ffcc33; horizontal-stretch: 0; }
+            Text { text: Weather.temp; horizontal-alignment: right; color: Theme.on-surface; font-family: Theme.display; font-size: 28px; font-weight: 600; }
+            Text { text: Weather.desc; horizontal-alignment: right; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; overflow: elide; }
         }
     }
-    // battery and memory
+    // the calendar: the day big, the next event (small)
     WCard {
         sw: root.sw; sh: root.sh;
-        x: root.upright ? root.cw + root.gap : 0; y: root.upright ? 0 : 164px;
-        width: root.cw; height: root.upright ? root.height : 128px;
-        tap => { Shell.open-app("settings", self.absolute-position.x, self.absolute-position.y, 56px); }
-        // battery ring
-        Rectangle {
-            x: 20px; y: (parent.height - 76px) / 2; width: 76px; height: 76px;
-            Path {
-                width: 76px; height: 76px; viewbox-width: 100; viewbox-height: 100;
-                commands: "M 50 6 A 44 44 0 1 1 49.99 6";
-                stroke: Theme.container-highest; stroke-width: 9px; fill: transparent;
-            }
-            Path {
-                property <float> a: Math.min(Sys.battery, 99.9) / 100 * 360deg / 1deg;
-                width: 76px; height: 76px; viewbox-width: 100; viewbox-height: 100;
-                commands: "M 50 6 A 44 44 0 " + (self.a > 180 ? "1" : "0") + " 1 " + (50 + 44 * Math.sin(self.a * 1deg)) + " " + (50 - 44 * Math.cos(self.a * 1deg));
-                stroke: Sys.battery <= 15 && !Sys.charging ? Theme.error : Sys.charging ? #34c759 : Theme.primary;
-                stroke-width: 9px; fill: transparent;
-            }
-            Text { text: Sys.battery + "%"; color: Theme.on-surface; font-family: Theme.body; font-size: 17px; font-weight: 700; }
-        }
-        VerticalLayout {
-            x: 112px; width: parent.width - 132px; alignment: center; spacing: 6px;
-            Text { text: Sys.charging ? @tr("Charging") : @tr("Battery"); color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600; }
-            Text { text: @tr("Memory {} of {} MB", Sys.mem-used, Sys.mem-total); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
-            Rectangle {
-                height: 6px; border-radius: 3px; background: Theme.container-highest;
-                Rectangle { x: 0; height: 6px; border-radius: 3px; background: Theme.tertiary; width: parent.width * Math.min(1, Sys.mem-used / Math.max(1, Sys.mem-total)); }
-            }
-            if Sys.disk-used != "": Text { text: @tr("Storage {}", Sys.disk-used); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
-        }
-    }
-    // the next events (landscape only: upright there is no room)
-    if !root.upright: WCard {
-        sw: root.sw; sh: root.sh;
-        y: 306px; width: root.cw; height: Math.max(0px, Math.min(150px, root.height - 306px - (Audio.active ? 150px : 0px)));
-        visible: self.height > 100px;
+        x: root.upright ? root.wide + root.gap : 0; y: root.upright ? 0 : root.sq + root.gap; width: root.sq; height: root.sq;
         tap => { Shell.open-app("calendar", self.absolute-position.x, self.absolute-position.y, 56px); }
-        Text { x: 22px; y: 18px; text: @tr("Up next"); color: Theme.primary; font-family: Theme.body; font-size: 13px; font-weight: 700; }
-        if Cal.upcoming.length == 0: Text { x: 22px; y: 46px; width: parent.width - 44px; text: @tr("No events. Enjoy the day"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; wrap: word-wrap; }
-        for e[i] in Cal.upcoming: Rectangle {
-            visible: i < 2;
-            x: 22px; y: 44px + i * 44px; width: parent.width - 44px; height: 40px;
-            Rectangle { x: 0; width: 4px; height: 34px; border-radius: 2px; background: Theme.tertiary; }
-            Text { x: 14px; y: 0; width: parent.width - 14px; text: e.title; color: Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; overflow: elide; }
-            Text { x: 14px; y: 19px; width: parent.width - 14px; text: e.day + " " + e.time; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; overflow: elide; }
+        Text { x: 18px; y: 14px; text: Sys.weekday; color: root.red; font-family: Theme.body; font-size: 13px; font-weight: 700; letter-spacing: 0.6px; }
+        Text { x: 16px; y: 30px; text: Sys.day-num; color: Theme.on-surface; font-family: Theme.display; font-size: Math.min(44px, root.sq * 0.3); font-weight: 500; }
+        Text {
+            x: 18px; y: parent.height - 52px; width: parent.width - 36px; height: 40px;
+            text: Cal.upcoming.length > 0 ? Cal.upcoming[0].title : @tr("No events today");
+            color: Cal.upcoming.length > 0 ? Theme.on-surface : Theme.on-surface-variant;
+            font-family: Theme.body; font-size: 13px; font-weight: 600; wrap: word-wrap; overflow: elide; vertical-alignment: bottom;
         }
     }
-    // what is playing
-    if !root.upright && Audio.active: WCard {
+    // the battery ring (small)
+    WCard {
         sw: root.sw; sh: root.sh;
-        y: root.height - 136px; width: root.cw; height: 136px;
+        x: root.upright ? root.wide + root.sq + 2 * root.gap : root.sq + root.gap; y: root.upright ? 0 : root.sq + root.gap;
+        width: root.sq; height: root.sq;
+        tap => { Shell.open-app("settings", self.absolute-position.x, self.absolute-position.y, 56px); }
+        Ring {
+            x: (parent.width - self.width) / 2; y: 16px; width: parent.height - 64px; height: self.width;
+            frac: Sys.battery / 100;
+            tint: Sys.battery <= 15 && !Sys.charging ? #ff453a : #30d158;
+            Icon { d: Sys.charging ? Icons.bolt-f : Icons.battery-f; size: 26px; tint: Theme.on-surface; }
+        }
+        Text {
+            y: parent.height - 40px; width: parent.width; horizontal-alignment: center;
+            text: Sys.has-battery ? Sys.battery + "%" : "--"; color: Theme.on-surface; font-family: Theme.display; font-size: 20px; font-weight: 600;
+        }
+    }
+    // landscape: what is playing (wide), else memory and speed (two small)
+    if Audio.active: WCard {
+        sw: root.sw; sh: root.sh;
+        x: root.upright ? 2 * (root.sq + root.gap) : 0; y: root.upright ? root.sq + root.gap : 2 * (root.sq + root.gap); width: root.wide; height: root.sq;
+        visible: self.y + self.height <= root.height;
         tap => { Shell.open-app(Audio.source == "radio" ? "radio" : "music", self.absolute-position.x, self.absolute-position.y, 56px); }
         Rectangle {
             x: 18px; y: 18px; width: 64px; height: 64px; border-radius: 16px; clip: true; background: Theme.secondary-container;
@@ -130,13 +156,46 @@ component Widgets inherits Rectangle {
         Text { x: 96px; y: 24px; width: parent.width - 116px; text: Audio.title; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600; overflow: elide; }
         Text { x: 96px; y: 46px; width: parent.width - 116px; text: Audio.sub; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
         HorizontalLayout {
-            x: 18px; y: 90px; width: parent.width - 36px; height: 40px; spacing: 8px; alignment: center;
+            x: 18px; y: parent.height - 54px; width: parent.width - 36px; height: 40px; spacing: 8px; alignment: center;
             for b[i] in [Icons.prev-f, Audio.playing ? Icons.pause-f : Icons.play-f, Icons.next-f]: Rectangle {
-                width: 48px; border-radius: 20px; background: i == 1 ? Theme.primary : transparent;
-                Icon { d: b; size: 24px; tint: i == 1 ? Theme.on-primary : Theme.on-surface; }
+                width: 52px; border-radius: 20px; background: i == 1 ? Theme.on-surface.with-alpha(0.12) : transparent;
+                Icon { d: b; size: 24px; tint: Theme.on-surface; }
                 TouchArea { clicked => { if (i == 0) { Audio.prev(); } else if (i == 1) { Audio.toggle(); } else { Audio.next(); } } }
             }
         }
+    }
+    if root.upright || !Audio.active: WCard {
+        sw: root.sw; sh: root.sh;
+        x: 0; y: root.upright ? root.sq + root.gap : 2 * (root.sq + root.gap); width: root.sq; height: root.sq;
+        visible: self.y + self.height <= root.height;
+        tap => { Shell.open-app("settings", self.absolute-position.x, self.absolute-position.y, 56px); }
+        property <float> f: Math.min(1, Sys.mem-used / Math.max(1, Sys.mem-total));
+        Ring {
+            x: (parent.width - self.width) / 2; y: 16px; width: parent.height - 64px; height: self.width;
+            frac: parent.f; tint: #5e9bff;
+            Icon { d: Icons.chip-f; size: 26px; tint: Theme.on-surface; }
+        }
+        Text {
+            y: parent.height - 40px; width: parent.width; horizontal-alignment: center;
+            text: @tr("RAM {}%", Math.round(parent.f * 100)); color: Theme.on-surface; font-family: Theme.display; font-size: 18px; font-weight: 600;
+        }
+    }
+    if root.upright || !Audio.active: WCard {
+        sw: root.sw; sh: root.sh;
+        x: root.sq + root.gap; y: root.upright ? root.sq + root.gap : 2 * (root.sq + root.gap); width: root.sq; height: root.sq;
+        visible: self.y + self.height <= root.height;
+        tap => { Shell.controls-open = true; }
+        Rectangle {
+            x: 18px; y: 16px; width: 44px; height: 44px; border-radius: 14px;
+            background: @linear-gradient(160deg, #ff9f43 0%, #ff5e62 100%);
+            Icon { d: NoxIcons.desktop; size: 24px; tint: #ffffff; }
+        }
+        Text { x: 18px; y: parent.height - 62px; text: @tr("Speed"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; font-weight: 600; }
+        Text { x: 18px; y: parent.height - 42px; width: parent.width - 36px; text: Perf.names[Perf.mode]; color: Theme.on-surface; font-family: Theme.display; font-size: 20px; font-weight: 600; overflow: elide; }
+    }
+    if root.upright && !Audio.active: UpNext {
+        sw: root.sw; sh: root.sh;
+        x: 2 * (root.sq + root.gap); y: root.sq + root.gap; width: root.wide; height: root.sq;
     }
 }
 
@@ -260,8 +319,11 @@ export component NoxHome inherits Rectangle {
     property <bool> land: root.width > root.height;
     property <length> uw: root.width - root.inset-r;
     // widgets: a column on the left (landscape) or a row on top (upright)
-    property <length> wcol: root.land && Wm.home-widgets ? Math.min(360px, root.uw * 0.3) : 0px;
-    property <length> wrow: root.land || !Wm.home-widgets ? 0px : 190px;
+    // landscape: two widgets wide; the height decides how big they can be
+    // (three rows of them over the Dock)
+    property <length> wcol: root.land && Wm.home-widgets ? Math.min(340px, root.uw * 0.28, (root.height - root.inset - 52px - root.dock-h - 56px - 32px) / 3 * 2 + 16px) : 0px;
+    // upright: two rows of widgets (the screen is tall)
+    property <length> wrow: root.land || !Wm.home-widgets ? 0px : (root.uw - 48px - 48px) / 4 * 2 + 16px;
     property <length> dock-icon: root.land ? 58px : 64px;
     property <length> dock-h: root.dock-icon + 28px;
     // the grid
@@ -269,9 +331,10 @@ export component NoxHome inherits Rectangle {
     property <length> gy: 28px + 24px + (root.wrow > 0px ? root.wrow + 20px : 0px);
     property <length> gw: root.uw - root.gx - 24px;
     property <length> gh: root.height - root.inset - root.gy - root.dock-h - 56px;
-    property <length> icon: root.land ? 66px : 72px;
+    // Settings > Icon size: small, normal, large
+    property <length> icon: (root.land ? 64px : 70px) + (Style.icon-size - 1) * 10px;
     property <length> cell-w: Math.max(root.icon + 30px, root.gw / Math.max(1, root.cols));
-    property <length> cell-h: root.icon + 46px;
+    property <length> cell-h: root.icon + (Wm.home-labels ? 44px : 26px);
     property <int> cols: Math.max(3, Math.min(8, Math.floor(root.gw / (root.icon + 52px))));
     property <int> rows: Math.max(1, Math.floor(root.gh / root.cell-h));
     property <int> per: root.cols * root.rows;
@@ -349,10 +412,10 @@ export component NoxHome inherits Rectangle {
                     y: root.icon + 8px; height: 20px; width: root.icon + 36px; x: -18px;
                     text: a.name; horizontal-alignment: center; vertical-alignment: top; overflow: elide;
                     color: Style.wp-ink; font-family: Theme.body; font-size: 13px; font-weight: 500;
-                    visible: !parent.lifted;
+                    visible: !parent.lifted && Wm.home-labels;
                 }
                 if a.running: Rectangle {
-                    x: (root.icon - 5px) / 2; y: root.icon + 32px; width: 5px; height: 5px; border-radius: 3px; background: Style.wp-ink;
+                    x: (root.icon - 5px) / 2; y: root.icon + (Wm.home-labels ? 32px : 8px); width: 5px; height: 5px; border-radius: 3px; background: Style.wp-ink;
                 }
             }
         }

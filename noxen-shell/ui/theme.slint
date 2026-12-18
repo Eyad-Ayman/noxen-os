@@ -73,6 +73,8 @@ export global Theme {
     out property <easing> ease: cubic-bezier(0.2, 0, 0, 1);
     out property <easing> decel: cubic-bezier(0.05, 0.7, 0.1, 1);
     out property <easing> accel: cubic-bezier(0.3, 0, 0.8, 0.15);
+    // a soft overshoot, like a spring settling (presses, sheets)
+    out property <easing> spring: cubic-bezier(0.34, 1.3, 0.64, 1);
     // Lite: software rendering on one core (Lumia). Big transitions become
     // instant and shadows flat, so every touch answers in one frame
     in property <bool> lite: false;

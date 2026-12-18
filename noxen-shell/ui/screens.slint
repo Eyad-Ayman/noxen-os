@@ -1,5 +1,6 @@
 import { Theme } from "theme.slint";
 import { Sys, Shell, Settings, AppEntry, RecentItem, ScreenId, NotifItem, Style, Clock, Weather, Audio, Cal, Notes, DetoxG } from "data.slint";
+import { Wm } from "noxen/wm.slint";
 import { Icon, Icons, StatusBar, Badge, AppIcon, Dot, RoundButton, PillButton, Card, Title, Slider, Segmented, BottomSheet, Switch } from "components.slint";
 
 // Sfondo con velo leggero per la leggibilita
@@ -192,6 +193,85 @@ export component MediaCard inherits Rectangle {
             width: 40px; height: 40px; y: 2px; border-radius: 20px; background: nx.pressed ? Theme.state-pressed : transparent;
             Icon { d: Icons.next-f; size: 22px; tint: Theme.on-surface; }
             nx := TouchArea { clicked => { Audio.next(); } }
+        }
+    }
+}
+
+// A glass widget on the NOXEN lock screen (iPadOS style): see-through dark,
+// a thin bright rim, the wallpaper's own ink
+component LockTile inherits Rectangle {
+    border-radius: 24px;
+    background: Style.wp-light ? #ffffff59 : #0000003d;
+    border-width: 1px;
+    border-color: Style.wp-light ? #ffffff80 : #ffffff26;
+}
+
+// battery, next event, alarm or weather: a column (landscape) or a row
+export component LockWidgets inherits Rectangle {
+    in property <bool> as-row: false;
+    property <length> gap: 12px;
+    property <length> tw: root.as-row ? (root.width - 2 * root.gap) / 3 : root.width;
+    property <length> th: root.as-row ? root.height : 104px;
+    property <color> ink: Style.wp-ink;
+    property <bool> wx: Clock.next-alarm == "" && Weather.temp != "";
+    // battery ring and percent
+    LockTile {
+        x: 0; y: 0; width: root.tw; height: root.th;
+        Rectangle {
+            x: 16px; y: (parent.height - 56px) / 2; width: 56px; height: 56px;
+            Path {
+                width: 56px; height: 56px; viewbox-width: 100; viewbox-height: 100;
+                commands: "M 50 7 A 43 43 0 1 1 49.99 7";
+                stroke: root.ink.with-alpha(0.22); stroke-width: 8px; fill: transparent;
+            }
+            Path {
+                property <float> a: Math.min(Sys.battery, 99.9) / 100 * 360;
+                width: 56px; height: 56px; viewbox-width: 100; viewbox-height: 100;
+                commands: "M 50 7 A 43 43 0 " + (self.a > 180 ? "1" : "0") + " 1 " + (50 + 43 * Math.sin(self.a * 1deg)) + " " + (50 - 43 * Math.cos(self.a * 1deg));
+                stroke: Sys.battery <= 15 && !Sys.charging ? #ff453a : Sys.charging ? #30d158 : root.ink;
+                stroke-width: 8px; fill: transparent;
+            }
+            Icon { d: Sys.charging ? Icons.bolt-f : Icons.battery-f; size: 20px; tint: root.ink; }
+        }
+        VerticalLayout {
+            x: 84px; width: parent.width - 96px; alignment: center; spacing: 2px;
+            Text { text: Sys.has-battery ? Sys.battery + "%" : "--"; color: root.ink; font-family: Theme.display; font-size: 26px; font-weight: 600; }
+            Text { text: Sys.charging ? @tr("Charging") : @tr("Battery"); color: root.ink.with-alpha(0.75); font-family: Theme.body; font-size: 13px; overflow: elide; }
+        }
+    }
+    // the next event
+    LockTile {
+        x: root.as-row ? root.tw + root.gap : 0; y: root.as-row ? 0 : root.th + root.gap; width: root.tw; height: root.th;
+        Text { x: 16px; y: 14px; text: @tr("UP NEXT"); color: #ff6b5e; font-family: Theme.body; font-size: 11px; font-weight: 700; letter-spacing: 0.8px; }
+        if Cal.upcoming.length == 0: Text {
+            x: 16px; y: 36px; width: parent.width - 32px; height: parent.height - 44px;
+            text: @tr("No more events today"); color: root.ink; font-family: Theme.body; font-size: 15px; font-weight: 600; wrap: word-wrap; overflow: elide;
+        }
+        if Cal.upcoming.length > 0: Rectangle {
+            x: 16px; y: 36px; width: parent.width - 32px; height: parent.height - 48px;
+            Rectangle { x: 0; y: 2px; width: 4px; height: 40px; border-radius: 2px; background: #ff6b5e; }
+            Text { x: 12px; y: 0; width: parent.width - 12px; text: Cal.upcoming[0].title; color: root.ink; font-family: Theme.body; font-size: 15px; font-weight: 600; overflow: elide; }
+            Text { x: 12px; y: 22px; width: parent.width - 12px; text: Cal.upcoming[0].day + " " + Cal.upcoming[0].time; color: root.ink.with-alpha(0.75); font-family: Theme.body; font-size: 13px; overflow: elide; }
+        }
+    }
+    // the next alarm, or the weather
+    LockTile {
+        x: root.as-row ? 2 * (root.tw + root.gap) : 0; y: root.as-row ? 0 : 2 * (root.th + root.gap); width: root.tw; height: root.th;
+        Rectangle {
+            x: 16px; y: (parent.height - 44px) / 2; width: 44px; height: 44px; border-radius: 22px;
+            background: root.ink.with-alpha(0.16);
+            Icon { d: root.wx ? (Weather.glyph != "" ? Weather.glyph : Icons.sun-f) : Icons.alarm-f; size: 22px; tint: root.ink; }
+        }
+        VerticalLayout {
+            x: 72px; width: parent.width - 84px; alignment: center; spacing: 2px;
+            Text {
+                text: root.wx ? Weather.temp : Clock.next-alarm != "" ? Clock.next-alarm : @tr("Off");
+                color: root.ink; font-family: Theme.display; font-size: 22px; font-weight: 600; overflow: elide;
+            }
+            Text {
+                text: root.wx ? Weather.desc : @tr("Alarm");
+                color: root.ink.with-alpha(0.75); font-family: Theme.body; font-size: 13px; overflow: elide;
+            }
         }
     }
 }
@@ -389,6 +469,20 @@ export component LockScreen inherits Rectangle {
     // shortcuts at the bottom corners, never under them
     property <length> fs: root.land ? max(56px, min(132px, (root.height - 208px) / 1.83)) : 132px;
     property <length> cy: root.land ? 28px + (root.height - 148px - (root.fs * 1.83 + 60px)) / 2 : 62px + (128px - root.fs) / 2;
+    // NOXEN glass face (iPadOS style): the date over one huge clock in the
+    // middle, glass widgets on the left (a row under the clock upright),
+    // notifications under the clock. Classic: the old stacked clock
+    property <bool> classic: Wm.lock-style == 1;
+    property <length> wl: !root.classic && root.land && Wm.lock-widgets ? 240px : 0px;
+    property <bool> wrow: !root.classic && !root.land && Wm.lock-widgets;
+    property <length> gfs: root.land ? Math.min(root.height * 0.3, 236px) : Math.min(root.width * 0.3, 230px);
+    property <length> gy: 64px;
+    property <length> gbot: root.gy + 34px + root.gfs * 1.1;
+    property <length> ny: root.gbot + (root.wrow ? 128px : 12px);
+    // the player, the notification icons and the preview (glass face)
+    property <length> pw: Math.min(440px, root.width - 64px);
+    property <length> px: (root.width - root.pw) / 2;
+    property <length> iy: root.ny + (Audio.active && root.wl == 0px ? 120px : 0px);
 
     Wallpaper { dim: (Style.wp-light ? 0 : 0.18) + 0.4 * root.p; }
 
@@ -410,45 +504,85 @@ export component LockScreen inherits Rectangle {
 
         StatusBar { opacity: root.fade; system: true; y: 0; width: parent.width; show-time: false; notifs: false; fg: Style.wp-ink; }
 
-        // big stacked clock
-        Text { opacity: root.fade;
-            x: 0; y: root.cy; width: root.lw; height: root.fs;
-            text: Sys.hours;
-            color: Style.wp-accent;
-            font-family: Theme.display; font-weight: 500; font-size: root.fs;
-            horizontal-alignment: center; vertical-alignment: center;
-        }
-        Text { opacity: root.fade;
-            x: 0; y: root.cy + root.fs * 0.83; width: root.lw; height: root.fs;
-            text: Sys.minutes;
-            color: Style.wp-accent;
-            font-family: Theme.display; font-weight: 500; font-size: root.fs;
-            horizontal-alignment: center; vertical-alignment: center;
-        }
-        // date, then weather and the next alarm
-        Text { opacity: root.fade;
-            x: 0; y: root.cy + root.fs * 1.83 + 6px; width: root.lw;
-            text: Sys.date; color: Style.wp-ink; font-family: Theme.body; font-size: 17px; font-weight: 500; horizontal-alignment: center;
-        }
-        HorizontalLayout {
-            x: 0; width: root.lw;
-            y: root.cy + root.fs * 1.83 + 32px; height: 24px; alignment: center; spacing: 6px;
-            if Weather.temp != "": Icon { opacity: root.fade; d: Weather.glyph != "" ? Weather.glyph : Icons.sun-f; size: 18px; tint: Style.wp-ink; y: 3px; }
-            if Weather.temp != "": Text { opacity: root.fade; text: Weather.temp; color: Style.wp-ink; font-family: Theme.body; font-size: 16px; vertical-alignment: center; horizontal-stretch: 0; }
-            if Weather.temp != "" && Clock.next-alarm != "": Rectangle { opacity: root.fade; width: 6px; }
-            if Clock.next-alarm != "": Icon { opacity: root.fade; d: Icons.alarm-f; size: 16px; tint: Style.wp-ink; y: 4px; }
-            if Clock.next-alarm != "": Text { opacity: root.fade; text: Clock.next-alarm; color: Style.wp-ink; font-family: Theme.body; font-size: 16px; vertical-alignment: center; horizontal-stretch: 0; }
-        }
+        if root.classic: Rectangle {
+            // big stacked clock
+            Text { opacity: root.fade;
+                x: 0; y: root.cy; width: root.lw; height: root.fs;
+                text: Sys.hours;
+                color: Style.wp-accent;
+                font-family: Theme.display; font-weight: 500; font-size: root.fs;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+            Text { opacity: root.fade;
+                x: 0; y: root.cy + root.fs * 0.83; width: root.lw; height: root.fs;
+                text: Sys.minutes;
+                color: Style.wp-accent;
+                font-family: Theme.display; font-weight: 500; font-size: root.fs;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+            // date, then weather and the next alarm
+            Text { opacity: root.fade;
+                x: 0; y: root.cy + root.fs * 1.83 + 6px; width: root.lw;
+                text: Sys.date; color: Style.wp-ink; font-family: Theme.body; font-size: 17px; font-weight: 500; horizontal-alignment: center;
+            }
+            HorizontalLayout {
+                x: 0; width: root.lw;
+                y: root.cy + root.fs * 1.83 + 32px; height: 24px; alignment: center; spacing: 6px;
+                if Weather.temp != "": Icon { opacity: root.fade; d: Weather.glyph != "" ? Weather.glyph : Icons.sun-f; size: 18px; tint: Style.wp-ink; y: 3px; }
+                if Weather.temp != "": Text { opacity: root.fade; text: Weather.temp; color: Style.wp-ink; font-family: Theme.body; font-size: 16px; vertical-alignment: center; horizontal-stretch: 0; }
+                if Weather.temp != "" && Clock.next-alarm != "": Rectangle { opacity: root.fade; width: 6px; }
+                if Clock.next-alarm != "": Icon { opacity: root.fade; d: Icons.alarm-f; size: 16px; tint: Style.wp-ink; y: 4px; }
+                if Clock.next-alarm != "": Text { opacity: root.fade; text: Clock.next-alarm; color: Style.wp-ink; font-family: Theme.body; font-size: 16px; vertical-alignment: center; horizontal-stretch: 0; }
+            }
 
+        }
+        // the glass face: date, a huge clock with a soft shadow
+        if !root.classic: Rectangle {
+            Icon { opacity: root.fade; x: (root.width - 22px) / 2; y: 30px; d: Sys.lock-type == 0 ? Icons.lockopen : Icons.lock-f; size: 22px; tint: Style.wp-ink.with-alpha(0.9); }
+            HorizontalLayout {
+                opacity: root.fade;
+                x: 0; width: root.width; y: root.gy; height: 30px; alignment: center; spacing: 8px;
+                Text { text: Sys.date; color: Style.wp-ink.with-alpha(0.92); font-family: Theme.body; font-size: 20px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 0; }
+                if Weather.temp != "": Icon { d: Weather.glyph != "" ? Weather.glyph : Icons.sun-f; size: 18px; tint: Style.wp-ink.with-alpha(0.92); y: 6px; }
+                if Weather.temp != "": Text { text: Weather.temp; color: Style.wp-ink.with-alpha(0.92); font-family: Theme.body; font-size: 20px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 0; }
+            }
+            if !Style.wp-light: Text { opacity: root.fade * 0.35;
+                x: 0; y: root.gy + 34px + 4px; width: root.width; height: root.gfs * 1.1;
+                text: Sys.time; color: #000000;
+                font-family: Theme.display; font-weight: 500; font-size: root.gfs;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+            Text { opacity: root.fade;
+                x: 0; y: root.gy + 34px; width: root.width; height: root.gfs * 1.1;
+                text: Sys.time; color: Style.wp-ink.with-alpha(0.86);
+                font-family: Theme.display; font-weight: 500; font-size: root.gfs;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+            if Clock.next-alarm != "" && root.wl == 0px && !root.wrow: HorizontalLayout {
+                opacity: root.fade;
+                x: 0; width: root.width; y: root.gbot - 6px; height: 22px; alignment: center; spacing: 6px;
+                Icon { d: Icons.alarm-f; size: 16px; tint: Style.wp-ink; y: 3px; }
+                Text { text: Clock.next-alarm; color: Style.wp-ink; font-family: Theme.body; font-size: 15px; vertical-alignment: center; horizontal-stretch: 0; }
+            }
+            if root.wl > 0px: LockWidgets { opacity: root.fade;
+                x: 40px; y: Audio.active ? 214px : 100px; width: root.wl; height: 3 * 104px + 24px;
+            }
+            if root.wrow: LockWidgets { opacity: root.fade;
+                as-row: true; x: 32px; y: root.gbot + 8px; width: root.width - 64px; height: 104px;
+            }
+        }
         // the media player while music, radio or a podcast is on
-        if Audio.active && root.peek < 0: MediaCard { opacity: root.fade;
-            x: root.rx + 16px; y: root.land ? 48px : 358px; width: root.rw - 32px;
+        if Audio.active && (root.peek < 0 || !root.classic): MediaCard { opacity: root.fade;
+            x: root.classic ? root.rx + 16px : root.wl > 0px ? 40px : root.px;
+            y: root.classic ? (root.land ? 48px : 358px) : root.wl > 0px ? 100px : root.ny;
+            width: root.classic ? root.rw - 32px : root.wl > 0px ? root.wl : root.pw;
             // the PIN first when there is one, then the player full screen
             tapped => { Audio.full = true; root.shortcut(Audio.source == "Music" ? "music" : "radio", self.absolute-position.x, self.absolute-position.y); }
         }
         // Detox on: the lock screen says so
         if DetoxG.active && !Audio.active: Rectangle { opacity: root.fade;
-            y: root.land ? 60px : 372px; height: 36px; width: dtx.preferred-width + 52px; x: root.rx + (root.rw - self.width) / 2;
+            y: root.classic ? (root.land ? 60px : 372px) : root.iy; height: 36px; width: dtx.preferred-width + 52px;
+            x: root.classic ? root.rx + (root.rw - self.width) / 2 : (root.width - self.width) / 2;
             border-radius: 18px; background: Style.wp-ink.with-alpha(0.14);
             Icon { x: 14px; d: Icons.moon-f; size: 16px; tint: Style.wp-ink; }
             dtx := Text {
@@ -459,7 +593,8 @@ export component LockScreen inherits Rectangle {
 
         // the notification of the icon tapped: a preview only
         if root.peek >= 0 && root.peek < Sys.notif-apps.length: pv-card := Rectangle { opacity: root.fade;
-            x: root.rx + 16px; y: root.land ? 48px : 358px; width: root.rw - 32px; height: 96px; border-radius: 28px;
+            x: root.classic ? root.rx + 16px : root.px; y: root.classic ? (root.land ? 48px : 358px) : root.iy + 58px;
+            width: root.classic ? root.rw - 32px : root.pw; height: 96px; border-radius: 28px;
             background: Theme.container-high.with-alpha(0.96);
             property <NotifItem> it: Sys.notif-latest[root.peek];
             Rectangle {
@@ -477,8 +612,8 @@ export component LockScreen inherits Rectangle {
 
         // one round icon per app with notifications (none in Detox)
         if !DetoxG.active: HorizontalLayout {
-            x: root.rx; width: root.rw;
-            y: root.land ? 160px : root.height - 176px; height: 44px; alignment: center; spacing: 12px;
+            x: root.classic ? root.rx : 0px; width: root.classic ? root.rw : root.width;
+            y: root.classic ? (root.land ? 160px : root.height - 176px) : root.iy; height: 44px; alignment: center; spacing: 12px;
             for g[i] in Sys.notif-icons: Rectangle { opacity: root.fade;
                 width: i < 5 ? 44px : 0px; visible: i < 5;
                 border-radius: 22px;
@@ -495,15 +630,20 @@ export component LockScreen inherits Rectangle {
         }
 
         // the lock: tap it to unlock (PIN or pattern when set)
-        Rectangle { opacity: root.fade;
+        if root.classic: Rectangle { opacity: root.fade;
             x: root.rx + (root.rw - 56px) / 2; y: root.height - 120px; width: 56px; height: 56px; border-radius: 28px;
             background: lk.pressed ? #ffffff26 : transparent;
             Icon { d: Sys.lock-type == 0 ? Icons.lockopen : Icons.lock; size: 28px; tint: #ffffff; }
             lk := TouchArea { clicked => { root.unlock(); } }
         }
+        // glass face: the home bar, as on the home screen
+        if !root.classic: Rectangle { opacity: root.fade;
+            x: (root.width - 150px) / 2; y: root.height - 14px; width: 150px; height: 5px; border-radius: 3px;
+            background: Style.wp-ink.with-alpha(0.9);
+        }
         Text { opacity: root.fade;
-            x: root.rx; y: parent.height - 44px; width: root.rw;
-            text: root.hint ? @tr("Unlock to open it") : @tr("Swipe up to unlock");
+            x: root.classic ? root.rx : 0px; y: parent.height - (root.classic ? 44px : 46px); width: root.classic ? root.rw : root.width;
+            text: root.hint ? @tr("Unlock to open it") : root.classic ? @tr("Swipe up to unlock") : @tr("Swipe up to open");
             color: Style.wp-ink.with-alpha(0.85); font-family: Theme.body; font-size: 13px;
             horizontal-alignment: center;
         }

@@ -134,7 +134,7 @@ pub fn when(ts: i64, now: NaiveDateTime) -> String {
 }
 
 /// App di sistema: (id, nome, nel dock)
-pub const SYSTEM_APPS: [(&str, &str, bool); 16] = [
+pub const SYSTEM_APPS: [(&str, &str, bool); 17] = [
     ("browser", "Browser", true),
     ("files", "Files", true),
     ("notes", "Notes", true),
@@ -150,6 +150,8 @@ pub const SYSTEM_APPS: [(&str, &str, bool); 16] = [
     ("radio", "Radio & Podcasts", false),
     ("maps", "Maps", false),
     ("code", "Code", false),
+    // NOXEN: the Linux terminal (Code's own, opened on its own)
+    ("terminal", "Terminal", false),
     // NOXEN: Windows programs (Wine with Hangover)
     ("windows", "Windows Apps", false),
 ];
@@ -165,7 +167,8 @@ pub fn supported(id: &str) -> bool {
 }
 
 /// Cheip apps that start out of the home: installed from the Store
-pub const OPTIONAL_APPS: [&str; 8] = ["music", "radio", "weather", "2048", "tower", "novagram", "maps", "code"];
+/// (NOXEN: Code always stays, the Terminal app opens inside it)
+pub const OPTIONAL_APPS: [&str; 7] = ["music", "radio", "weather", "2048", "tower", "novagram", "maps"];
 
 /// System apps that stay (no "Uninstall"): calls, texts, the clock and
 /// alarms, plus Settings and the Store (without them nothing could be put back)
@@ -250,6 +253,7 @@ pub fn glyph(ui: &AppWindow, id: &str) -> SharedString {
         "novagram" => i.get_app_novagram(),
         "maps" => i.get_app_maps(),
         "code" => i.get_app_code(),
+        "terminal" => ui.global::<crate::NoxIcons>().get_terminal(),
         "windows" => ui.global::<crate::NoxIcons>().get_window(),
         "linux.amberol" => i.get_music_f(),
         "linux.foliate" => i.get_doc_f(),
@@ -1125,6 +1129,8 @@ pub fn push_clock(ui: &AppWindow, now: NaiveDateTime) {
     s.set_hours(format!("{:02}", hour).into());
     s.set_minutes(format!("{:02}", now.minute()).into());
     s.set_date(cal::long_label(now.date()).into());
+    s.set_weekday(cal::weekday_upper(now.date()).into());
+    s.set_day_num(now.day().to_string().into());
     // Settings > Date & time shows the current values
     s.set_dt(model(vec![now.year(), now.month() as i32, now.day() as i32, now.hour() as i32, now.minute() as i32]));
     // The date changed (midnight, or the time was just set): move the calendar to today
@@ -1394,12 +1400,18 @@ pub fn start_hw_thread() {
     }
     // the modem on its own, often: the SIM PIN screen must come up right
     // after the start, not half a minute later
-    let _ = std::thread::Builder::new().name("modem".into()).spawn(|| loop {
-        if let Ok(modem) = std::panic::catch_unwind(crate::modem::status) {
-            let _ = std::panic::catch_unwind(|| crate::modem::keep_up(&modem));
-            SLOW.lock().unwrap_or_else(|e| e.into_inner()).1 = Some(modem);
+    // NOXEN (tablet): with no modem found five times in a row, look only
+    // every two minutes (each look starts mmcli, a process)
+    let _ = std::thread::Builder::new().name("modem".into()).spawn(|| {
+        let mut misses = 0u32;
+        loop {
+            if let Ok(modem) = std::panic::catch_unwind(crate::modem::status) {
+                misses = if modem.present { 0 } else { misses.saturating_add(1) };
+                let _ = std::panic::catch_unwind(|| crate::modem::keep_up(&modem));
+                SLOW.lock().unwrap_or_else(|e| e.into_inner()).1 = Some(modem);
+            }
+            std::thread::sleep(std::time::Duration::from_secs(if misses >= 5 { 120 } else { 6 }));
         }
-        std::thread::sleep(std::time::Duration::from_secs(6));
     });
     let _ = std::thread::Builder::new().name("hw-reader".into()).spawn(|| {
         let mut ticks = None;
@@ -3530,6 +3542,18 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
     let shell = ui.global::<Shell>();
     shell.on_open_app(with!(ui, st, |ui, s, id, x, y, size| {
         // NOXEN: in desktop mode every app is a window
+        // the Terminal: Code opened on its terminal panel (a login shell:
+        // apk, sudo, any command)
+        if id.as_str() == "terminal" {
+            let w = ui.as_weak();
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                if let Some(ui) = w.upgrade() {
+                    ui.global::<crate::CodeG>().set_panel(2);
+                    ui.global::<Shell>().invoke_open_app("code".into(), x, y, size);
+                }
+            });
+            return;
+        }
         if crate::wm::intercept_open(&ui, id.as_str()) {
             return;
         }
@@ -4533,7 +4557,10 @@ pub fn start_timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
         ota.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(120), move || {
             let k = n.get();
             n.set(k + 1);
-            if k % 180 == 0 {
+            // NOXEN: the update server is the old Cheip OS one, whose
+            // builds would replace NOXEN: no automatic look (Settings >
+            // System update still checks when asked)
+            if k % 180 == 0 && std::env::var_os("NOXEN_AUTO_OTA").is_some() {
                 if let Some(ui) = w.upgrade() {
                     if !ui.global::<Sys>().get_update_ready() && ui.global::<Sys>().get_update_progress() < 0.0 {
                         check_update(&ui, true);

@@ -316,21 +316,24 @@ pub fn apply(ui: &AppWindow, dark: bool, wp: i32, palette: i32, kind: i32) {
     // backgrounds, cards and panels keep NOXEN OS' own night tint whatever
     // the wallpaper: a quiet blue-violet, the same with every accent (a
     // strong tinted veil over everything was tiring to look at)
-    let n = SchemeNeutral::with_spec(Hct::new(rgb(NOXEN_NIGHT)), dark, None, SpecVersion::Spec2025, Platform::Phone).scheme;
-    t.set_surface(col(n.surface()));
-    t.set_surface_dim(col(n.surface_dim()));
-    t.set_surface_bright(col(n.surface_bright()));
-    t.set_container_lowest(col(n.surface_container_lowest()));
-    t.set_container_low(col(n.surface_container_low()));
-    t.set_container(col(n.surface_container()));
-    t.set_container_high(col(n.surface_container_high()));
-    t.set_container_highest(col(n.surface_container_highest()));
-    t.set_on_surface(col(n.on_surface()));
-    t.set_on_surface_variant(col(n.on_surface_variant()));
-    t.set_outline(col(n.outline()));
-    t.set_outline_variant(col(n.outline_variant()));
-    t.set_inverse_surface(col(n.inverse_surface()));
-    t.set_inverse_on_surface(col(n.inverse_on_surface()));
+    // iPadOS-like system greys, no tint: black and #1c1c1e cards at night,
+    // #f2f2f7 and white cards by day
+    let g = |d: u32, l: u32| hex(if dark { d } else { l });
+    t.set_surface(g(0x000000, 0xf2f2f7));
+    t.set_surface_dim(g(0x000000, 0xe5e5ea));
+    t.set_surface_bright(g(0x3a3a3c, 0xffffff));
+    t.set_container_lowest(g(0x000000, 0xffffff));
+    t.set_container_low(g(0x111113, 0xf7f7fa));
+    t.set_container(g(0x161618, 0xffffff));
+    t.set_container_high(g(0x1c1c1e, 0xffffff));
+    t.set_container_highest(g(0x2c2c2e, 0xe5e5ea));
+    t.set_on_surface(g(0xffffff, 0x000000));
+    t.set_on_surface_variant(g(0x9a9aa1, 0x6c6c70));
+    t.set_outline(g(0x8e8e93, 0x8e8e93));
+    t.set_outline_variant(g(0x38383a, 0xc6c6c8));
+    t.set_inverse_surface(g(0xf2f2f7, 0x1c1c1e));
+    t.set_inverse_on_surface(g(0x1c1c1e, 0xf2f2f7));
+    let _ = NOXEN_NIGHT;
     if amoled {
         amoled_overrides(&t, lumia(palette));
     }
@@ -458,6 +461,7 @@ pub fn app_tone(id: &str) -> (Color, Color) {
         "radio" => (0xe56bff, 0xffffff),
         "maps" => (0x5ee08a, 0xffffff),
         "code" => (0x2a3a5c, 0x8fd3ff),
+        "terminal" => (0x2c2c2e, 0x30d158),
         "windows" => (0x3fa0ff, 0xffffff),
         "remote" => (0x4f5f69, 0xffffff),
         "log" => (0x37474f, 0x80cbc4),
@@ -489,6 +493,7 @@ pub fn app_tone2(id: &str) -> Color {
         "radio" => 0x7a1fd6,
         "maps" => 0x168a52,
         "code" => 0x0c1222,
+        "terminal" => 0x0a0a0b,
         "windows" => 0x0f4fc0,
         "remote" => 0x1f2a30,
         "log" => 0x162026,

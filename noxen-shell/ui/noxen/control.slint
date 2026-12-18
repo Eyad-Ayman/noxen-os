@@ -15,17 +15,21 @@ component CTile inherits Rectangle {
     in property <string> label;
     in property <bool> on;
     in property <bool> show-label: true;
+    // the room for the label (the column's width)
+    in property <length> lw: 108px;
     callback tap();
     width: 64px; height: self.show-label ? 100px : 64px;
     Rectangle {
         y: 0; width: 64px; height: 64px; border-radius: 32px;
-        background: root.on ? Theme.primary : Theme.on-surface.with-alpha(ta.pressed ? 0.2 : 0.12);
+        background: root.on ? #0a84ff : Theme.on-surface.with-alpha(ta.pressed ? 0.22 : 0.12);
         animate background { duration: Theme.fast; }
-        Icon { d: root.glyph; size: 26px; tint: root.on ? Theme.on-primary : Theme.on-surface; }
+        transform-scale: ta.pressed ? 0.92 : 1;
+        animate transform-scale { duration: 220ms; easing: Theme.spring; }
+        Icon { d: root.glyph; size: 26px; tint: root.on ? #ffffff : Theme.on-surface; }
     }
     if root.show-label: Text {
         // two short lines rather than a cut word ("Adaptive brightn…")
-        y: 68px; x: -22px; width: 108px; height: 30px; text: root.label; horizontal-alignment: center; vertical-alignment: top;
+        y: 68px; x: (64px - root.lw) / 2; width: root.lw; height: 30px; text: root.label; horizontal-alignment: center; vertical-alignment: top;
         wrap: word-wrap; overflow: elide;
         color: Theme.on-surface; font-family: Theme.body; font-size: 11px; font-weight: 500;
     }
@@ -67,18 +71,89 @@ component CBox inherits Rectangle {
     in property <bool> on;
     callback tap();
     border-radius: 24px;
-    background: root.on ? Theme.primary : Theme.on-surface.with-alpha(ta.pressed ? 0.2 : 0.12);
+    background: root.on ? #0a84ff : Theme.on-surface.with-alpha(ta.pressed ? 0.2 : 0.1);
     Rectangle {
         x: 12px; width: 40px; height: 40px; border-radius: 20px;
-        background: root.on ? Theme.on-primary.with-alpha(0.15) : Theme.on-surface.with-alpha(0.08);
-        Icon { d: root.glyph; size: 22px; tint: root.on ? Theme.on-primary : Theme.on-surface; }
+        background: root.on ? #ffffff26 : Theme.on-surface.with-alpha(0.08);
+        Icon { d: root.glyph; size: 22px; tint: root.on ? #ffffff : Theme.on-surface; }
     }
     VerticalLayout {
         x: 62px; width: parent.width - 70px; alignment: center; spacing: 1px;
-        Text { text: root.label; color: root.on ? Theme.on-primary : Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; overflow: elide; }
-        if root.sub != "": Text { text: root.sub; color: root.on ? Theme.on-primary.with-alpha(0.8) : Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; overflow: elide; }
+        Text { text: root.label; color: root.on ? #ffffff : Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; overflow: elide; }
+        if root.sub != "": Text { text: root.sub; color: root.on ? #ffffffcc : Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; overflow: elide; }
     }
     ta := TouchArea { clicked => { root.tap(); } }
+}
+
+// the device's tiles (Wi-Fi, Bluetooth, Do Not Disturb, ...), on a module
+component CToggles inherits Rectangle {
+    in property <int> cols: 5;
+    property <length> pitch: (root.width - 16px) / root.cols;
+    border-radius: 28px;
+    background: Theme.on-surface.with-alpha(0.08);
+    for t[i] in Sys.toggles: CTile {
+        x: 8px + Math.mod(i, root.cols) * root.pitch + (root.pitch - 64px) / 2;
+        y: 14px + Math.floor(i / root.cols) * 110px;
+        lw: root.pitch - 4px;
+        glyph: t.glyph; label: t.label; on: t.on;
+        tap => { Sys.toggle(t.id); }
+    }
+}
+
+// brightness and volume, tall like iPadOS, beside the music
+component CSliders inherits HorizontalLayout {
+    spacing: 14px;
+    VSlider {
+        width: 80px; glyph: Icons.brightness-f; value: Sys.brightness;
+        changed(v) => { Sys.brightness = v; Sys.brightness-changed(v); }
+    }
+    VSlider {
+        width: 80px; glyph: Icons.speaker-f; value: Sys.media-volume;
+        changed(v) => { Sys.media-volume = v; Sys.media-volume-changed(v); }
+    }
+    Rectangle {
+        border-radius: 28px; background: Theme.on-surface.with-alpha(0.1);
+        if !Audio.active: VerticalLayout {
+            alignment: center; spacing: 8px;
+            Icon { d: Icons.music-f; size: 30px; tint: Theme.on-surface-variant; horizontal-stretch: 0; }
+            Text { text: @tr("Not playing"); horizontal-alignment: center; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; }
+        }
+        if Audio.active: VerticalLayout {
+            padding: 14px; spacing: 6px;
+            Text { text: Audio.title; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600; overflow: elide; }
+            Text { text: Audio.sub; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
+            Rectangle { }
+            HorizontalLayout {
+                height: 44px; alignment: space-between;
+                for b[i] in [Icons.prev-f, Audio.playing ? Icons.pause-f : Icons.play-f, Icons.next-f]: Rectangle {
+                    width: 44px;
+                    Icon { d: b; size: 26px; tint: Theme.on-surface; }
+                    TouchArea { clicked => { if (i == 0) { Audio.prev(); } else if (i == 1) { Audio.toggle(); } else { Audio.next(); } } }
+                }
+            }
+        }
+    }
+}
+
+// speed modes
+component CSpeed inherits Rectangle {
+    border-radius: 24px; background: Theme.on-surface.with-alpha(0.1);
+    Icon { x: 16px; y: 14px; d: NoxIcons.rocket; size: 20px; tint: #ff9f43; }
+    Text { x: 44px; y: 14px; text: @tr("Speed: {}", Perf.names[Perf.mode]); color: Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+    HorizontalLayout {
+        x: 10px; y: 44px; width: parent.width - 20px; height: 48px; spacing: 6px;
+        for m[i] in [{ g: NoxIcons.gauge, t: @tr("Balanced") }, { g: NoxIcons.rocket, t: @tr("Turbo") }, { g: Icons.leaf-f, t: @tr("Saver") }, { g: Icons.bolt-f, t: @tr("Ultra Lite") }]: Rectangle {
+            border-radius: 16px;
+            background: Perf.mode == i ? #ffffff : transparent;
+            animate background { duration: Theme.fast; }
+            HorizontalLayout {
+                alignment: center; spacing: 6px;
+                Icon { y: 13px; d: m.g; size: 20px; tint: Perf.mode == i ? #1c1c1e : Theme.on-surface; }
+                Text { text: m.t; vertical-alignment: center; color: Perf.mode == i ? #1c1c1e : Theme.on-surface; font-family: Theme.body; font-size: 12px; font-weight: 600; }
+            }
+            TouchArea { clicked => { Perf.set-mode(i); } }
+        }
+    }
 }
 
 export component ControlCenter inherits Rectangle {
@@ -87,76 +162,28 @@ export component ControlCenter inherits Rectangle {
     // a quick note, a screenshot and the screen recording (main.slint)
     callback quick-note();
     callback screenshot();
-    width: 440px;
-    height: col.preferred-height;
+    // sideways on the tablet: two columns, so it all fits the height
+    property <bool> wide: root.sw > root.sh && root.sw >= 1000px;
+    property <length> tog-h: Math.ceil(Sys.toggles.length / (root.wide ? 4 : 5)) * 110px + 10px;
+    property <length> rest-h: 190px + 16px + 104px + 16px + 3 * 60px + 2 * 10px;
+    width: root.wide ? 760px : 440px;
+    height: root.wide ? 40px + Math.max(root.tog-h, root.rest-h) : 40px + root.tog-h + 16px + root.rest-h;
     border-radius: 36px;
     drop-shadow-blur: Theme.lite ? 0px : 30px;
     drop-shadow-color: #00000055;
     Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; border-radius: 36px; tint: 0.62; }
     TouchArea { }
-    col := VerticalLayout {
-        padding: 20px; spacing: 16px;
-        // the device's tiles (Wi-Fi, Bluetooth, Do Not Disturb, ...)
-        Rectangle {
-            property <int> n: Sys.toggles.length;
-            height: Math.ceil(self.n / 5) * 106px;
-            for t[i] in Sys.toggles: CTile {
-                x: Math.mod(i, 5) * ((parent.width - 64px) / 4);
-                y: Math.floor(i / 5) * 106px;
-                glyph: t.glyph; label: t.label; on: t.on;
-                tap => { Sys.toggle(t.id); }
-            }
-        }
-        // brightness and volume, tall like iPadOS, beside the music
-        HorizontalLayout {
-            height: 190px; spacing: 14px;
-            VSlider {
-                width: 84px; glyph: Icons.brightness-f; value: Sys.brightness;
-                changed(v) => { Sys.brightness = v; Sys.brightness-changed(v); }
-            }
-            VSlider {
-                width: 84px; glyph: Icons.speaker-f; value: Sys.media-volume;
-                changed(v) => { Sys.media-volume = v; Sys.media-volume-changed(v); }
-            }
-            Rectangle {
-                border-radius: 28px; background: Theme.on-surface.with-alpha(0.12);
-                if !Audio.active: Text { text: @tr("Not playing"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; }
-                if Audio.active: VerticalLayout {
-                    padding: 14px; spacing: 6px;
-                    Text { text: Audio.title; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600; overflow: elide; }
-                    Text { text: Audio.sub; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
-                    Rectangle { }
-                    HorizontalLayout {
-                        height: 44px; alignment: space-between;
-                        for b[i] in [Icons.prev-f, Audio.playing ? Icons.pause-f : Icons.play-f, Icons.next-f]: Rectangle {
-                            width: 44px;
-                            Icon { d: b; size: 26px; tint: Theme.on-surface; }
-                            TouchArea { clicked => { if (i == 0) { Audio.prev(); } else if (i == 1) { Audio.toggle(); } else { Audio.next(); } } }
-                        }
-                    }
-                }
-            }
-        }
-        // speed modes
-        Rectangle {
-            height: 104px; border-radius: 24px; background: Theme.on-surface.with-alpha(0.12);
-            Icon { x: 16px; y: 14px; d: NoxIcons.rocket; size: 20px; tint: Theme.primary; }
-            Text { x: 44px; y: 14px; text: @tr("Speed: {}", Perf.names[Perf.mode]); color: Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; }
-            HorizontalLayout {
-                x: 10px; y: 44px; width: parent.width - 20px; height: 48px; spacing: 6px;
-                for m[i] in [{ g: NoxIcons.gauge, t: @tr("Balanced") }, { g: NoxIcons.rocket, t: @tr("Turbo") }, { g: Icons.leaf-f, t: @tr("Saver") }, { g: Icons.bolt-f, t: @tr("Ultra Lite") }]: Rectangle {
-                    border-radius: 18px;
-                    background: Perf.mode == i ? Theme.primary : transparent;
-                    animate background { duration: Theme.fast; }
-                    HorizontalLayout {
-                        alignment: center; spacing: 6px;
-                        Icon { y: 13px; d: m.g; size: 20px; tint: Perf.mode == i ? Theme.on-primary : Theme.on-surface; }
-                        Text { text: m.t; vertical-alignment: center; color: Perf.mode == i ? Theme.on-primary : Theme.on-surface; font-family: Theme.body; font-size: 12px; font-weight: 600; }
-                    }
-                    TouchArea { clicked => { Perf.set-mode(i); } }
-                }
-            }
-        }
+    CToggles {
+        x: 20px; y: 20px;
+        width: root.wide ? 320px : root.width - 40px; height: root.tog-h;
+        cols: root.wide ? 4 : 5;
+    }
+    VerticalLayout {
+        x: root.wide ? 360px : 20px; y: root.wide ? 20px : 20px + root.tog-h + 16px;
+        width: root.wide ? root.width - 380px : root.width - 40px; height: root.rest-h;
+        spacing: 16px;
+        CSliders { height: 190px; }
+        CSpeed { height: 104px; }
         // the tools
         GridLayout {
             spacing: 10px;

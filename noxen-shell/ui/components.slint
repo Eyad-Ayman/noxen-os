@@ -485,7 +485,8 @@ export component Switch inherits Rectangle {
     // NOXEN switch: a solid pill and a round white knob that stretches when held
     width: 52px; height: 32px;
     border-radius: 16px;
-    background: root.on ? Theme.primary : Theme.container-highest;
+    // green when on, as on iPadOS
+    background: root.on ? #34c759 : Theme.on-surface.with-alpha(0.16);
     opacity: root.enabled ? 1 : 0.38;
     animate background { duration: 200ms; }
     thumb := Rectangle {
@@ -493,7 +494,7 @@ export component Switch inherits Rectangle {
         width: self.w; height: 26px; border-radius: 13px;
         x: root.on ? root.width - self.w - 3px : 3px;
         y: 3px;
-        background: root.on ? Theme.on-primary : #ffffff;
+        background: #ffffff;
         drop-shadow-blur: Theme.flat ? 0px : 3px; drop-shadow-offset-y: 1px; drop-shadow-color: #00000040;
         animate x, width { duration: Shell.rotating ? 0ms : 300ms; easing: spring(0.4); }
         animate background { duration: 200ms; }

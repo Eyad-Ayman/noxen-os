@@ -836,6 +836,11 @@ pub fn apply_prefs(ui: &AppWindow, prefs: &std::collections::BTreeMap<String, St
     wm.set_home_widgets(b("nx_widgets", true));
     wm.set_glass(b("nx_glass", true));
     wm.set_desk_auto(b("nx_deskauto", true));
+    wm.set_lock_widgets(b("nx_lockwidgets", true));
+    wm.set_home_labels(b("nx_labels", true));
+    wm.set_taskbar_left(b("nx_tbleft", false));
+    // the option stores the label picked
+    wm.set_lock_style(prefs.get("nx_lockstyle").map(|v| (v == "Classic") as i32).unwrap_or(0));
     let desks = prefs.get("nx_desks").and_then(|v| v.chars().next()).and_then(|c| c.to_digit(10)).unwrap_or(2) as i32;
     wm.set_desks(desks.clamp(1, 4));
     if wm.get_desk() >= wm.get_desks() {
@@ -892,6 +897,10 @@ fn input_devices() -> (bool, bool) {
     (kbd, mouse)
 }
 
+thread_local! {
+    static APPS_STAMP: std::cell::RefCell<Vec<Option<std::time::SystemTime>>> = std::cell::RefCell::new(crate::linux_apps::apps_stamp());
+}
+
 fn watch_input(ui: &AppWindow) {
     let w = ui.as_weak();
     INPUT_TIMER.with(|t| {
@@ -899,6 +908,15 @@ fn watch_input(ui: &AppWindow) {
             let Some(ui) = w.upgrade() else { return };
             if ui.global::<Shell>().get_screen_off() {
                 return;
+            }
+            // an app installed or removed in the terminal: the home again
+            let stamp = crate::linux_apps::apps_stamp();
+            if APPS_STAMP.with(|s| s.replace(stamp.clone())) != stamp {
+                if let Some(st) = crate::controller::shared() {
+                    if let Ok(s) = st.try_borrow() {
+                        crate::controller::push_apps(&ui, &s);
+                    }
+                }
             }
             let (kbd, mouse) = input_devices();
             let wm = ui.global::<Wm>();

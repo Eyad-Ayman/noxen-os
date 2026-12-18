@@ -198,7 +198,8 @@ impl Data {
     }
 }
 
-pub const DOCK_MAX: usize = 4;
+/// the tablet Dock holds up to eight pinned apps (iPad-like)
+pub const DOCK_MAX: usize = 8;
 
 /// Sposta un elemento da `from` a `to` (indici nella lista visibile)
 pub fn move_item(list: &mut Vec<String>, from: usize, to: usize) {

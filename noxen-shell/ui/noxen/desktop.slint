@@ -213,6 +213,8 @@ component Taskbar inherits Rectangle {
     Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; tint: 0.62; border-radius: root.border-radius; }
     HorizontalLayout {
         x: 8px; width: root.width - 16px; height: root.height; spacing: 4px; padding-top: 6px; padding-bottom: 6px;
+        // Windows 11: start and the apps in the middle; Windows 10: on the left
+        Rectangle { horizontal-stretch: Wm.taskbar-left ? 0 : 1; width: Wm.taskbar-left ? 0px : 180px; }
         // start
         Rectangle {
             width: 52px; border-radius: 12px;

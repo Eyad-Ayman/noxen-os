@@ -46,6 +46,13 @@ export global Wm {
     in-out property <bool> home-widgets: true;
     in-out property <bool> glass: true;
     in-out property <bool> desk-auto: true;
+    // lock screen: 0 glass (big clock, widgets), 1 classic stacked clock
+    in-out property <int> lock-style: 0;
+    in-out property <bool> lock-widgets: true;
+    // home: app names under the icons (the size is Style.icon-size)
+    in-out property <bool> home-labels: true;
+    // desktop: taskbar apps on the left (Windows 10) instead of the middle
+    in-out property <bool> taskbar-left: false;
     callback set-mode(int);
     // windows besides the main app
     in-out property <[WinItem]> wins;
@@ -155,6 +162,7 @@ export global Perf {
 
 // Icons the system set does not have (Material Symbols, 960 grid)
 export global NoxIcons {
+    out property <string> terminal: "M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h640q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160H160Zm0-80h640v-400H160v400Zm140-40-56-56 103-104-104-104 57-56 160 160-160 160Zm180 0v-80h240v80H480Z";
     out property <string> split: "M120-160v-640h720v640H120Zm80-80h240v-480H200v480Zm320 0h240v-480H520v480Z";
     out property <string> over: "M120-160v-640h720v640H120Zm80-80h300v-480H200v480Zm380 0h180v-480H580v480Z";
     out property <string> full: "M120-120v-240h80v160h160v80H120Zm480 0v-80h160v-160h80v240H600ZM120-600v-240h240v80H200v160h-80Zm640 0v-160H600v-80h240v240h-80Z";

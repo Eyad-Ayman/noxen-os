@@ -72,10 +72,19 @@ fn desktop_field(text: &str, key: &str) -> Option<String> {
     None
 }
 
+/// The desktop file behind a shell id: a curated app, or any app installed
+/// from the terminal ("linux.d.<file name>")
+fn desktop_for(id: &str) -> Option<PathBuf> {
+    if let Some(c) = by_id(id) {
+        return Some(desktop_path(c));
+    }
+    let stem = id.strip_prefix("linux.d.")?;
+    APP_DIRS.iter().map(|d| expand(d).join(format!("{stem}.desktop"))).find(|p| p.exists())
+}
+
 /// The command line from the desktop file, without the %f %U field codes
 pub fn command(id: &str) -> Option<Vec<String>> {
-    let c = by_id(id)?;
-    let text = std::fs::read_to_string(desktop_path(c)).ok()?;
+    let text = std::fs::read_to_string(desktop_for(id)?).ok()?;
     let exec = desktop_field(&text, "Exec")?;
     let argv: Vec<String> = exec.split_whitespace().filter(|a| !a.starts_with('%')).map(|a| a.trim_matches('"').to_string()).collect();
     (!argv.is_empty()).then_some(argv)
@@ -83,7 +92,11 @@ pub fn command(id: &str) -> Option<Vec<String>> {
 
 /// The app's icon from the icon theme: the biggest PNG, else the SVG
 pub fn icon(c: &Curated) -> Option<PathBuf> {
-    let name = std::fs::read_to_string(desktop_path(c)).ok().and_then(|t| desktop_field(&t, "Icon")).unwrap_or_else(|| c.desktop.to_string());
+    icon_of(&desktop_path(c), c.desktop)
+}
+
+fn icon_of(desktop: &Path, fallback: &str) -> Option<PathBuf> {
+    let name = std::fs::read_to_string(desktop).ok().and_then(|t| desktop_field(&t, "Icon")).unwrap_or_else(|| fallback.to_string());
     if name.starts_with('/') {
         return Some(PathBuf::from(name)).filter(|p| p.exists());
     }
@@ -106,9 +119,80 @@ pub fn installed_pkgs() -> Vec<(String, String)> {
     CURATED.iter().filter(|c| installed(c)).map(|c| (c.pkg.to_string(), c.name.to_string())).collect()
 }
 
-/// Installed Linux apps for the home: (shell id, name, icon)
+/// Installed Linux apps for the home: (shell id, name, icon). The curated
+/// ones, then every other graphical app installed with apk in the terminal
 pub fn installed_apps() -> Vec<(String, String, Option<PathBuf>)> {
-    CURATED.iter().filter(|c| installed(c)).map(|c| (shell_id(c.pkg), c.name.to_string(), icon(c))).collect()
+    let mut v: Vec<_> = CURATED.iter().filter(|c| installed(c)).map(|c| (shell_id(c.pkg), c.name.to_string(), icon(c))).collect();
+    for e in others() {
+        v.push((format!("linux.d.{}", e.stem), e.name, e.icon));
+    }
+    v
+}
+
+/// Where desktop files live (system, then the user's own)
+const APP_DIRS: [&str; 2] = ["/usr/share/applications", "~/.local/share/applications"];
+
+fn expand(d: &str) -> PathBuf {
+    match d.strip_prefix("~/") {
+        Some(rest) => PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(rest),
+        None => PathBuf::from(d),
+    }
+}
+
+/// The folders' last change: the home looks again only when it moves (an
+/// app installed or removed in the terminal)
+pub fn apps_stamp() -> Vec<Option<std::time::SystemTime>> {
+    APP_DIRS.iter().map(|d| std::fs::metadata(expand(d)).and_then(|m| m.modified()).ok()).collect()
+}
+
+#[derive(Clone)]
+struct Other {
+    stem: String,
+    name: String,
+    wm_class: String,
+    icon: Option<PathBuf>,
+}
+
+static OTHERS: std::sync::Mutex<Option<(Vec<Option<std::time::SystemTime>>, Vec<Other>)>> = std::sync::Mutex::new(None);
+
+/// Graphical apps that are not curated: no Android (Waydroid's own
+/// entries), nothing hidden, nothing that needs a terminal, nothing of the
+/// system's. Read again only when a folder changed
+fn others() -> Vec<Other> {
+    let stamp = apps_stamp();
+    let mut g = OTHERS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((s, v)) = g.as_ref() {
+        if *s == stamp {
+            return v.clone();
+        }
+    }
+    let curated: Vec<String> = CURATED.iter().map(|c| c.desktop.to_lowercase()).collect();
+    let mut v = Vec::new();
+    for d in APP_DIRS {
+        let Ok(rd) = std::fs::read_dir(expand(d)) else { continue };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.extension().and_then(|x| x.to_str()) != Some("desktop") {
+                continue;
+            }
+            let stem = p.file_stem().and_then(|x| x.to_str()).unwrap_or_default().to_string();
+            let low = stem.to_lowercase();
+            if low.starts_with("waydroid") || low.starts_with("cheip") || low.starts_with("noxen") || curated.contains(&low) || v.iter().any(|o: &Other| o.stem == stem) {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&p) else { continue };
+            let yes = |k: &str| desktop_field(&text, k).map(|x| x.eq_ignore_ascii_case("true")).unwrap_or(false);
+            if yes("NoDisplay") || yes("Hidden") || yes("Terminal") || desktop_field(&text, "Type").map(|t| t != "Application").unwrap_or(true) || desktop_field(&text, "Exec").is_none() {
+                continue;
+            }
+            let Some(name) = desktop_field(&text, "Name") else { continue };
+            let wm_class = desktop_field(&text, "StartupWMClass").unwrap_or_default().to_lowercase();
+            v.push(Other { icon: icon_of(&p, &stem), stem, name, wm_class });
+        }
+    }
+    v.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    *g = Some((stamp, v.clone()));
+    v
 }
 
 /// The Wayland app_id belongs to this Linux app
@@ -117,6 +201,12 @@ pub fn matches_app_id(app_id_lower: &str) -> Option<String> {
         .iter()
         .find(|c| installed(c) && (app_id_lower == c.desktop.to_lowercase() || app_id_lower.contains(&c.pkg.replace("gnome-", ""))))
         .map(|c| shell_id(c.pkg))
+        .or_else(|| {
+            others()
+                .into_iter()
+                .find(|o| app_id_lower == o.stem.to_lowercase() || (!o.wm_class.is_empty() && app_id_lower == o.wm_class))
+                .map(|o| format!("linux.d.{}", o.stem))
+        })
 }
 
 pub fn progress_file(pkg: &str) -> PathBuf {

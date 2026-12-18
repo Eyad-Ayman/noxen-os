@@ -397,7 +397,8 @@ fn note(t: &str) -> SRow {
 /// Valori a scelta: la riga mostra il valore e un tocco passa al successivo
 // (no lists without a row: Performance, USB mode, Private DNS, animation
 // scale and the old screen timeout list did nothing and are gone)
-const OPTIONS: [(&str, &[&str]); 9] = [
+const OPTIONS: [(&str, &[&str]); 10] = [
+    ("nx_lockstyle", &["Glass", "Classic"]),
     ("nx_desks", &["2 desktops", "3 desktops", "4 desktops"]),
     ("zram", &["512 MB", "768 MB", "1 GB", "Off", "256 MB"]),
     ("nightsched", &crate::night::SCHEDULES),
@@ -460,6 +461,8 @@ fn opt_title(k: &str) -> &'static str {
         "nightsched" => "Night Light turns on",
         "gridcols" | "gridtab" => "Home grid",
         "iconsize" => "Icon size",
+        "nx_lockstyle" => "Lock screen style",
+        "nx_desks" => "Desktops",
         _ => "Choose",
     }
 }
@@ -505,6 +508,9 @@ fn opt_picked(ui: &AppWindow, s: &mut State, k: &str, val: &str) {
     }
     if matches!(k, "gridcols" | "gridtab" | "iconsize") {
         apply_grid(ui, s);
+    }
+    if k.starts_with("nx_") {
+        crate::wm::apply_prefs(ui, &s.store.data.prefs);
     }
     if k == "nightsched" {
         let w = ui.as_weak();
@@ -908,10 +914,16 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
                 h("Home screen"),
                 sw("p:nx_widgets", "Widgets", "Clock, weather, battery, calendar and music beside the apps", pb(st, "nx_widgets", true)),
                 sw("p:nx_glass", "Glass panels", "The Dock, widgets and Control Center show the wallpaper blurred through them. Off: solid, a little lighter work", pb(st, "nx_glass", true)),
+                sw("p:nx_labels", "App names", "The name under each icon on the home screen", pb(st, "nx_labels", true)),
+                val("opt:iconsize", "Icon size", &opt(st, "iconsize")),
+                h("Lock screen"),
+                val("opt:nx_lockstyle", "Lock screen style", &opt(st, "nx_lockstyle")),
+                sw("p:nx_lockwidgets", "Lock screen widgets", "Battery, the next event and the alarm beside the clock", pb(st, "nx_lockwidgets", true)),
                 h("Desktop mode"),
                 sw("p:nx_desktop", "Desktop mode", "Apps in windows, a taskbar and a start menu, like a computer", wm.get_mode() == 1),
                 sw("p:nx_deskauto", "With a keyboard or a mouse", "Desktop mode starts when one is connected and ends when it goes", pb(st, "nx_deskauto", true)),
                 sw("p:nx_snap", "Snap windows to the edges", "Drag a window to a side for half the screen, to the top for all of it", pb(st, "nx_snap", true)),
+                sw("p:nx_tbleft", "Taskbar apps on the left", "Like Windows 10. Off: in the middle, like Windows 11", pb(st, "nx_tbleft", false)),
                 val("opt:nx_desks", "Desktops", &opt(st, "nx_desks")),
                 h("Keyboard shortcuts"),
                 note("Alt+Tab switches windows, Alt+F4 closes one. Super opens the start menu (the App Library on the tablet), Super+D shows the desktop, Super+arrows snap and maximise, Super+Tab goes to the next desktop, Super+M turns desktop mode on or off, Super+A and Super+N open Control Center and the notifications"),

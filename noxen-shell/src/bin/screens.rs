@@ -1,6 +1,7 @@
 //! NOXEN screens: the tablet shell drawn into PNG files with the software
 //! renderer, no display. Usage: noxen-screens <folder>
-//! CHEIP_W / CHEIP_H set the size in pixels (scale 2); the default is the
+//! CHEIP_W / CHEIP_H set the size in pixels, CHEIP_SCALE the scale (1.5, as
+//! on the tablet); the default is the
 //! Galaxy Tab A 10.1 on its side (1920 x 1200). NOXEN_ONLY=name runs one scene
 
 use noxen_shell::controller;
@@ -155,7 +156,8 @@ fn main() {
     }
     ui.global::<Shell>().set_show_splash(false);
     ui.show().unwrap();
-    window.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: 2.0 });
+    let scale: f32 = std::env::var("CHEIP_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1.5);
+    window.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: scale });
     window.set_size(slint::PhysicalSize::new(w_px(), h_px()));
     let now = NaiveDate::from_ymd_opt(2026, 12, 18).unwrap().and_hms_opt(10, 24, 0).unwrap();
     let store = noxen_shell::demo::store();

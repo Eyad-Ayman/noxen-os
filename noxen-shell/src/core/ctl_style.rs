@@ -51,6 +51,20 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
             c.icon_pack = 1;
             s.store.save();
         }
+        // once: a full Dock as on an iPad (the phone's Phone and Messages
+        // are not on the tablet, which left the browser and Camera alone)
+        if !s.store.data.prefs.contains_key("nx_dock_v1") {
+            s.store.data.prefs.insert("nx_dock_v1".into(), "1".into());
+            let mut d = s.store.data.dock.clone();
+            d.retain(|x| x != "phone" && x != "messages");
+            for id in ["browser", "files", "mail", "notes", "calendar", "camera"] {
+                if d.len() < 6 && !d.iter().any(|x| x == id) {
+                    d.push(id.to_string());
+                }
+            }
+            s.store.data.dock = d;
+            s.store.save();
+        }
         apply_from(ui, &s);
         sync_dark_toggle(ui, &mut s);
     }
