@@ -1,0 +1,1112 @@
+//! Window manager: Split View, Slide Over and the desktop mode (NOXEN).
+//!
+//! Tablet mode keeps the shell's own app window for the main app (as
+//! before) and adds two more: the second app of Split View and the one
+//! floating in Slide Over. Desktop mode (like Samsung DeX) shows every app
+//! as a window with a title bar, a taskbar and a start menu.
+//!
+//! The windows are rows of `Wm.wins` (ui/noxen/wm.slint). Built-in apps draw
+//! themselves in them; outside apps (Wayland: the browser, Linux, Android
+//! and Windows programs) are extra windows of the compositor (ctl_wl), each
+//! drawn at its own size, 30 times a second at most.
+
+use std::cell::RefCell;
+
+use slint::{ComponentHandle, Model, SharedString, VecModel};
+
+use crate::{AppEntry, AppWindow, LibCat, Shell, WinItem, Wm};
+
+/// One window besides the main app
+#[derive(Clone, Default)]
+struct Win {
+    key: i32,
+    app: String,
+    /// the compositor's window, for an outside app
+    wl: Option<u32>,
+    /// an outside app still starting
+    starting: bool,
+    /// place and size before it was snapped to a half
+    restore: Option<(f32, f32, f32, f32)>,
+}
+
+#[derive(Default)]
+struct State {
+    wins: Vec<Win>,
+    next_key: i32,
+    next_z: i32,
+    /// Super pressed with no other key since (alone: the start menu)
+    meta_alone: bool,
+}
+
+thread_local! {
+    static ST: RefCell<State> = RefCell::new(State { next_key: 1, ..Default::default() });
+    static MODEL: std::rc::Rc<VecModel<WinItem>> = std::rc::Rc::new(VecModel::default());
+    /// the last size each window's app area was given (points)
+    static SIZES: RefCell<Vec<(i32, (f32, f32))>> = const { RefCell::new(Vec::new()) };
+}
+
+fn model() -> std::rc::Rc<VecModel<WinItem>> {
+    MODEL.with(|m| m.clone())
+}
+
+fn rows() -> Vec<WinItem> {
+    let m = model();
+    (0..m.row_count()).filter_map(|i| m.row_data(i)).collect()
+}
+
+fn row_of(key: i32) -> Option<usize> {
+    let m = model();
+    (0..m.row_count()).find(|&i| m.row_data(i).map(|r| r.key == key).unwrap_or(false))
+}
+
+fn get(key: i32) -> Option<WinItem> {
+    row_of(key).and_then(|i| model().row_data(i))
+}
+
+fn put(ui: &AppWindow, item: WinItem) {
+    if let Some(i) = row_of(item.key) {
+        model().set_row_data(i, item.clone());
+    }
+    // the tablet panes hold their own copy
+    let wm = ui.global::<Wm>();
+    if wm.get_split_key() == item.key {
+        wm.set_split_win(item.clone());
+    }
+    if wm.get_over_key() == item.key {
+        wm.set_over_win(item);
+    }
+}
+
+fn edit(ui: &AppWindow, key: i32, f: impl FnOnce(&mut WinItem)) {
+    if let Some(mut r) = get(key) {
+        f(&mut r);
+        put(ui, r);
+    }
+}
+
+fn wl_of(key: i32) -> Option<u32> {
+    ST.with(|s| s.borrow().wins.iter().find(|w| w.key == key).and_then(|w| w.wl))
+}
+
+fn key_of_wl(id: u32) -> Option<i32> {
+    ST.with(|s| s.borrow().wins.iter().find(|w| w.wl == Some(id)).map(|w| w.key))
+}
+
+/// The apps in windows now (Split View, Slide Over, the desktop)
+pub fn open_apps() -> Vec<String> {
+    ST.with(|s| s.borrow().wins.iter().map(|w| w.app.clone()).collect())
+}
+
+/// The compositor window `id` belongs to a NOXEN window
+pub fn has_wl(id: u32) -> bool {
+    key_of_wl(id).is_some()
+}
+
+/// the floating taskbar (56 px) and its gaps above and below
+const TASKBAR: f32 = 76.0;
+
+fn screen(ui: &AppWindow) -> (f32, f32) {
+    let s = ui.window().size().to_logical(ui.window().scale_factor());
+    (s.width.max(320.0), s.height.max(320.0))
+}
+
+/// Which of the windows' outside apps are on screen now: the compositor
+/// draws only those (a minimised window or another desktop costs nothing)
+fn sync_extras(ui: &AppWindow) {
+    let wm = ui.global::<Wm>();
+    let mode = wm.get_mode();
+    let desk = wm.get_desk();
+    let (split, over, over_hidden) = (wm.get_split_key(), wm.get_over_key(), wm.get_over_hidden());
+    let ids: Vec<u32> = ST.with(|s| {
+        s.borrow()
+            .wins
+            .iter()
+            .filter(|w| {
+                let Some(r) = get(w.key) else { return false };
+                if mode == 1 {
+                    !r.min && r.desk == desk
+                } else {
+                    w.key == split || (w.key == over && !over_hidden)
+                }
+            })
+            .filter_map(|w| w.wl)
+            .collect()
+    });
+    #[cfg(feature = "native")]
+    crate::ctl_wl::set_extras(ids);
+    #[cfg(not(feature = "native"))]
+    let _ = ids;
+}
+
+fn set_win(key: i32, f: impl FnOnce(&mut Win)) {
+    ST.with(|s| {
+        if let Some(w) = s.borrow_mut().wins.iter_mut().find(|w| w.key == key) {
+            f(w);
+        }
+    });
+}
+
+/// A new row for `app` with this name and icon; its key
+fn push_win(ui: &AppWindow, app: &str, name: SharedString, glyph: SharedString, picture: slint::Image, has_picture: bool) -> i32 {
+    let (sw, sh) = screen(ui);
+    let (key, z, n) = ST.with(|s| {
+        let mut s = s.borrow_mut();
+        let key = s.next_key;
+        s.next_key += 1;
+        s.next_z += 1;
+        let n = s.wins.len() as f32;
+        s.wins.push(Win { key, app: app.to_string(), ..Default::default() });
+        (key, s.next_z, n)
+    });
+    // cascade: each new window a little lower and to the right
+    let (w, h) = ((sw * 0.55).clamp(480.0, 1100.0), ((sh - TASKBAR) * 0.7).clamp(360.0, 900.0));
+    let step = (n % 6.0) * 36.0;
+    model().push(WinItem {
+        key,
+        app: app.into(),
+        name,
+        glyph,
+        picture,
+        has_picture,
+        x: ((sw - w) / 2.0 - 90.0 + step).max(0.0),
+        y: (40.0 + step).min(sh - TASKBAR - 120.0).max(0.0),
+        w,
+        h,
+        z,
+        desk: ui.global::<Wm>().get_desk(),
+        ..Default::default()
+    });
+    key
+}
+
+/// A new window for `app`; its key
+fn create(ui: &AppWindow, app: &str) -> Option<i32> {
+    let e: AppEntry = crate::controller::app_entry(ui, app)?;
+    let key = push_win(ui, app, e.name.clone(), e.glyph.clone(), e.picture.clone(), e.has_picture);
+    // an outside app: started (or brought back) as an extra window
+    #[cfg(feature = "native")]
+    {
+        let live = crate::controller::shared().map(|st| st.try_borrow().map(|s| s.live).unwrap_or(false)).unwrap_or(false);
+        if live {
+            match crate::ctl_wl::open_extra(app, e.android) {
+                Some(Some(id)) => {
+                    set_win(key, |w| w.wl = Some(id));
+                    edit(ui, key, |r| r.wl = true);
+                }
+                Some(None) => {
+                    set_win(key, |w| w.starting = true);
+                    edit(ui, key, |r| {
+                        r.wl = true;
+                        r.status = crate::i18n::tr(if e.android { "Starting Android…" } else { "Opening…" }).into();
+                    });
+                }
+                None => {}
+            }
+        }
+    }
+    side_effects(ui, app);
+    Some(key)
+}
+
+/// What opening a built-in app does in the shell's own window, done for a
+/// window too (Settings from its first page, Files reads what is new)
+fn side_effects(ui: &AppWindow, app: &str) {
+    match app {
+        "settings" => crate::ctl_settings::go(ui, ""),
+        #[cfg(feature = "native")]
+        "files" => {
+            let w = ui.as_weak();
+            slint::Timer::single_shot(std::time::Duration::from_millis(300), move || {
+                if let (Some(ui), Some(st)) = (w.upgrade(), crate::controller::shared()) {
+                    crate::ctl_files::index(&ui, &st, true);
+                }
+            });
+        }
+        _ => {}
+    }
+}
+
+fn top_window(except: i32) -> i32 {
+    rows().into_iter().filter(|r| !r.min && r.key != except).max_by_key(|r| r.z).map(|r| r.key).unwrap_or(-1)
+}
+
+fn remove(ui: &AppWindow, key: i32) {
+    let wl = wl_of(key);
+    ST.with(|s| s.borrow_mut().wins.retain(|w| w.key != key));
+    SIZES.with(|s| s.borrow_mut().retain(|(k, _)| *k != key));
+    if let Some(i) = row_of(key) {
+        model().remove(i);
+    }
+    let wm = ui.global::<Wm>();
+    if wm.get_split_key() == key {
+        wm.set_split_key(-1);
+    }
+    if wm.get_over_key() == key {
+        wm.set_over_key(-1);
+    }
+    if wm.get_focus_key() == key {
+        // the window under it gets the keys
+        wm.set_focus_key(top_window(key));
+    }
+    sync_extras(ui);
+    // an outside app: closed in desktop mode (its window was its place);
+    // in tablet mode it goes to the background like any app
+    #[cfg(feature = "native")]
+    if let Some(id) = wl {
+        if wm.get_mode() == 1 {
+            crate::ctl_wl::close_window(id);
+        }
+    }
+    let _ = wl;
+}
+
+fn find_app(app: &str) -> Option<i32> {
+    ST.with(|s| s.borrow().wins.iter().find(|w| w.app == app).map(|w| w.key))
+}
+
+fn main_app(ui: &AppWindow) -> Option<String> {
+    let g = ui.global::<Shell>();
+    if g.get_app_open() {
+        Some(g.get_app_id().to_string())
+    } else {
+        None
+    }
+}
+
+/// Split View with `app` beside the main app
+fn split(ui: &AppWindow, app: &str) {
+    let wm = ui.global::<Wm>();
+    let Some(main) = main_app(ui) else {
+        // nothing open: the app opens on its own, the next one goes beside it
+        ui.global::<Shell>().invoke_open_app(app.into(), 0.0, 0.0, 60.0);
+        return;
+    };
+    if main == app {
+        crate::controller::toast(ui, "That app is already open");
+        return;
+    }
+    let k = match find_app(app) {
+        // the app in Slide Over moves into Split View
+        Some(k) => {
+            if wm.get_over_key() == k {
+                wm.set_over_key(-1);
+            }
+            k
+        }
+        None => match create(ui, app) {
+            Some(k) => {
+                wm.set_split_ratio(0.5);
+                k
+            }
+            None => return,
+        },
+    };
+    if wm.get_split_key() >= 0 && wm.get_split_key() != k {
+        remove(ui, wm.get_split_key());
+    }
+    wm.set_split_key(k);
+    if let Some(r) = get(k) {
+        wm.set_split_win(r);
+    }
+    sync_extras(ui);
+}
+
+fn slide_over(ui: &AppWindow, app: &str) {
+    let wm = ui.global::<Wm>();
+    if main_app(ui).as_deref() == Some(app) {
+        crate::controller::toast(ui, "That app is already open");
+        return;
+    }
+    let k = match find_app(app) {
+        Some(k) => {
+            if wm.get_split_key() == k {
+                wm.set_split_key(-1);
+            }
+            k
+        }
+        None => match create(ui, app) {
+            Some(k) => k,
+            None => return,
+        },
+    };
+    if wm.get_over_key() >= 0 && wm.get_over_key() != k {
+        remove(ui, wm.get_over_key());
+    }
+    wm.set_over_key(k);
+    wm.set_over_hidden(false);
+    if let Some(r) = get(k) {
+        wm.set_over_win(r);
+    }
+    sync_extras(ui);
+}
+
+fn focus(ui: &AppWindow, key: i32) {
+    let wm = ui.global::<Wm>();
+    let z = ST.with(|s| {
+        let mut s = s.borrow_mut();
+        s.next_z += 1;
+        s.next_z
+    });
+    let was_min = get(key).map(|r| r.min).unwrap_or(false);
+    edit(ui, key, |r| {
+        r.z = z;
+        r.min = false;
+    });
+    wm.set_focus_key(key);
+    if was_min {
+        sync_extras(ui);
+    }
+    #[cfg(feature = "native")]
+    if let Some(id) = wl_of(key) {
+        crate::ctl_wl::focus_window(id);
+    }
+}
+
+/// Desktop mode: open `app` in a window (or bring its window forward)
+fn open_win(ui: &AppWindow, app: &str) {
+    let wm = ui.global::<Wm>();
+    if wm.get_mode() != 1 {
+        // tablet mode: the main app
+        ui.global::<Shell>().invoke_open_app(app.into(), 0.0, 0.0, 60.0);
+        return;
+    }
+    let desk = wm.get_desk();
+    if let Some(k) = find_app(app) {
+        edit(ui, k, |r| r.desk = desk);
+        focus(ui, k);
+        sync_extras(ui);
+        return;
+    }
+    if let Some(k) = create(ui, app) {
+        focus(ui, k);
+        sync_extras(ui);
+    }
+}
+
+/// A Windows program (`app`: "wine:<path>") in a desktop window; the
+/// tablet goes to desktop mode for it. Its key; the caller starts it
+pub fn open_program(ui: &AppWindow, app: &str, name: &str) -> i32 {
+    if ui.global::<Wm>().get_mode() != 1 {
+        set_mode(ui, 1);
+    }
+    if let Some(k) = find_app(app) {
+        focus(ui, k);
+        return k;
+    }
+    let glyph = ui.global::<crate::NoxIcons>().get_window();
+    let key = push_win(ui, app, name.into(), glyph, slint::Image::default(), false);
+    set_win(key, |w| w.starting = true);
+    edit(ui, key, |r| {
+        r.wl = true;
+        r.status = crate::i18n::tr("Starting the Windows program… The first start takes a while").into();
+    });
+    focus(ui, key);
+    sync_extras(ui);
+    key
+}
+
+/// A Windows program that never showed a window (or failed): its window goes
+pub fn program_gone(ui: &AppWindow, app: &str) {
+    let starting = ST.with(|s| s.borrow().wins.iter().find(|w| w.app == app).map(|w| (w.key, w.wl.is_none())));
+    if let Some((key, true)) = starting {
+        remove(ui, key);
+    }
+}
+
+/// Open an app the way the mode wants it (a window or the main app)
+pub fn open_app_any(ui: &AppWindow, app: &str) {
+    open_win(ui, app);
+}
+
+/// The shell is asked to open `app`: in desktop mode it becomes a window.
+/// True: taken here
+pub fn intercept_open(ui: &AppWindow, app: &str) -> bool {
+    let wm = ui.global::<Wm>();
+    if wm.get_mode() == 1 {
+        // the caller holds the shell state: the window is made right after
+        let w = ui.as_weak();
+        let app = app.to_string();
+        slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+            if let Some(ui) = w.upgrade() {
+                open_win(&ui, &app);
+            }
+        });
+        return true;
+    }
+    // tablet mode: an app in Split View or Slide Over leaves it to become
+    // the main app (one app is never in two places)
+    if let Some(k) = find_app(app) {
+        remove(ui, k);
+    }
+    false
+}
+
+/// Desktop mode on (1) or off (0)
+fn set_mode(ui: &AppWindow, mode: i32) {
+    let wm = ui.global::<Wm>();
+    if wm.get_mode() == mode {
+        return;
+    }
+    let g = ui.global::<Shell>();
+    wm.set_start_open(false);
+    wm.set_library_open(false);
+    wm.set_menu_open(false);
+    wm.set_notifs_open(false);
+    g.set_controls_open(false);
+    if mode == 1 {
+        // the main app becomes a window; the Split View and Slide Over apps
+        // are windows already
+        let main = main_app(ui);
+        if main.is_some() {
+            g.invoke_close_app();
+        }
+        wm.set_split_key(-1);
+        wm.set_over_key(-1);
+        wm.set_mode(1);
+        g.set_screen(crate::ScreenId::Home);
+        if let Some(a) = main {
+            open_win(ui, &a);
+        }
+    } else {
+        // back to the tablet: the window in front becomes the main app, the
+        // others go to the background
+        let front = get(wm.get_focus_key()).filter(|r| !r.min).map(|r| r.app.to_string());
+        let keys: Vec<i32> = ST.with(|s| s.borrow().wins.iter().map(|w| w.key).collect());
+        wm.set_mode(0);
+        for k in keys {
+            remove(ui, k);
+        }
+        wm.set_focus_key(-1);
+        g.set_screen(crate::ScreenId::Home);
+        if let Some(a) = front {
+            g.invoke_open_app(a.into(), 0.0, 0.0, 60.0);
+        }
+    }
+    sync_extras(ui);
+}
+
+fn snap(ui: &AppWindow, key: i32, side: i32) {
+    let (sw, sh) = screen(ui);
+    let Some(r) = get(key) else { return };
+    let saved = (r.x, r.y, r.w, r.h);
+    set_win(key, |w| {
+        if w.restore.is_none() {
+            w.restore = Some(saved);
+        }
+    });
+    edit(ui, key, |r| {
+        r.max = false;
+        r.y = 0.0;
+        r.h = sh - TASKBAR;
+        r.w = (sw / 2.0).floor();
+        r.x = if side < 0 { 0.0 } else { sw - r.w };
+    });
+    focus(ui, key);
+}
+
+fn maximize(ui: &AppWindow, key: i32) {
+    let Some(r) = get(key) else { return };
+    if r.max {
+        edit(ui, key, |r| r.max = false);
+        return;
+    }
+    // a window snapped to a half: back to where it was before
+    let restore = ST.with(|s| s.borrow_mut().wins.iter_mut().find(|w| w.key == key).and_then(|w| w.restore.take()));
+    if let Some((x, y, w, h)) = restore {
+        edit(ui, key, |r| {
+            r.x = x;
+            r.y = y;
+            r.w = w;
+            r.h = h;
+        });
+    } else {
+        edit(ui, key, |r| r.max = true);
+    }
+    focus(ui, key);
+}
+
+// ---- outside apps (called by ctl_wl) ----
+
+/// An outside app started for a window has its window
+pub fn wl_opened(ui: &AppWindow, app: &str, id: u32) {
+    let key = ST.with(|s| {
+        let mut s = s.borrow_mut();
+        let w = s.wins.iter_mut().find(|w| w.app == app && (w.starting || w.wl.is_none()))?;
+        w.wl = Some(id);
+        w.starting = false;
+        Some(w.key)
+    });
+    let Some(key) = key else { return };
+    edit(ui, key, |r| {
+        r.wl = true;
+        r.status = "".into();
+    });
+    // its size, now that it can be told
+    #[cfg(feature = "native")]
+    if let Some((w, h)) = SIZES.with(|s| s.borrow().iter().find(|(k, _)| *k == key).map(|(_, v)| *v)) {
+        crate::ctl_wl::size_of(id, w, h);
+    }
+    #[cfg(feature = "native")]
+    if ui.global::<Wm>().get_focus_key() == key {
+        crate::ctl_wl::focus_window(id);
+    }
+    sync_extras(ui);
+}
+
+pub fn wl_closed(ui: &AppWindow, id: u32) {
+    if let Some(key) = key_of_wl(id) {
+        set_win(key, |w| w.wl = None);
+        remove(ui, key);
+    }
+}
+
+/// A new picture of a window's outside app (CPU path)
+pub fn wl_frame(ui: &AppWindow, id: u32, img: slint::Image) {
+    let Some(key) = key_of_wl(id) else { return };
+    edit(ui, key, |r| {
+        r.frame = img;
+        r.scene = false;
+        r.ready = true;
+    });
+}
+
+/// New layers of a window's outside app (GPU path)
+pub fn wl_layers(ui: &AppWindow, id: u32, layers: Vec<crate::WlLayer>) {
+    let Some(key) = key_of_wl(id) else { return };
+    edit(ui, key, |r| {
+        r.layers = slint::ModelRc::new(VecModel::from(layers));
+        r.scene = true;
+        r.ready = true;
+    });
+}
+
+// ---- keys from a hardware keyboard ----
+
+/// Linux key code of a key Slint names, and whether it needs Shift
+fn evdev(t: &str) -> Option<(u32, bool)> {
+    use slint::platform::Key;
+    let named: [(Key, u32); 20] = [
+        (Key::Backspace, 14),
+        (Key::Tab, 15),
+        (Key::Return, 28),
+        (Key::Escape, 1),
+        (Key::LeftArrow, 105),
+        (Key::RightArrow, 106),
+        (Key::UpArrow, 103),
+        (Key::DownArrow, 108),
+        (Key::Delete, 111),
+        (Key::Home, 102),
+        (Key::End, 107),
+        (Key::PageUp, 104),
+        (Key::PageDown, 109),
+        (Key::F1, 59),
+        (Key::F2, 60),
+        (Key::F3, 61),
+        (Key::F4, 62),
+        (Key::F5, 63),
+        (Key::F11, 87),
+        (Key::F12, 88),
+    ];
+    for (key, code) in named {
+        if t == SharedString::from(key).as_str() {
+            return Some((code, false));
+        }
+    }
+    let mut it = t.chars();
+    let c = it.next()?;
+    if it.next().is_some() {
+        return None;
+    }
+    let lower = c.to_ascii_lowercase();
+    let code = if let Some(i) = "qwertyuiop".find(lower) {
+        16 + i as u32
+    } else if let Some(i) = "asdfghjkl".find(lower) {
+        30 + i as u32
+    } else if let Some(i) = "zxcvbnm".find(lower) {
+        44 + i as u32
+    } else if let Some(d) = c.to_digit(10) {
+        if d == 0 { 11 } else { 1 + d }
+    } else {
+        match c {
+            ' ' => 57,
+            '\n' | '\r' => 28,
+            '-' => 12,
+            '=' => 13,
+            '[' => 26,
+            ']' => 27,
+            ';' => 39,
+            '\'' => 40,
+            ',' => 51,
+            '.' => 52,
+            '/' => 53,
+            '\\' => 43,
+            '`' => 41,
+            _ => return None,
+        }
+    };
+    Some((code, c.is_ascii_uppercase()))
+}
+
+/// An outside app gets the keys now
+fn key_target(ui: &AppWindow) -> bool {
+    let wm = ui.global::<Wm>();
+    if wm.get_mode() == 1 {
+        return wl_of(wm.get_focus_key()).is_some();
+    }
+    let g = ui.global::<Shell>();
+    g.get_app_open() && g.get_wl_app()
+}
+
+fn hw_key(ui: &AppWindow, t: &str, ctrl: bool, alt: bool, shift: bool, meta: bool) -> bool {
+    use slint::platform::Key;
+    let wm = ui.global::<Wm>();
+    let is = |key: Key| t == SharedString::from(key).as_str();
+    // modifiers alone
+    if is(Key::Meta) || is(Key::MetaR) {
+        ST.with(|s| s.borrow_mut().meta_alone = true);
+        return true;
+    }
+    if is(Key::Control) || is(Key::ControlR) || is(Key::Shift) || is(Key::ShiftR) || is(Key::Alt) || is(Key::AltGr) {
+        return false;
+    }
+    ST.with(|s| s.borrow_mut().meta_alone = false);
+    let n = model().row_count() as i32;
+    // Alt+Tab: the windows (desktop) or the recent apps (tablet)
+    if alt && is(Key::Tab) {
+        if wm.get_mode() == 1 {
+            if n > 0 {
+                let i = if wm.get_switch_open() { (wm.get_switch_idx() + if shift { n - 1 } else { 1 }) % n } else { 1.min(n - 1) };
+                wm.set_switch_idx(i);
+                wm.set_switch_open(true);
+            }
+        } else {
+            ui.invoke_hw_recents();
+        }
+        return true;
+    }
+    // Alt+F4: the window in front closes (the app in tablet mode)
+    if alt && is(Key::F4) {
+        if wm.get_mode() == 1 {
+            let k = wm.get_focus_key();
+            if k >= 0 {
+                remove(ui, k);
+            }
+        } else if ui.global::<Shell>().get_app_open() {
+            ui.global::<Shell>().invoke_close_app();
+            ui.global::<Shell>().set_screen(crate::ScreenId::Home);
+        }
+        return true;
+    }
+    let g = ui.global::<Shell>();
+    if is(Key::Escape) && (wm.get_start_open() || wm.get_library_open() || wm.get_switch_open() || wm.get_menu_open() || wm.get_picking() > 0 || g.get_controls_open() || wm.get_notifs_open()) {
+        wm.set_start_open(false);
+        wm.set_library_open(false);
+        wm.set_switch_open(false);
+        wm.set_menu_open(false);
+        wm.set_picking(0);
+        wm.set_notifs_open(false);
+        g.set_controls_open(false);
+        return true;
+    }
+    if meta {
+        let k = wm.get_focus_key();
+        let desk = wm.get_mode() == 1 && k >= 0;
+        let lower = t.to_lowercase();
+        if lower == "d" {
+            wm.invoke_show_desktop();
+        } else if lower == "e" {
+            open_win(ui, "files");
+        } else if lower == "i" {
+            open_win(ui, "settings");
+        } else if lower == "a" {
+            g.set_controls_open(!g.get_controls_open());
+        } else if lower == "n" {
+            wm.set_notifs_open(!wm.get_notifs_open());
+        } else if lower == "m" {
+            set_mode(ui, if wm.get_mode() == 1 { 0 } else { 1 });
+        } else if is(Key::LeftArrow) && desk {
+            snap(ui, k, -1);
+        } else if is(Key::RightArrow) && desk {
+            snap(ui, k, 1);
+        } else if is(Key::UpArrow) && desk {
+            maximize(ui, k);
+        } else if is(Key::DownArrow) && desk {
+            wm.invoke_min_win(k);
+        } else if is(Key::Tab) {
+            wm.set_desk((wm.get_desk() + 1) % wm.get_desks().max(1));
+            sync_extras(ui);
+        } else {
+            return false;
+        }
+        return true;
+    }
+    // everything else: the outside app that has the keys
+    if !key_target(ui) {
+        return false;
+    }
+    #[cfg(feature = "native")]
+    {
+        let one = t.chars().count() == 1;
+        let printable = one && t.chars().all(|c| !c.is_control() && !('\u{E000}'..='\u{F8FF}').contains(&c));
+        if printable && !ctrl && !alt {
+            crate::ctl_wl::hw_key(None, Vec::new(), t);
+        } else if let Some((code, upper)) = evdev(t) {
+            let mut mods = Vec::new();
+            if ctrl {
+                mods.push(29);
+            }
+            if alt {
+                mods.push(56);
+            }
+            if shift || upper {
+                mods.push(42);
+            }
+            crate::ctl_wl::hw_key(Some(code), mods, t);
+        } else {
+            return false;
+        }
+    }
+    #[cfg(not(feature = "native"))]
+    let _ = (ctrl, shift, evdev(t));
+    true
+}
+
+fn hw_key_up(ui: &AppWindow, t: &str) {
+    use slint::platform::Key;
+    let wm = ui.global::<Wm>();
+    let is = |key: Key| t == SharedString::from(key).as_str();
+    if (is(Key::Alt) || is(Key::AltGr)) && wm.get_switch_open() {
+        wm.set_switch_open(false);
+        if let Some(r) = model().row_data(wm.get_switch_idx().max(0) as usize) {
+            if r.desk != wm.get_desk() {
+                wm.set_desk(r.desk);
+            }
+            focus(ui, r.key);
+            sync_extras(ui);
+        }
+        return;
+    }
+    if (is(Key::Meta) || is(Key::MetaR)) && ST.with(|s| std::mem::take(&mut s.borrow_mut().meta_alone)) {
+        if wm.get_mode() == 1 {
+            wm.set_start_open(!wm.get_start_open());
+        } else {
+            wm.set_library_open(!wm.get_library_open());
+        }
+    }
+}
+
+/// The App Library's groups and every app A to Z (from the controller)
+pub fn push_library(ui: &AppWindow, all: Vec<AppEntry>) {
+    let wm = ui.global::<Wm>();
+    let group = |e: &AppEntry| -> usize {
+        let id = e.id.as_str();
+        match id {
+            "notes" | "calendar" | "mail" | "files" | "calculator" | "clock" | "code" => 0,
+            "browser" | "maps" | "weather" => 1,
+            "music" | "radio" | "camera" => 2,
+            "settings" | "store" | "windows" => 3,
+            _ if id.starts_with("web:") => 1,
+            _ if id.starts_with("linux.") => 5,
+            _ if e.android => 4,
+            _ => 6,
+        }
+    };
+    let names = ["Productivity", "Internet", "Photo & Media", "System", "Android", "Linux", "Other"];
+    let i = ui.global::<crate::Icons>();
+    let glyphs = [i.get_app_notes(), i.get_app_browser(), i.get_app_music(), i.get_app_settings(), i.get_app_store(), i.get_code_f(), i.get_star_f()];
+    let mut cats: Vec<LibCat> = Vec::new();
+    for (gi, name) in names.iter().enumerate() {
+        let apps: Vec<AppEntry> = all.iter().filter(|e| group(e) == gi).cloned().collect();
+        if apps.is_empty() {
+            continue;
+        }
+        cats.push(LibCat { name: crate::i18n::tr(name).into(), glyph: glyphs[gi].clone(), apps: slint::ModelRc::new(VecModel::from(apps)) });
+    }
+    wm.set_library(slint::ModelRc::new(VecModel::from(cats)));
+    wm.set_all_apps(slint::ModelRc::new(VecModel::from(all)));
+}
+
+/// The NOXEN options from the saved preferences (Settings)
+pub fn apply_prefs(ui: &AppWindow, prefs: &std::collections::BTreeMap<String, String>) {
+    let b = |k: &str, def: bool| prefs.get(k).map(|v| v == "1").unwrap_or(def);
+    let wm = ui.global::<Wm>();
+    wm.set_multitask_on(b("nx_multitask", true));
+    wm.set_show_recent(b("nx_recent", true));
+    wm.set_snap_on(b("nx_snap", true));
+    wm.set_home_widgets(b("nx_widgets", true));
+    wm.set_glass(b("nx_glass", true));
+    wm.set_desk_auto(b("nx_deskauto", true));
+    let desks = prefs.get("nx_desks").and_then(|v| v.chars().next()).and_then(|c| c.to_digit(10)).unwrap_or(2) as i32;
+    wm.set_desks(desks.clamp(1, 4));
+    if wm.get_desk() >= wm.get_desks() {
+        wm.set_desk(0);
+    }
+    // Split View off: the apps in it go
+    if !wm.get_multitask_on() && wm.get_mode() == 0 {
+        for k in [wm.get_split_key(), wm.get_over_key()] {
+            if k >= 0 {
+                remove(ui, k);
+            }
+        }
+    }
+}
+
+/// A NOXEN switch in Settings changed (already saved)
+pub fn pref_changed(ui: &AppWindow, k: &str, on: bool) {
+    match k {
+        "nx_desktop" => {
+            AUTO.with(|a| a.set(false));
+            set_mode(ui, on as i32);
+        }
+        "nx_hud" => ui.global::<crate::Perf>().set_hud(on),
+        _ => {}
+    }
+    if let Some(st) = crate::controller::shared() {
+        if let Ok(s) = st.try_borrow() {
+            apply_prefs(ui, &s.store.data.prefs);
+        }
+    }
+}
+
+thread_local! {
+    /// desktop mode was turned on because a keyboard or mouse came
+    static AUTO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static INPUT_SEEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static INPUT_TIMER: slint::Timer = slint::Timer::default();
+}
+
+/// A real keyboard or mouse is connected (USB, Bluetooth): a keyboard has
+/// LEDs (EV=120013), a mouse or touchpad moves relatively (REL=). The
+/// tablet's own keys and touch screen have neither
+fn input_devices() -> (bool, bool) {
+    let all = std::fs::read_to_string("/proc/bus/input/devices").unwrap_or_default();
+    let (mut kbd, mut mouse) = (false, false);
+    for block in all.split("\n\n") {
+        if block.lines().any(|l| l.starts_with("B: EV=120013")) {
+            kbd = true;
+        }
+        if block.lines().any(|l| l.starts_with("B: REL=") && l.trim_end() != "B: REL=0") {
+            mouse = true;
+        }
+    }
+    (kbd, mouse)
+}
+
+fn watch_input(ui: &AppWindow) {
+    let w = ui.as_weak();
+    INPUT_TIMER.with(|t| {
+        t.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(3), move || {
+            let Some(ui) = w.upgrade() else { return };
+            if ui.global::<Shell>().get_screen_off() {
+                return;
+            }
+            let (kbd, mouse) = input_devices();
+            let wm = ui.global::<Wm>();
+            wm.set_has_keyboard(kbd);
+            wm.set_has_mouse(mouse);
+            let any = kbd || mouse;
+            let was = INPUT_SEEN.with(|s| s.replace(any));
+            if any == was || !wm.get_desk_auto() {
+                return;
+            }
+            if any && wm.get_mode() == 0 {
+                AUTO.with(|a| a.set(true));
+                set_mode(&ui, 1);
+                crate::controller::toast(&ui, "Desktop mode: a keyboard or mouse is connected");
+            } else if !any && wm.get_mode() == 1 && AUTO.with(|a| a.get()) {
+                AUTO.with(|a| a.set(false));
+                set_mode(&ui, 0);
+            }
+        })
+    });
+}
+
+pub fn wire(ui: &AppWindow) {
+    let wm = ui.global::<Wm>();
+    wm.set_wins(slint::ModelRc::from(model()));
+    if let Some(st) = crate::controller::shared() {
+        if let Ok(s) = st.try_borrow() {
+            apply_prefs(ui, &s.store.data.prefs);
+            // at start a keyboard already there does not switch the mode
+            if s.live {
+                INPUT_SEEN.with(|x| x.set({
+                    let (k, m) = input_devices();
+                    k || m
+                }));
+                watch_input(ui);
+            }
+        }
+    }
+    macro_rules! cb {
+        ($on:ident, |$ui:ident $(, $a:ident)*| $body:expr) => {{
+            let w = ui.as_weak();
+            wm.$on(move |$($a),*| {
+                if let Some($ui) = w.upgrade() {
+                    $body
+                }
+            });
+        }};
+    }
+    cb!(on_set_mode, |ui, m| set_mode(&ui, m));
+    cb!(on_split, |ui, app| split(&ui, &app));
+    cb!(on_slide_over, |ui, app| slide_over(&ui, &app));
+    cb!(on_close_split, |ui| {
+        let k = ui.global::<Wm>().get_split_key();
+        if k >= 0 {
+            remove(&ui, k);
+        }
+    });
+    cb!(on_close_over, |ui| {
+        let k = ui.global::<Wm>().get_over_key();
+        if k >= 0 {
+            remove(&ui, k);
+        }
+    });
+    cb!(on_swap_split, |ui| {
+        let wm = ui.global::<Wm>();
+        wm.set_split_swap(!wm.get_split_swap());
+        wm.set_split_ratio(1.0 - wm.get_split_ratio());
+    });
+    cb!(on_split_promote, |ui| {
+        // the second app takes the whole screen, the main one goes
+        let wm = ui.global::<Wm>();
+        let Some(r) = get(wm.get_split_key()) else { return };
+        let app = r.app.to_string();
+        remove(&ui, r.key);
+        wm.set_split_swap(false);
+        ui.global::<Shell>().invoke_open_app(app.into(), 0.0, 0.0, 60.0);
+    });
+    cb!(on_over_to_split, |ui| {
+        let wm = ui.global::<Wm>();
+        let k = wm.get_over_key();
+        if k < 0 {
+            return;
+        }
+        if wm.get_split_key() >= 0 {
+            remove(&ui, wm.get_split_key());
+        }
+        wm.set_over_key(-1);
+        wm.set_split_key(k);
+        wm.set_split_ratio(0.5);
+        if let Some(r) = get(k) {
+            wm.set_split_win(r);
+        }
+        sync_extras(&ui);
+    });
+    cb!(on_split_to_over, |ui| {
+        let wm = ui.global::<Wm>();
+        let k = wm.get_split_key();
+        if k < 0 {
+            return;
+        }
+        if wm.get_over_key() >= 0 {
+            remove(&ui, wm.get_over_key());
+        }
+        wm.set_split_key(-1);
+        wm.set_over_key(k);
+        wm.set_over_hidden(false);
+        if let Some(r) = get(k) {
+            wm.set_over_win(r);
+        }
+        sync_extras(&ui);
+    });
+    cb!(on_open_win, |ui, app| open_win(&ui, &app));
+    cb!(on_close_win, |ui, k| remove(&ui, k));
+    cb!(on_focus, |ui, k| {
+        if ui.global::<Wm>().get_focus_key() != k || get(k).map(|r| r.min).unwrap_or(false) {
+            focus(&ui, k);
+        }
+    });
+    cb!(on_move_win, |ui, k, x, y| edit(&ui, k, |r| {
+        r.x = x;
+        r.y = y;
+    }));
+    cb!(on_resize_win, |ui, k, w, h| edit(&ui, k, |r| {
+        r.w = w.max(320.0);
+        r.h = h.max(240.0);
+    }));
+    cb!(on_min_win, |ui, k| {
+        edit(&ui, k, |r| r.min = true);
+        let wm = ui.global::<Wm>();
+        if wm.get_focus_key() == k {
+            wm.set_focus_key(top_window(k));
+        }
+        sync_extras(&ui);
+    });
+    cb!(on_max_win, |ui, k| maximize(&ui, k));
+    cb!(on_snap_win, |ui, k, side| snap(&ui, k, side));
+    cb!(on_show_desktop, |ui| {
+        // all minimised; again: all back
+        let desk = ui.global::<Wm>().get_desk();
+        let mine: Vec<WinItem> = rows().into_iter().filter(|r| r.desk == desk).collect();
+        let all_min = mine.iter().all(|r| r.min);
+        for r in mine {
+            edit(&ui, r.key, |x| x.min = !all_min);
+        }
+        sync_extras(&ui);
+    });
+    cb!(on_set_desk, |ui, d| {
+        let wm = ui.global::<Wm>();
+        wm.set_desk(d);
+        wm.set_start_open(false);
+        sync_extras(&ui);
+    });
+    cb!(on_wl_touch, |ui, k, kind, x, y| {
+        let _ = &ui;
+        #[cfg(feature = "native")]
+        if let Some(id) = wl_of(k) {
+            crate::ctl_wl::touch_extra(id, kind as u8, 0, x, y);
+        }
+        let _ = (k, kind, x, y);
+    });
+    cb!(on_wl_size, |ui, k, w, h| {
+        let _ = &ui;
+        SIZES.with(|s| {
+            let mut s = s.borrow_mut();
+            s.retain(|(x, _)| *x != k);
+            s.push((k, (w, h)));
+        });
+        #[cfg(feature = "native")]
+        if let Some(id) = wl_of(k) {
+            crate::ctl_wl::size_of(id, w, h);
+        }
+    });
+    // the mouse wheel: a short drag, which every app scrolls with
+    cb!(on_wl_scroll, |ui, k, x, y, dx, dy| {
+        let _ = &ui;
+        #[cfg(feature = "native")]
+        if let Some(id) = wl_of(k) {
+            crate::ctl_wl::touch_extra(id, 0, 9, x, y);
+            crate::ctl_wl::touch_extra(id, 1, 9, x + dx, y + dy);
+            crate::ctl_wl::touch_extra(id, 2, 9, x + dx, y + dy);
+        }
+        let _ = (k, x, y, dx, dy);
+    });
+    {
+        let w = ui.as_weak();
+        wm.on_hw_key(move |t, ctrl, alt, shift, meta| w.upgrade().map(|ui| hw_key(&ui, &t, ctrl, alt, shift, meta)).unwrap_or(false));
+    }
+    cb!(on_hw_key_up, |ui, t| hw_key_up(&ui, &t));
+    cb!(on_ctx_check, |ui, app| {
+        let wm = ui.global::<Wm>();
+        wm.set_ctx_pinned(crate::controller::in_dock(&app));
+        wm.set_ctx_removable(crate::controller::app_entry(&ui, &app).map(|e| e.removable).unwrap_or(false));
+    });
+    cb!(on_screenshot, |ui| {
+        // after the panel has left the screen
+        let w = ui.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_millis(350), move || {
+            if let Some(ui) = w.upgrade() {
+                crate::controller::take_screenshot(&ui);
+            }
+        });
+    });
+    cb!(on_quick_note, |ui| {
+        // Notes in Slide Over (a window on the desktop)
+        if ui.global::<Wm>().get_mode() == 1 {
+            open_win(&ui, "notes");
+        } else if main_app(&ui).as_deref() != Some("notes") {
+            slide_over(&ui, "notes");
+        }
+    });
+}

@@ -1,0 +1,108 @@
+// What one window shows: a built-in app, or the picture of an outside app
+// (browser, Linux, Android, Windows programs). Used by Split View, Slide
+// Over and the desktop windows; the main app keeps the shell's own window
+
+import { Theme } from "../theme.slint";
+import { Shell, WebG, Sys } from "../data.slint";
+import { CalendarApp, NotesApp, CameraApp } from "../apps.slint";
+import { FilesApp } from "../files.slint";
+import { StoreApp } from "../store.slint";
+import { WeatherApp } from "../weather.slint";
+import { MailApp } from "../mail.slint";
+import { MusicApp, RadioApp } from "../audio.slint";
+import { SettingsApp } from "../settings.slint";
+import { ClockApp } from "../clock.slint";
+import { CalculatorApp } from "../calculator.slint";
+import { WebTop } from "../webchrome.slint";
+import { MapsApp } from "../apps/maps/app.slint";
+import { CodeApp } from "../apps/code/app.slint";
+import { StatusBar, CheipLoader, Icon } from "../components.slint";
+import { Wm, WinItem } from "wm.slint";
+import { WindowsApp } from "windows.slint";
+
+// An outside app's picture in a window, and the touches back to it
+export component WlSurface inherits Rectangle {
+    in property <WinItem> win;
+    // room kept over the app (the status bar in tablet mode, none in a
+    // desktop window: its title bar is outside)
+    in property <length> top: 28px;
+    background: Theme.surface;
+    property <length> aw: root.width;
+    property <length> ah: max(1px, root.height - root.top);
+    property <int> key: root.win.key;
+    changed aw => { Wm.wl-size(root.key, self.aw, self.ah); }
+    changed ah => { Wm.wl-size(root.key, self.aw, self.ah); }
+    init => { Wm.wl-size(root.key, self.aw, self.ah); }
+    if root.win.ready && !root.win.scene: Image {
+        y: root.top; width: root.aw; height: root.ah;
+        source: root.win.frame;
+        image-fit: fill;
+    }
+    if root.win.ready && root.win.scene: Rectangle {
+        y: root.top; width: root.aw; height: root.ah;
+        clip: true;
+        for l in root.win.layers: Image {
+            x: l.x; y: l.y; width: l.w; height: l.h;
+            source: l.img;
+            image-fit: fill;
+        }
+    }
+    if !root.win.ready: Rectangle {
+        y: root.top; height: root.ah;
+        CheipLoader { size: 64px; }
+        if root.win.status != "": Text {
+            y: parent.height / 2 + 60px;
+            x: 24px; width: parent.width - 48px;
+            text: root.win.status; horizontal-alignment: center; wrap: word-wrap;
+            color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px;
+        }
+    }
+    TouchArea {
+        y: root.top; width: root.aw; height: root.ah;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { Wm.focus(root.key); Wm.wl-touch(root.key, 0, self.mouse-x, self.mouse-y); }
+            if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { Wm.wl-touch(root.key, 2, self.mouse-x, self.mouse-y); }
+        }
+        moved => { Wm.wl-touch(root.key, 1, self.mouse-x, self.mouse-y); }
+        scroll-event(e) => {
+            Wm.wl-scroll(root.key, self.mouse-x, self.mouse-y, e.delta-x, e.delta-y);
+            accept
+        }
+    }
+}
+
+// One app in a window: the built-in apps by id, outside apps by picture
+export component AppBody inherits Rectangle {
+    in property <WinItem> win;
+    // top room of an outside app (see WlSurface)
+    in property <length> wl-top: 28px;
+    background: Theme.surface;
+    clip: true;
+    property <string> app: root.win.app;
+    if root.win.wl: WlSurface {
+        win: root.win;
+        top: root.app == "browser" ? root.wl-top + 92px : root.wl-top;
+    }
+    if root.win.wl && root.app == "browser": WebTop { y: root.wl-top; width: parent.width; }
+    if !root.win.wl && root.app == "files": FilesApp { }
+    if !root.win.wl && root.app == "store": StoreApp { }
+    if !root.win.wl && root.app == "weather": WeatherApp { }
+    if !root.win.wl && root.app == "mail": MailApp { }
+    if !root.win.wl && root.app == "music": MusicApp { }
+    if !root.win.wl && root.app == "radio": RadioApp { }
+    if !root.win.wl && root.app == "calendar": CalendarApp { }
+    if !root.win.wl && root.app == "notes": NotesApp { }
+    if !root.win.wl && root.app == "camera": CameraApp { }
+    if !root.win.wl && root.app == "settings": SettingsApp { }
+    if !root.win.wl && root.app == "clock": ClockApp { }
+    if !root.win.wl && root.app == "calculator": CalculatorApp { }
+    if !root.win.wl && root.app == "windows": WindowsApp { }
+    if !root.win.wl && root.app == "maps": Rectangle {
+        MapsApp { }
+        StatusBar { y: 0; width: parent.width; }
+    }
+    if !root.win.wl && root.app == "code": Rectangle {
+        CodeApp { }
+        StatusBar { y: 0; width: parent.width; }
+    }
+}

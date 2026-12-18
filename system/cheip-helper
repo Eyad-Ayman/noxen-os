@@ -250,6 +250,129 @@ case "${1:-}" in
 		sed -i "s#cheip-os/ota/[a-z]*#cheip-os/ota/$2#" /etc/apk/repositories
 		rm -f /etc/cheip/update.json
 		;;
+	speed)
+		# NOXEN speed modes. turbo: every core and the GPU at the top, always;
+		# lite: the same (the shell draws less); balanced: the clocks follow
+		# the work (schedutil, GPU on demand); saver: the CPU capped near 60 %
+		# and the GPU at its lowest steps. The mode survives a reboot and the
+		# device's own speed service (gtaxl-speed) keeps to it
+		case "${2:-}" in
+			turbo|lite|balanced|saver) ;;
+			*) echo "uso: speed turbo|lite|balanced|saver" >&2; exit 2 ;;
+		esac
+		mkdir -p /var/lib/cheip
+		echo "$2" > /var/lib/cheip/speed-mode
+		for p in /sys/devices/system/cpu/cpufreq/policy*; do
+			[ -d "$p" ] || continue
+			top=$(cat "$p/cpuinfo_max_freq" 2>/dev/null || echo 0)
+			low=$(cat "$p/cpuinfo_min_freq" 2>/dev/null || echo 0)
+			cap=$top
+			if [ "$2" = saver ] && [ "$top" -gt 0 ]; then
+				# the highest step at or under 60 % of the top
+				want=$((top * 6 / 10)); cap=$low
+				for f in $(cat "$p/scaling_available_frequencies" 2>/dev/null); do
+					[ "$f" -le "$want" ] && [ "$f" -gt "$cap" ] && cap=$f
+				done
+				[ "$cap" -gt 0 ] || cap=$want
+			fi
+			echo "$cap" > "$p/scaling_max_freq" 2>/dev/null || true
+			case "$2" in
+				turbo|lite) echo performance > "$p/scaling_governor" 2>/dev/null || true ;;
+				*) echo schedutil > "$p/scaling_governor" 2>/dev/null || true ;;
+			esac
+		done
+		for g in /sys/class/devfreq/*gpu* /sys/class/devfreq/*mali*; do
+			[ -d "$g" ] || continue
+			fs=$(cat "$g/available_frequencies" 2>/dev/null)
+			lo=$(echo "$fs" | tr ' ' '\n' | grep -v '^$' | sort -n | head -1)
+			hi=$(echo "$fs" | tr ' ' '\n' | grep -v '^$' | sort -n | tail -1)
+			[ -n "$hi" ] || continue
+			case "$2" in
+				turbo|lite) echo "$hi" > "$g/max_freq" 2>/dev/null; echo "$hi" > "$g/min_freq" 2>/dev/null ;;
+				balanced) echo "$lo" > "$g/min_freq" 2>/dev/null; echo "$hi" > "$g/max_freq" 2>/dev/null ;;
+				saver) mid=$(echo "$fs" | tr ' ' '\n' | grep -v '^$' | sort -n | head -2 | tail -1)
+					echo "$lo" > "$g/min_freq" 2>/dev/null; echo "${mid:-$lo}" > "$g/max_freq" 2>/dev/null ;;
+			esac
+		done
+		true
+		;;
+	clean)
+		# Free memory: the page cache dropped and the free memory made whole
+		# again (big pictures need long runs). Nothing of the apps is lost
+		sync
+		echo 3 > /proc/sys/vm/drop_caches 2>/dev/null || true
+		echo 1 > /proc/sys/vm/compact_memory 2>/dev/null || true
+		;;
+	winbox)
+		# NOXEN Windows programs: a small Debian box on the data partition
+		# with Hangover (Wine for ARM: Box64 and FEX run the PC's code). The
+		# system itself is not touched. Programs draw on the shell's Wayland
+		# socket like any other app
+		BOX=/mnt/userdata/noxen-windows
+		[ -d /mnt/userdata ] || BOX=/var/lib/noxen-windows
+		P=/run/noxen-winbox-progress
+		say() { echo "$1|$2" > "$P"; }
+		mounts() {
+			for d in proc sys dev; do
+				mkdir -p "$BOX/$d"
+				mountpoint -q "$BOX/$d" || mount --rbind "/$d" "$BOX/$d"
+			done
+		}
+		case "${2:-}" in
+			setup)
+				mkdir -p "$BOX"
+				say 0.02 "Getting the Debian tools"
+				command -v debootstrap >/dev/null 2>&1 || apk add -q debootstrap >/dev/null 2>&1 || { say -1 "Couldn't get debootstrap (no internet?)"; exit 1; }
+				if [ ! -x "$BOX/usr/bin/apt-get" ]; then
+					say 0.05 "Downloading Debian (the biggest part, several minutes)"
+					debootstrap --arch=arm64 --variant=minbase --include=ca-certificates,wget trixie "$BOX" http://deb.debian.org/debian >"$TMPD/ds.log" 2>&1 \
+						|| { say -1 "Debian download failed: $(tail -n 1 "$TMPD/ds.log")"; exit 1; }
+				fi
+				say 0.55 "Looking for Hangover"
+				URL=$(wget -qO- https://api.github.com/repos/AndreRH/hangover/releases/latest | grep -o 'https://[^"]*debian13_trixie_arm64[^"]*\.tar' | head -n 1)
+				[ -n "$URL" ] || { say -1 "Hangover for Debian 13 not found"; exit 1; }
+				say 0.6 "Downloading Hangover"
+				rm -rf "$BOX/opt/hangover"; mkdir -p "$BOX/opt/hangover"
+				wget -qO "$BOX/opt/hangover/h.tar" "$URL" || { say -1 "Hangover download failed"; exit 1; }
+				tar -xf "$BOX/opt/hangover/h.tar" -C "$BOX/opt/hangover" && rm -f "$BOX/opt/hangover/h.tar"
+				say 0.75 "Installing Hangover"
+				cp /etc/resolv.conf "$BOX/etc/resolv.conf" 2>/dev/null || true
+				mounts
+				chroot "$BOX" /bin/sh -c 'export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get install -y -q $(find /opt/hangover -name "*.deb")' >"$TMPD/ap.log" 2>&1 \
+					|| { say -1 "Installing Hangover failed: $(tail -n 1 "$TMPD/ap.log")"; exit 1; }
+				mkdir -p "$BOX/wine"
+				touch "$BOX/.noxen-ready"
+				say 1 "Ready"
+				;;
+			run)
+				# run <file.exe|.msi> <runtime dir> <wayland socket>
+				EXE=${3:-}; RT=${4:-}; SOCK=${5:-}
+				case "$EXE" in /home/*|/root/*|/mnt/userdata/*|/media/*) ;; *) echo "not allowed: $EXE" >&2; exit 2 ;; esac
+				case "$EXE" in *.exe|*.EXE|*.msi|*.MSI) ;; *) echo "not a Windows program" >&2; exit 2 ;; esac
+				case "$EXE" in *..*) exit 2 ;; esac
+				case "$RT" in /run/*) ;; *) exit 2 ;; esac
+				case "$SOCK" in wayland-[0-9]*) ;; *) exit 2 ;; esac
+				[ -e "$BOX/.noxen-ready" ] || { echo "not set up" >&2; exit 3; }
+				mounts
+				# the user's files and the shell's socket inside the box
+				for d in /home /root /media /mnt/userdata; do
+					[ -d "$d" ] || continue
+					mkdir -p "$BOX/host$d"
+					mountpoint -q "$BOX/host$d" || mount --bind "$d" "$BOX/host$d"
+				done
+				mkdir -p "$BOX/run/noxen"
+				mountpoint -q "$BOX/run/noxen" || mount --bind "$RT" "$BOX/run/noxen"
+				mkdir -p "$BOX/wine"
+				exec chroot "$BOX" /usr/bin/env -i HOME=/wine WINEPREFIX=/wine/prefix PATH=/usr/local/bin:/usr/bin:/bin \
+					XDG_RUNTIME_DIR=/run/noxen WAYLAND_DISPLAY="$SOCK" LANG=C.UTF-8 WINEDEBUG=-all \
+					wine start /unix "/host$EXE"
+				;;
+			stop)
+				pkill -f 'wineserver|wine-preloader|\.exe' 2>/dev/null || true
+				;;
+			*) echo "uso: winbox setup|run|stop" >&2; exit 2 ;;
+		esac
+		;;
 	governor)
 		case "${2:-}" in
 			powersave|schedutil|ondemand|performance) ;;

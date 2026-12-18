@@ -1,0 +1,249 @@
+// Multitasking in tablet mode (iPadOS style): the ••• at the top of an app,
+// its menu, the app picker, the Split View divider and the Slide Over window
+
+import { Theme } from "../theme.slint";
+import { Shell, Style, AppEntry } from "../data.slint";
+import { Icon, Icons, AppIcon } from "../components.slint";
+import { Glass } from "home.slint";
+import { AppBody } from "appbody.slint";
+import { Wm, NoxIcons, WinItem } from "wm.slint";
+
+// The three dots at the top middle of an app
+export component MultiDots inherits Rectangle {
+    width: 120px; height: 28px;
+    Rectangle {
+        width: 44px; height: 6px; y: 11px;
+        for i in 3: Rectangle {
+            x: i * 17px + 2px; width: 6px; height: 6px; border-radius: 3px;
+            background: Theme.on-surface.with-alpha(ta.pressed ? 0.9 : 0.55);
+        }
+    }
+    ta := TouchArea { clicked => { Wm.menu-open = !Wm.menu-open; } }
+}
+
+component MenuBtn inherits Rectangle {
+    in property <string> glyph;
+    in property <bool> on;
+    in property <string> label;
+    callback tap();
+    width: 64px; height: 56px; border-radius: 18px;
+    background: root.on ? Theme.primary : (ta.pressed ? Theme.on-surface.with-alpha(0.12) : transparent);
+    Icon { d: root.glyph; size: 26px; tint: root.on ? Theme.on-primary : Theme.on-surface; }
+    accessible-role: button;
+    accessible-label: root.label;
+    ta := TouchArea { clicked => { root.tap(); } }
+}
+
+// The menu under the dots: full screen, Split View, Slide Over, close
+export component MultiMenu inherits Rectangle {
+    in property <length> sw;
+    in property <length> sh;
+    in property <bool> in-split: Wm.split-key >= 0;
+    width: 300px; height: 76px;
+    border-radius: 26px;
+    drop-shadow-blur: Theme.lite ? 0px : 24px;
+    drop-shadow-color: #00000050;
+    Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; border-radius: 26px; tint: 0.75; }
+    HorizontalLayout {
+        padding: 10px; spacing: 6px; alignment: center;
+        MenuBtn {
+            glyph: NoxIcons.full; label: @tr("Full screen"); on: !root.in-split;
+            tap => { Wm.menu-open = false; if (root.in-split) { Wm.close-split(); } }
+        }
+        MenuBtn {
+            glyph: NoxIcons.split; label: @tr("Split View"); on: root.in-split;
+            tap => { Wm.menu-open = false; if (!root.in-split) { Wm.picking = 1; } }
+        }
+        MenuBtn {
+            glyph: NoxIcons.over; label: @tr("Slide Over");
+            tap => { Wm.menu-open = false; Wm.picking = 2; }
+        }
+        MenuBtn {
+            glyph: Icons.close; label: @tr("Close");
+            tap => { Wm.menu-open = false; Shell.close-app(); }
+        }
+    }
+}
+
+// Choosing the other app for Split View or Slide Over
+export component AppPicker inherits Rectangle {
+    in property <length> sw;
+    in property <length> sh;
+    property <length> pad: 48px;
+    property <int> cols: Math.max(4, Math.floor((root.width - 2 * root.pad) / 120px));
+    property <length> cw: (root.width - 2 * root.pad) / root.cols;
+    Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; tint: 0.7; border-width: 0px; }
+    TouchArea { clicked => { Wm.picking = 0; } }
+    Text {
+        x: root.pad; y: 52px;
+        text: Wm.picking == 1 ? @tr("Choose an app for Split View") : Wm.picking == 2 ? @tr("Choose an app for Slide Over") : @tr("Choose an app to open in a window");
+        color: Theme.on-surface; font-family: Theme.display; font-size: 28px; font-weight: 600;
+    }
+    Rectangle {
+        x: root.width - root.pad - 44px; y: 48px; width: 44px; height: 44px; border-radius: 22px;
+        background: Theme.on-surface.with-alpha(0.1);
+        Icon { d: Icons.close; size: 22px; tint: Theme.on-surface; }
+        TouchArea { clicked => { Wm.picking = 0; } }
+    }
+    Flickable {
+        y: 116px; height: root.height - 116px;
+        viewport-height: Math.ceil(Wm.all-apps.length / root.cols) * 120px + 40px;
+        for a[i] in Wm.all-apps: Rectangle {
+            x: root.pad + Math.mod(i, root.cols) * root.cw + (root.cw - 68px) / 2;
+            y: 8px + Math.floor(i / root.cols) * 120px;
+            width: 68px; height: 108px;
+            opacity: a.id == Shell.app-id ? 0.35 : 1;
+            AppIcon {
+                y: 0; app: a; size: 68px;
+                activated => {
+                    if (a.id != Shell.app-id) {
+                        let p = Wm.picking;
+                        Wm.picking = 0;
+                        if (p == 1) { Wm.split(a.id); }
+                        if (p == 2) { Wm.slide-over(a.id); }
+                        if (p == 3) { Wm.open-win(a.id); }
+                    }
+                }
+            }
+            Text { y: 74px; x: -20px; width: 108px; text: a.name; horizontal-alignment: center; overflow: elide; color: Theme.on-surface; font-family: Theme.body; font-size: 13px; }
+        }
+    }
+}
+
+// The line between the two apps of Split View: drag it to share the screen
+// (a third, a half, two thirds), all the way to an edge to close that side
+export component SplitDivider inherits Rectangle {
+    // the whole width the two apps share
+    in property <length> total;
+    // the divider is drawn at this x (its middle)
+    callback dragged(length);
+    width: 12px;
+    background: #000000;
+    Rectangle {
+        width: 6px; height: 64px; border-radius: 3px;
+        background: ta.pressed ? Theme.primary : #ffffffaa;
+    }
+    ta := TouchArea {
+        width: 44px; x: -16px;
+        moved => { root.dragged(self.mouse-x - self.pressed-x); }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                // split-ratio is the left side's share. An edge closes that
+                // side: the main app (left unless swapped) or the second one
+                let r = Wm.split-ratio;
+                if (r < 0.18) { Wm.split-ratio = 0.5; if (Wm.split-swap) { Wm.close-split(); } else { Wm.split-promote(); } }
+                else if (r > 0.82) { Wm.split-ratio = 0.5; if (Wm.split-swap) { Wm.split-promote(); } else { Wm.close-split(); } }
+                else if (r < 0.42) { Wm.split-ratio = 1 / 3; }
+                else if (r > 0.58) { Wm.split-ratio = 2 / 3; }
+                else { Wm.split-ratio = 0.5; }
+            }
+        }
+    }
+}
+
+// The second app of Split View, with a small bar on top: swap sides, make
+// it Slide Over, close
+export component SplitPane inherits Rectangle {
+    in property <WinItem> win;
+    in property <length> sw;
+    in property <length> sh;
+    background: Theme.surface;
+    clip: true;
+    AppBody { win: root.win; width: root.width; height: root.height; }
+    // its own dots, like the main app
+    Rectangle {
+        x: (root.width - 120px) / 2; y: 0; width: 120px; height: 28px;
+        for i in 3: Rectangle {
+            x: 38px + i * 17px; y: 11px; width: 6px; height: 6px; border-radius: 3px;
+            background: Theme.on-surface.with-alpha(0.55);
+        }
+        TouchArea { clicked => { menu.visible = !menu.visible; } }
+    }
+    menu := Rectangle {
+        visible: false;
+        x: (root.width - 236px) / 2; y: 32px; width: 236px; height: 76px; border-radius: 26px;
+        drop-shadow-blur: Theme.lite ? 0px : 24px; drop-shadow-color: #00000050;
+        Glass { width: parent.width; height: parent.height; sw: root.sw; sh: root.sh; border-radius: 26px; tint: 0.75; }
+        HorizontalLayout {
+            padding: 10px; spacing: 6px; alignment: center;
+            MenuBtn { glyph: NoxIcons.swap; label: @tr("Swap sides"); tap => { menu.visible = false; Wm.swap-split(); } }
+            MenuBtn { glyph: NoxIcons.over; label: @tr("Slide Over"); tap => { menu.visible = false; Wm.split-to-over(); } }
+            MenuBtn { glyph: Icons.close; label: @tr("Close"); tap => { menu.visible = false; Wm.close-split(); } }
+        }
+    }
+}
+
+// Slide Over: a phone-sized app floating over the others. Drag its bar to
+// move it to the other side, flick it off the edge to hide it, the tab at
+// the edge brings it back
+export component SlideOver inherits Rectangle {
+    in property <WinItem> win;
+    in property <length> sw;
+    in property <length> sh;
+    // the area it floats in
+    in property <length> area-w;
+    in property <length> area-h;
+    property <length> ow: Math.min(400px, root.area-w * 0.42);
+    property <length> drag: 0px;
+    property <bool> dragging: false;
+    property <length> home-x: Wm.over-left ? 12px : root.area-w - self.ow - 12px;
+    x: Wm.over-hidden ? (Wm.over-left ? -self.ow - 4px : root.area-w + 4px) : root.home-x + root.drag;
+    animate x { duration: root.dragging || Theme.lite ? 0ms : 320ms; easing: Theme.decel; }
+    y: 36px;
+    width: root.ow;
+    height: root.area-h - 36px - 16px;
+    border-radius: 28px;
+    drop-shadow-blur: Theme.lite ? 0px : 28px;
+    drop-shadow-color: #00000066;
+    background: Theme.surface;
+    Rectangle {
+        border-radius: 28px; clip: true;
+        AppBody { win: root.win; width: root.width; height: root.height; }
+    }
+    // the bar at the top: drag to move or hide, dots for its menu
+    Rectangle {
+        y: 0; height: 30px;
+        Rectangle { y: 10px; width: 52px; height: 6px; border-radius: 3px; background: Theme.on-surface.with-alpha(0.5); }
+        TouchArea {
+            moved => { root.dragging = true; root.drag = self.mouse-x - self.pressed-x; }
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                    if (root.dragging) {
+                        let cx = root.home-x + root.drag + root.ow / 2;
+                        if (!Wm.over-left && root.drag > root.ow * 0.4) { Wm.over-hidden = true; }
+                        else if (Wm.over-left && root.drag < -root.ow * 0.4) { Wm.over-hidden = true; }
+                        else if (cx < root.area-w / 2) { Wm.over-left = true; }
+                        else { Wm.over-left = false; }
+                    }
+                    root.drag = 0; root.dragging = false;
+                }
+            }
+            clicked => { omenu.visible = !omenu.visible; }
+        }
+    }
+    omenu := Rectangle {
+        visible: false;
+        x: (root.width - 236px) / 2; y: 34px; width: 236px; height: 76px; border-radius: 26px;
+        drop-shadow-blur: Theme.lite ? 0px : 24px; drop-shadow-color: #00000050;
+        Glass { width: parent.width; height: parent.height; sw: root.sw; sh: root.sh; border-radius: 26px; tint: 0.75; }
+        HorizontalLayout {
+            padding: 10px; spacing: 6px; alignment: center;
+            MenuBtn { glyph: NoxIcons.split; label: @tr("Split View"); tap => { omenu.visible = false; Wm.over-to-split(); } }
+            MenuBtn { glyph: Icons.fwd; label: @tr("Hide"); tap => { omenu.visible = false; Wm.over-hidden = true; } }
+            MenuBtn { glyph: Icons.close; label: @tr("Close"); tap => { omenu.visible = false; Wm.close-over(); } }
+        }
+    }
+}
+
+// The tab at the screen's edge while Slide Over is hidden
+export component OverTab inherits Rectangle {
+    width: 22px; height: 96px;
+    border-radius: 11px;
+    background: Theme.on-surface.with-alpha(0.55);
+    Rectangle { width: 4px; height: 40px; border-radius: 2px; background: Theme.surface; }
+    TouchArea {
+        width: 60px; x: Wm.over-left ? 0px : -38px;
+        clicked => { Wm.over-hidden = false; }
+        moved => { if (Math.abs(self.mouse-x - self.pressed-x) > 20px) { Wm.over-hidden = false; } }
+    }
+}

@@ -1,0 +1,355 @@
+// Desktop mode, like Samsung DeX: every app in a window that moves,
+// resizes, snaps to a half of the screen and minimises; a taskbar with the
+// start menu, the open windows and the tray; Alt+Tab; two desktops.
+//
+// Light: a window being moved or resized is not laid out again on every
+// frame (only an outline follows the finger, the app gets its new size
+// once, when the finger or the mouse lets go)
+
+import { Theme } from "../theme.slint";
+import { Sys, Shell, Style, AppEntry } from "../data.slint";
+import { Icon, Icons, AppIcon, Battery } from "../components.slint";
+import { Wallpaper } from "../screens.slint";
+import { Glass } from "home.slint";
+import { AppBody } from "appbody.slint";
+import { Wm, Perf, NoxIcons, WinItem } from "wm.slint";
+
+component TitleBtn inherits Rectangle {
+    in property <string> glyph;
+    in property <bool> danger;
+    callback tap();
+    width: 40px; height: 32px; border-radius: 10px;
+    background: ta.has-hover || ta.pressed ? (root.danger ? #e81123 : Theme.on-surface.with-alpha(0.12)) : transparent;
+    Icon { d: root.glyph; size: 18px; tint: (ta.has-hover || ta.pressed) && root.danger ? #ffffff : Theme.on-surface; }
+    ta := TouchArea { clicked => { root.tap(); } }
+}
+
+// One window on the desktop
+component WinFrame inherits Rectangle {
+    in property <WinItem> win;
+    in property <length> sw;
+    in property <length> sh;
+    // the work area (the screen above the taskbar)
+    in property <length> aw;
+    in property <length> ah;
+    property <bool> focused: Wm.focus-key == root.win.key;
+    // finger or mouse moving the window, or its corner
+    property <length> dx: 0px;
+    property <length> dy: 0px;
+    property <length> dw: 0px;
+    property <length> dh: 0px;
+    property <bool> moving: false;
+    property <bool> sizing: false;
+    property <length> bx: root.win.max ? 0px : root.win.x;
+    property <length> by: root.win.max ? 0px : root.win.y;
+    property <length> bw: root.win.max ? root.aw : root.win.w;
+    property <length> bh: root.win.max ? root.ah : root.win.h;
+    x: root.bx + root.dx;
+    y: root.by + root.dy;
+    width: root.bw;
+    height: root.bh;
+    z: root.win.z;
+    border-radius: root.win.max ? 0px : 18px;
+    drop-shadow-blur: Theme.lite || root.win.max ? 0px : (root.focused ? 26px : 12px);
+    drop-shadow-color: #00000060;
+    background: Theme.surface;
+    clip: true;
+    // the title bar
+    Rectangle {
+        y: 0; height: 40px;
+        background: root.focused ? Theme.container-high : Theme.container;
+        Rectangle {
+            x: 12px; width: 22px; height: 22px; border-radius: 6px;
+            background: Theme.primary-container;
+            if root.win.has-picture: Image { width: parent.width; height: parent.height; source: root.win.picture; image-fit: cover; }
+            if !root.win.has-picture: Icon { d: root.win.glyph; size: 15px; tint: Theme.on-primary-container; }
+        }
+        Text {
+            x: 44px; width: parent.width - 44px - 136px; text: root.win.name; vertical-alignment: center; overflow: elide;
+            color: root.focused ? Theme.on-surface : Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; font-weight: 600;
+        }
+        bar := TouchArea {
+            width: parent.width - 132px;
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down) { Wm.focus(root.win.key); }
+                if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                    if (root.moving) {
+                        // the screen's edges: left or right half, top maximises
+                        let px = root.bx + root.dx + self.mouse-x;
+                        let py = root.by + root.dy + self.mouse-y;
+                        if (Wm.snap-on && px < 8px) { Wm.snap-win(root.win.key, -1); }
+                        else if (Wm.snap-on && px > root.aw - 8px) { Wm.snap-win(root.win.key, 1); }
+                        else if (Wm.snap-on && py < 4px) { Wm.max-win(root.win.key); }
+                        else { Wm.move-win(root.win.key, Math.max(-root.bw + 120px, Math.min(root.aw - 120px, root.bx + root.dx)), Math.max(0px, Math.min(root.ah - 40px, root.by + root.dy))); }
+                    }
+                    root.dx = 0; root.dy = 0; root.moving = false;
+                }
+            }
+            moved => {
+                if (root.win.max) { return; }
+                root.moving = true;
+                root.dx = self.mouse-x - self.pressed-x;
+                root.dy = self.mouse-y - self.pressed-y;
+            }
+            double-clicked => { Wm.max-win(root.win.key); }
+        }
+        HorizontalLayout {
+            x: parent.width - 132px; width: 128px; height: 40px; spacing: 4px; alignment: end; padding-top: 4px; padding-bottom: 4px;
+            TitleBtn { glyph: NoxIcons.minimize; tap => { Wm.min-win(root.win.key); } }
+            TitleBtn { glyph: root.win.max ? NoxIcons.restore : NoxIcons.maximize; tap => { Wm.max-win(root.win.key); } }
+            TitleBtn { glyph: Icons.close; danger: true; tap => { Wm.close-win(root.win.key); } }
+        }
+    }
+    // the app (top room 0: the title bar is above it, no status bar)
+    AppBody {
+        y: 40px; width: root.bw; height: root.bh - 40px;
+        win: root.win;
+        wl-top: 0px;
+    }
+    // a window behind the others: the first tap brings it forward
+    if !root.focused: TouchArea {
+        y: 40px; height: root.bh - 40px;
+        clicked => { Wm.focus(root.win.key); }
+    }
+    // the corner: resize
+    if !root.win.max: TouchArea {
+        x: root.bw - 24px; y: root.bh - 24px; width: 24px; height: 24px;
+        mouse-cursor: nwse-resize;
+        moved => {
+            root.sizing = true;
+            root.dw = Math.max(320px - root.bw, self.mouse-x - self.pressed-x);
+            root.dh = Math.max(240px - root.bh, self.mouse-y - self.pressed-y);
+        }
+        pointer-event(e) => {
+            if ((e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) && root.sizing) {
+                Wm.resize-win(root.win.key, root.bw + root.dw, root.bh + root.dh);
+                root.dw = 0; root.dh = 0; root.sizing = false;
+            }
+        }
+    }
+    // the new size while resizing: an outline only
+    if root.sizing: Rectangle {
+        x: 0; y: 0; width: root.bw + root.dw; height: root.bh + root.dh;
+        border-width: 2px; border-color: Theme.primary; border-radius: 18px;
+        background: Theme.primary.with-alpha(0.08);
+    }
+    if !root.win.max && !root.sizing: Rectangle {
+        border-width: 1px; border-radius: 18px; border-color: root.focused ? Theme.outline-variant : Theme.outline-variant.with-alpha(0.5);
+    }
+}
+
+// The start menu
+component StartMenu inherits Rectangle {
+    in property <length> sw;
+    in property <length> sh;
+    property <int> cols: 5;
+    width: 560px;
+    height: Math.min(root.sh - 80px, 640px);
+    border-radius: 24px;
+    drop-shadow-blur: Theme.lite ? 0px : 30px;
+    drop-shadow-color: #00000066;
+    Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; border-radius: 24px; tint: 0.78; }
+    TouchArea { }
+    Text { x: 28px; y: 22px; text: @tr("Apps"); color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 600; }
+    Flickable {
+        x: 12px; y: 64px; width: root.width - 24px; height: root.height - 64px - 76px;
+        viewport-height: Math.ceil(Wm.all-apps.length / root.cols) * 104px + 8px;
+        for a[i] in Wm.all-apps: Rectangle {
+            property <length> cw: (root.width - 24px) / root.cols;
+            x: Math.mod(i, root.cols) * self.cw;
+            y: Math.floor(i / root.cols) * 104px;
+            width: self.cw; height: 100px;
+            border-radius: 16px;
+            background: ta.has-hover || ta.pressed ? Theme.on-surface.with-alpha(0.08) : transparent;
+            AppIcon { y: 10px; app: a; size: 48px; interactive: false; }
+            Text { x: 4px; y: 66px; width: parent.width - 8px; text: a.name; horizontal-alignment: center; overflow: elide; color: Theme.on-surface; font-family: Theme.body; font-size: 12px; }
+            ta := TouchArea {
+                clicked => { Wm.start-open = false; Wm.open-win(a.id); }
+                pointer-event(e) => {
+                    if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                        Wm.ctx-app = a.id; Wm.ctx-x = self.absolute-position.x; Wm.ctx-y = self.absolute-position.y;
+                    }
+                }
+            }
+        }
+    }
+    // the bottom row: who, tablet mode, settings, power
+    Rectangle {
+        y: root.height - 68px; height: 68px;
+        background: Theme.on-surface.with-alpha(0.05);
+        Rectangle {
+            x: 20px; width: 40px; height: 40px; border-radius: 12px;
+            background: @linear-gradient(140deg, Theme.primary 0%, Theme.tertiary 100%);
+            Text { text: "N"; color: Theme.on-primary; font-family: Theme.display; font-size: 22px; font-weight: 800; }
+        }
+        Text { x: 72px; text: "NOXEN OS"; vertical-alignment: center; color: Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 700; }
+        HorizontalLayout {
+            x: parent.width - 172px; width: 160px; height: 68px; spacing: 6px; alignment: end; padding-top: 14px; padding-bottom: 14px;
+            for b[i] in [NoxIcons.tablet, Icons.gear, Icons.power]: Rectangle {
+                width: 44px; border-radius: 12px;
+                background: tb.has-hover || tb.pressed ? Theme.on-surface.with-alpha(0.1) : transparent;
+                Icon { d: b; size: 22px; tint: Theme.on-surface; }
+                tb := TouchArea {
+                    clicked => {
+                        Wm.start-open = false;
+                        if (i == 0) { Wm.set-mode(0); }
+                        if (i == 1) { Wm.open-win("settings"); }
+                        if (i == 2) { Shell.power-menu = true; }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The bar at the bottom
+component Taskbar inherits Rectangle {
+    in property <length> sw;
+    in property <length> sh;
+    callback open-notifs();
+    height: 56px;
+    // a floating rounded bar, clear of the screen edges
+    border-radius: 20px;
+    Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; tint: 0.62; border-radius: root.border-radius; }
+    HorizontalLayout {
+        x: 8px; width: root.width - 16px; height: root.height; spacing: 4px; padding-top: 6px; padding-bottom: 6px;
+        // start
+        Rectangle {
+            width: 52px; border-radius: 12px;
+            background: Wm.start-open || st.has-hover ? Theme.on-surface.with-alpha(0.12) : transparent;
+            Rectangle {
+                width: 30px; height: 30px; border-radius: 9px;
+                background: @linear-gradient(140deg, Theme.primary 0%, Theme.tertiary 100%);
+                Text { text: "N"; color: Theme.on-primary; font-family: Theme.display; font-size: 17px; font-weight: 800; }
+            }
+            st := TouchArea { clicked => { Wm.start-open = !Wm.start-open; } }
+        }
+        Rectangle { width: 6px; }
+        // pinned apps
+        for a in Shell.dock: Rectangle {
+            width: 44px; border-radius: 12px;
+            background: pa.has-hover || pa.pressed ? Theme.on-surface.with-alpha(0.12) : transparent;
+            AppIcon { app: a; size: 30px; interactive: false; }
+            pa := TouchArea { clicked => { Wm.open-win(a.id); } }
+        }
+        Rectangle { width: 10px; Rectangle { width: 1px; height: 24px; background: Theme.on-surface.with-alpha(0.2); } }
+        // the open windows of this desktop
+        for w in Wm.wins: Rectangle {
+            visible: w.desk == Wm.desk;
+            width: w.desk == Wm.desk ? 180px : 0px;
+            border-radius: 12px;
+            background: Wm.focus-key == w.key && !w.min ? Theme.on-surface.with-alpha(0.16) : (wa.has-hover ? Theme.on-surface.with-alpha(0.08) : transparent);
+            Rectangle {
+                x: 10px; width: 24px; height: 24px; border-radius: 7px; background: Theme.primary-container; clip: true;
+                if w.has-picture: Image { width: parent.width; height: parent.height; source: w.picture; image-fit: cover; }
+                if !w.has-picture: Icon { d: w.glyph; size: 16px; tint: Theme.on-primary-container; }
+            }
+            Text { x: 42px; width: parent.width - 50px; text: w.name; vertical-alignment: center; overflow: elide; color: Theme.on-surface; font-family: Theme.body; font-size: 13px; opacity: w.min ? 0.6 : 1; }
+            Rectangle {
+                y: parent.height - 3px; x: (parent.width - self.width) / 2; height: 3px; border-radius: 2px;
+                width: Wm.focus-key == w.key && !w.min ? 24px : 8px;
+                background: Theme.primary;
+            }
+            wa := TouchArea {
+                clicked => {
+                    if (Wm.focus-key == w.key && !w.min) { Wm.min-win(w.key); } else { Wm.focus(w.key); }
+                }
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        // the two desktops
+        for d in Wm.desks: Rectangle {
+            width: 30px; border-radius: 8px;
+            background: Wm.desk == d ? Theme.primary : (da.has-hover ? Theme.on-surface.with-alpha(0.1) : transparent);
+            Text { text: d + 1; color: Wm.desk == d ? Theme.on-primary : Theme.on-surface; font-family: Theme.body; font-size: 13px; font-weight: 700; }
+            da := TouchArea { clicked => { Wm.set-desk(d); } }
+        }
+        Rectangle { width: 6px; }
+        // the tray: speed, network, battery, the clock (notifications)
+        Rectangle {
+            width: tray.preferred-width + 20px; border-radius: 12px;
+            background: ca.has-hover || ca.pressed ? Theme.on-surface.with-alpha(0.12) : transparent;
+            tray := HorizontalLayout {
+                x: 10px; spacing: 10px; alignment: center;
+                Icon { y: 10px; d: Perf.mode == 1 ? NoxIcons.rocket : Perf.mode == 2 ? Icons.leaf-f : Perf.mode == 3 ? Icons.bolt-f : NoxIcons.gauge; size: 18px; tint: Theme.on-surface; }
+                if Sys.wifi-on && Sys.has-wifi && Sys.wifi-connected: Icon { y: 10px; d: Icons.wifi-4; size: 18px; tint: Theme.on-surface; }
+                if Sys.has-battery: Text { text: Sys.battery + "%"; vertical-alignment: center; color: Theme.on-surface; font-family: Theme.body; font-size: 13px; font-weight: 600; }
+            }
+            ca := TouchArea { clicked => { Shell.controls-open = !Shell.controls-open; } }
+        }
+        Rectangle {
+            width: 96px; border-radius: 12px;
+            background: na.has-hover || na.pressed ? Theme.on-surface.with-alpha(0.12) : transparent;
+            VerticalLayout {
+                alignment: center;
+                Text { text: Sys.time; horizontal-alignment: center; color: Theme.on-surface; font-family: Theme.body; font-size: 13px; font-weight: 600; }
+                if Sys.notifications.length > 0: Text { text: @tr("{} new", Sys.notifications.length); horizontal-alignment: center; color: Theme.primary; font-family: Theme.body; font-size: 11px; font-weight: 600; }
+            }
+            na := TouchArea { clicked => { root.open-notifs(); } }
+        }
+        // show the desktop
+        Rectangle {
+            width: 8px;
+            Rectangle { x: 3px; width: 1px; height: 26px; background: Theme.on-surface.with-alpha(0.25); }
+            TouchArea { clicked => { Wm.show-desktop(); } }
+        }
+    }
+}
+
+// Alt+Tab: the windows in a row, the chosen one lit
+component AltTab inherits Rectangle {
+    in property <length> sw;
+    in property <length> sh;
+    property <int> n: Wm.wins.length;
+    width: Math.min(root.sw - 80px, Math.max(1, root.n) * 164px + 24px);
+    height: 176px;
+    border-radius: 28px;
+    Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; border-radius: 28px; tint: 0.8; }
+    for w[i] in Wm.wins: Rectangle {
+        x: 12px + i * 164px; y: 12px; width: 152px; height: 152px; border-radius: 20px;
+        background: i == Wm.switch-idx ? Theme.primary.with-alpha(0.25) : transparent;
+        border-width: i == Wm.switch-idx ? 2px : 0px; border-color: Theme.primary;
+        Rectangle {
+            y: 22px; width: 64px; height: 64px; border-radius: 18px; background: Theme.primary-container; clip: true;
+            if w.has-picture: Image { width: parent.width; height: parent.height; source: w.picture; image-fit: cover; }
+            if !w.has-picture: Icon { d: w.glyph; size: 34px; tint: Theme.on-primary-container; }
+        }
+        Text { x: 8px; y: 100px; width: parent.width - 16px; text: w.name; horizontal-alignment: center; overflow: elide; color: Theme.on-surface; font-family: Theme.body; font-size: 13px; font-weight: 600; }
+        TouchArea { clicked => { Wm.switch-open = false; Wm.focus(w.key); } }
+    }
+}
+
+export component DesktopScreen inherits Rectangle {
+    callback open-notifs();
+    property <length> tb-h: 56px;
+    // the bar floats 10 px above the bottom edge
+    property <length> tb-gap: 10px;
+    property <length> ah: root.height - root.tb-h - 2 * root.tb-gap;
+    Wallpaper { width: root.width; height: root.height; }
+    // a tap on the empty desktop closes the menus
+    TouchArea { clicked => { Wm.start-open = false; Shell.controls-open = false; } }
+    // NOXEN mark on the empty desktop
+    if Wm.wins.length == 0: VerticalLayout {
+        x: root.width - 360px; y: 40px; width: 320px; height: 160px; alignment: start; spacing: 2px;
+        Text { text: Sys.time; horizontal-alignment: right; color: Style.wp-ink; font-family: Theme.display; font-size: 64px; font-weight: 600; }
+        Text { text: Sys.date; horizontal-alignment: right; color: Style.wp-ink.with-alpha(0.85); font-family: Theme.body; font-size: 16px; }
+    }
+    for w in Wm.wins: WinFrame {
+        visible: !w.min && w.desk == Wm.desk;
+        win: w; sw: root.width; sh: root.height;
+        aw: root.width; ah: root.ah;
+    }
+    Taskbar {
+        x: root.tb-gap; y: root.height - root.tb-h - root.tb-gap; width: root.width - 2 * root.tb-gap; height: root.tb-h;
+        sw: root.width; sh: root.height;
+        open-notifs => { root.open-notifs(); }
+    }
+    if Wm.start-open: StartMenu {
+        x: root.tb-gap; y: root.height - root.tb-h - root.tb-gap - self.height - 10px;
+        sw: root.width; sh: root.height;
+    }
+    if Wm.switch-open: AltTab {
+        x: (root.width - self.width) / 2; y: (root.ah - self.height) / 2;
+        sw: root.width; sh: root.height;
+    }
+}

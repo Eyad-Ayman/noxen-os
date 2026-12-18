@@ -1,0 +1,253 @@
+// Control Center (from the top right corner) and Notification Center (from
+// the top left), iPadOS style: glass panels over what is open, not a page
+// of their own. Speed modes, desktop mode and the tools live here
+
+import { Theme } from "../theme.slint";
+import { Sys, Shell, Audio, ToggleItem } from "../data.slint";
+import { Icon, Icons } from "../components.slint";
+import { NotifCard } from "../screens.slint";
+import { Glass } from "home.slint";
+import { Wm, Perf, NoxIcons } from "wm.slint";
+
+// A round tile: on (accent) or off
+component CTile inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    in property <bool> on;
+    in property <bool> show-label: true;
+    callback tap();
+    width: 64px; height: self.show-label ? 100px : 64px;
+    Rectangle {
+        y: 0; width: 64px; height: 64px; border-radius: 32px;
+        background: root.on ? Theme.primary : Theme.on-surface.with-alpha(ta.pressed ? 0.2 : 0.12);
+        animate background { duration: Theme.fast; }
+        Icon { d: root.glyph; size: 26px; tint: root.on ? Theme.on-primary : Theme.on-surface; }
+    }
+    if root.show-label: Text {
+        // two short lines rather than a cut word ("Adaptive brightn…")
+        y: 68px; x: -22px; width: 108px; height: 30px; text: root.label; horizontal-alignment: center; vertical-alignment: top;
+        wrap: word-wrap; overflow: elide;
+        color: Theme.on-surface; font-family: Theme.body; font-size: 11px; font-weight: 500;
+    }
+    ta := TouchArea { clicked => { root.tap(); } }
+}
+
+// A tall slider like iPadOS: the fill rises with the value
+component VSlider inherits Rectangle {
+    in-out property <float> value;
+    in property <string> glyph;
+    callback changed(float);
+    border-radius: 28px;
+    clip: true;
+    background: Theme.on-surface.with-alpha(0.12);
+    Rectangle {
+        y: root.height * (1 - root.value); height: root.height * root.value;
+        background: Theme.on-surface.with-alpha(0.9);
+    }
+    Icon { y: root.height - 48px; d: root.glyph; size: 26px; tint: root.value > 0.12 ? Theme.surface : Theme.on-surface; }
+    TouchArea {
+        property <float> v0;
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.v0 = root.value; } }
+        moved => {
+            root.value = Math.max(0, Math.min(1, self.v0 + (self.pressed-y - self.mouse-y) / root.height));
+            root.changed(root.value);
+        }
+        clicked => {
+            root.value = Math.max(0, Math.min(1, 1 - self.mouse-y / root.height));
+            root.changed(root.value);
+        }
+    }
+}
+
+// A wide button with a word under the icon
+component CBox inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    in property <string> sub;
+    in property <bool> on;
+    callback tap();
+    border-radius: 24px;
+    background: root.on ? Theme.primary : Theme.on-surface.with-alpha(ta.pressed ? 0.2 : 0.12);
+    Rectangle {
+        x: 12px; width: 40px; height: 40px; border-radius: 20px;
+        background: root.on ? Theme.on-primary.with-alpha(0.15) : Theme.on-surface.with-alpha(0.08);
+        Icon { d: root.glyph; size: 22px; tint: root.on ? Theme.on-primary : Theme.on-surface; }
+    }
+    VerticalLayout {
+        x: 62px; width: parent.width - 70px; alignment: center; spacing: 1px;
+        Text { text: root.label; color: root.on ? Theme.on-primary : Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; overflow: elide; }
+        if root.sub != "": Text { text: root.sub; color: root.on ? Theme.on-primary.with-alpha(0.8) : Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; overflow: elide; }
+    }
+    ta := TouchArea { clicked => { root.tap(); } }
+}
+
+export component ControlCenter inherits Rectangle {
+    in property <length> sw;
+    in property <length> sh;
+    // a quick note, a screenshot and the screen recording (main.slint)
+    callback quick-note();
+    callback screenshot();
+    width: 440px;
+    height: col.preferred-height;
+    border-radius: 36px;
+    drop-shadow-blur: Theme.lite ? 0px : 30px;
+    drop-shadow-color: #00000055;
+    Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; border-radius: 36px; tint: 0.62; }
+    TouchArea { }
+    col := VerticalLayout {
+        padding: 20px; spacing: 16px;
+        // the device's tiles (Wi-Fi, Bluetooth, Do Not Disturb, ...)
+        Rectangle {
+            property <int> n: Sys.toggles.length;
+            height: Math.ceil(self.n / 5) * 106px;
+            for t[i] in Sys.toggles: CTile {
+                x: Math.mod(i, 5) * ((parent.width - 64px) / 4);
+                y: Math.floor(i / 5) * 106px;
+                glyph: t.glyph; label: t.label; on: t.on;
+                tap => { Sys.toggle(t.id); }
+            }
+        }
+        // brightness and volume, tall like iPadOS, beside the music
+        HorizontalLayout {
+            height: 190px; spacing: 14px;
+            VSlider {
+                width: 84px; glyph: Icons.brightness-f; value: Sys.brightness;
+                changed(v) => { Sys.brightness = v; Sys.brightness-changed(v); }
+            }
+            VSlider {
+                width: 84px; glyph: Icons.speaker-f; value: Sys.media-volume;
+                changed(v) => { Sys.media-volume = v; Sys.media-volume-changed(v); }
+            }
+            Rectangle {
+                border-radius: 28px; background: Theme.on-surface.with-alpha(0.12);
+                if !Audio.active: Text { text: @tr("Not playing"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; }
+                if Audio.active: VerticalLayout {
+                    padding: 14px; spacing: 6px;
+                    Text { text: Audio.title; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600; overflow: elide; }
+                    Text { text: Audio.sub; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
+                    Rectangle { }
+                    HorizontalLayout {
+                        height: 44px; alignment: space-between;
+                        for b[i] in [Icons.prev-f, Audio.playing ? Icons.pause-f : Icons.play-f, Icons.next-f]: Rectangle {
+                            width: 44px;
+                            Icon { d: b; size: 26px; tint: Theme.on-surface; }
+                            TouchArea { clicked => { if (i == 0) { Audio.prev(); } else if (i == 1) { Audio.toggle(); } else { Audio.next(); } } }
+                        }
+                    }
+                }
+            }
+        }
+        // speed modes
+        Rectangle {
+            height: 104px; border-radius: 24px; background: Theme.on-surface.with-alpha(0.12);
+            Icon { x: 16px; y: 14px; d: NoxIcons.rocket; size: 20px; tint: Theme.primary; }
+            Text { x: 44px; y: 14px; text: @tr("Speed: {}", Perf.names[Perf.mode]); color: Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+            HorizontalLayout {
+                x: 10px; y: 44px; width: parent.width - 20px; height: 48px; spacing: 6px;
+                for m[i] in [{ g: NoxIcons.gauge, t: @tr("Balanced") }, { g: NoxIcons.rocket, t: @tr("Turbo") }, { g: Icons.leaf-f, t: @tr("Saver") }, { g: Icons.bolt-f, t: @tr("Ultra Lite") }]: Rectangle {
+                    border-radius: 18px;
+                    background: Perf.mode == i ? Theme.primary : transparent;
+                    animate background { duration: Theme.fast; }
+                    HorizontalLayout {
+                        alignment: center; spacing: 6px;
+                        Icon { y: 13px; d: m.g; size: 20px; tint: Perf.mode == i ? Theme.on-primary : Theme.on-surface; }
+                        Text { text: m.t; vertical-alignment: center; color: Perf.mode == i ? Theme.on-primary : Theme.on-surface; font-family: Theme.body; font-size: 12px; font-weight: 600; }
+                    }
+                    TouchArea { clicked => { Perf.set-mode(i); } }
+                }
+            }
+        }
+        // the tools
+        GridLayout {
+            spacing: 10px;
+            Row {
+                CBox {
+                    height: 60px; glyph: Wm.mode == 1 ? NoxIcons.tablet : NoxIcons.desktop;
+                    label: Wm.mode == 1 ? @tr("Tablet mode") : @tr("Desktop mode");
+                    sub: Wm.mode == 1 ? @tr("Back to touch") : @tr("Windows, taskbar");
+                    tap => { Shell.controls-open = false; Wm.set-mode(Wm.mode == 1 ? 0 : 1); }
+                }
+                CBox {
+                    height: 60px; glyph: NoxIcons.broom; label: @tr("Free memory");
+                    sub: Perf.cleaned != "" ? Perf.cleaned : @tr("Close what sleeps");
+                    tap => { Perf.clean-ram(); }
+                }
+            }
+            Row {
+                CBox {
+                    height: 60px; glyph: Icons.notes-f; label: @tr("Quick note"); sub: @tr("In Slide Over");
+                    tap => { Shell.controls-open = false; root.quick-note(); }
+                }
+                CBox {
+                    height: 60px; glyph: NoxIcons.shot; label: @tr("Screenshot"); sub: @tr("Saved to Pictures");
+                    tap => { Shell.controls-open = false; root.screenshot(); }
+                }
+            }
+            Row {
+                CBox {
+                    height: 60px; glyph: NoxIcons.gauge; label: @tr("Performance meter"); on: Perf.hud;
+                    sub: Perf.hud ? @tr("On") : @tr("Off");
+                    tap => { Perf.hud = !Perf.hud; }
+                }
+                CBox {
+                    height: 60px; glyph: Icons.dnd-f; label: @tr("Focus"); on: Sys.dnd-on;
+                    sub: Sys.dnd-on ? @tr("Silenced") : @tr("Off");
+                    tap => { Sys.toggle("dnd"); }
+                }
+            }
+        }
+    }
+}
+
+export component NotifCenter inherits Rectangle {
+    in property <length> sw;
+    in property <length> sh;
+    width: 460px;
+    Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; border-radius: 36px; tint: 0.62; }
+    border-radius: 36px;
+    drop-shadow-blur: Theme.lite ? 0px : 30px;
+    drop-shadow-color: #00000055;
+    TouchArea { }
+    Text { x: 24px; y: 20px; text: Sys.time; color: Theme.on-surface; font-family: Theme.display; font-size: 44px; font-weight: 600; }
+    Text { x: 26px; y: 76px; width: parent.width - 52px; text: Sys.date; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; overflow: elide; }
+    if Sys.notifications.length > 0: Rectangle {
+        x: root.width - 120px; y: 30px; width: 96px; height: 36px; border-radius: 18px;
+        background: Theme.on-surface.with-alpha(0.12);
+        Text { text: @tr("Clear all"); color: Theme.on-surface; font-family: Theme.body; font-size: 13px; font-weight: 600; }
+        TouchArea { clicked => { Shell.clear-notifications(); } }
+    }
+    if Sys.notifications.length == 0: Text {
+        y: 140px; width: root.width; horizontal-alignment: center;
+        text: @tr("No notifications"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px;
+    }
+    Flickable {
+        x: 12px; y: 112px; width: root.width - 24px; height: root.height - 124px;
+        viewport-height: list.preferred-height;
+        list := VerticalLayout {
+            spacing: 2px; alignment: start;
+            for n[i] in Sys.notifications: NotifCard {
+                item: n;
+                first: i == 0; last: i == Sys.notifications.length - 1;
+                open => { Shell.controls-open = false; Shell.open-notification(n.id); }
+                dismiss => { Shell.dismiss-notification(n.id); }
+                ask-reply => { Shell.quick-reply = n; Shell.quick-reply-open = true; }
+                play => { Shell.notif-play(n.id); }
+            }
+        }
+    }
+}
+
+// The performance meter: a small pill in the corner
+export component PerfHud inherits Rectangle {
+    width: row.preferred-width + 20px;
+    height: 30px;
+    border-radius: 15px;
+    background: #000000b0;
+    row := HorizontalLayout {
+        x: 10px; spacing: 10px;
+        Text { text: Perf.hud-fps; color: #7dff9a; font-family: Theme.body; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+        Text { text: Perf.hud-cpu; color: #ffd166; font-family: Theme.body; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+        Text { text: Perf.hud-ram; color: #8ecbff; font-family: Theme.body; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+        Text { text: Perf.hud-temp; color: #ff9f8e; font-family: Theme.body; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+    }
+}

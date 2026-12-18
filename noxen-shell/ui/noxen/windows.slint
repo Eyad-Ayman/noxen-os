@@ -1,0 +1,129 @@
+// Windows programs: Wine with Hangover (Box64 / FEX turn x86 code into
+// ARM code) in a small Debian box on the data partition. src/apps/windows.rs
+
+import { Theme } from "../theme.slint";
+import { Icon, Icons, PillButton, StatusBar } from "../components.slint";
+import { NoxIcons } from "wm.slint";
+
+export struct WinProg { name: string, path: string, detail: string }
+
+export global WinG {
+    // "none" not set up, "work" setting up, "ready", "error"
+    in property <string> state: "none";
+    in property <float> progress: -1;
+    in property <string> status: "";
+    in property <string> size: "about 900 MB";
+    in property <[WinProg]> programs;
+    // the programs that start fast here (small and older ones)
+    in property <string> engine: "";
+    callback setup();
+    callback cancel();
+    callback browse();
+    callback run(string);
+    callback forget(string);
+    callback open-folder();
+    callback desktop-files();
+}
+
+component Step inherits Rectangle {
+    in property <string> n;
+    in property <string> text;
+    height: 40px;
+    Rectangle {
+        x: 0; width: 28px; height: 28px; border-radius: 14px; background: Theme.primary-container;
+        Text { text: root.n; color: Theme.on-primary-container; font-family: Theme.body; font-size: 13px; font-weight: 700; }
+    }
+    Text {
+        x: 40px; width: parent.width - 40px; text: root.text; vertical-alignment: center;
+        color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; wrap: word-wrap;
+    }
+}
+
+export component WindowsApp inherits Rectangle {
+    background: Theme.surface;
+    property <bool> wide: root.width > 640px;
+    property <length> pad: root.wide ? 40px : 20px;
+    StatusBar { y: 0; width: root.width; }
+    Flickable {
+        y: 28px; height: root.height - 28px;
+        viewport-height: col.preferred-height + 40px;
+        col := VerticalLayout {
+            padding-left: root.pad; padding-right: root.pad; padding-top: 24px; spacing: 18px;
+            alignment: start;
+            HorizontalLayout {
+                spacing: 16px;
+                Rectangle {
+                    width: 64px; height: 64px; border-radius: 20px;
+                    background: @linear-gradient(140deg, Theme.primary 0%, Theme.tertiary 100%);
+                    Icon { d: NoxIcons.window; size: 34px; tint: Theme.on-primary; }
+                }
+                VerticalLayout {
+                    alignment: center; spacing: 2px;
+                    Text { text: @tr("Windows programs"); color: Theme.on-surface; font-family: Theme.display; font-size: 28px; font-weight: 600; }
+                    Text { text: @tr("Wine and Hangover run .exe programs made for PCs"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; wrap: word-wrap; }
+                }
+            }
+            if WinG.state == "none" || WinG.state == "error": Rectangle {
+                height: card.preferred-height;
+                border-radius: 28px; background: Theme.container;
+                card := VerticalLayout {
+                    padding: 24px; spacing: 12px;
+                    Text { text: @tr("Set up Windows programs"); color: Theme.on-surface; font-family: Theme.display; font-size: 20px; font-weight: 600; }
+                    Step { n: "1"; text: @tr("A small Debian box is made on the data partition (the system stays as it is)"); }
+                    Step { n: "2"; text: @tr("Hangover is put in it: Wine for Windows, Box64 and FEX for the PC's code"); }
+                    Step { n: "3"; text: @tr("Open any .exe from Files or from here"); }
+                    Text {
+                        text: @tr("Download: {}. Small and older programs run well; big new programs and games are too heavy for this tablet.", WinG.size);
+                        color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; wrap: word-wrap;
+                    }
+                    if WinG.state == "error": Text { text: WinG.status; color: Theme.error; font-family: Theme.body; font-size: 13px; wrap: word-wrap; }
+                    HorizontalLayout {
+                        alignment: start;
+                        PillButton { label: WinG.state == "error" ? @tr("Try again") : @tr("Set up"); solid: true; height: 44px; pad: 24px; clicked => { WinG.setup(); } }
+                    }
+                }
+            }
+            if WinG.state == "work": Rectangle {
+                height: 120px; border-radius: 28px; background: Theme.container;
+                Text { x: 24px; y: 22px; text: @tr("Setting up Windows programs…"); color: Theme.on-surface; font-family: Theme.display; font-size: 18px; font-weight: 600; }
+                Text { x: 24px; y: 52px; width: parent.width - 48px; text: WinG.status; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
+                Rectangle {
+                    x: 24px; y: 84px; width: parent.width - 48px; height: 8px; border-radius: 4px; background: Theme.container-highest;
+                    Rectangle {
+                        x: 0; height: 8px; border-radius: 4px; background: Theme.primary;
+                        width: WinG.progress < 0 ? parent.width * 0.3 : parent.width * WinG.progress;
+                    }
+                }
+            }
+            if WinG.state == "ready": HorizontalLayout {
+                spacing: 10px; alignment: start;
+                PillButton { label: @tr("Open a .exe"); solid: true; height: 44px; pad: 20px; clicked => { WinG.browse(); } }
+                PillButton { label: @tr("Programs folder"); active: true; height: 44px; pad: 20px; clicked => { WinG.open-folder(); } }
+            }
+            if WinG.state == "ready": Text {
+                text: WinG.programs.length == 0 ? @tr("No programs yet. Open a setup .exe to install one, or a program that runs by itself.") : @tr("Your programs");
+                color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; wrap: word-wrap;
+            }
+            if WinG.state == "ready": Rectangle {
+                property <int> cols: max(1, floor((root.width - 2 * root.pad + 12px) / 172px));
+                height: ceil(WinG.programs.length / self.cols) * 152px;
+                for p[i] in WinG.programs: Rectangle {
+                    x: mod(i, parent.cols) * 172px;
+                    y: floor(i / parent.cols) * 152px;
+                    width: 160px; height: 140px; border-radius: 24px;
+                    background: ta.pressed ? Theme.container-high : Theme.container;
+                    Rectangle {
+                        y: 18px; width: 56px; height: 56px; border-radius: 18px; background: Theme.secondary-container;
+                        Icon { d: NoxIcons.window; size: 30px; tint: Theme.on-secondary-container; }
+                    }
+                    Text { x: 10px; y: 84px; width: parent.width - 20px; text: p.name; horizontal-alignment: center; color: Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; overflow: elide; }
+                    Text { x: 10px; y: 106px; width: parent.width - 20px; text: p.detail; horizontal-alignment: center; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; overflow: elide; }
+                    ta := TouchArea { clicked => { WinG.run(p.path); } }
+                }
+            }
+            if WinG.state == "ready" && WinG.engine != "": Text {
+                text: WinG.engine; color: Theme.outline; font-family: Theme.body; font-size: 12px; wrap: word-wrap;
+            }
+        }
+    }
+}

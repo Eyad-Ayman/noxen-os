@@ -61,8 +61,11 @@ export BINDGEN_EXTRA_CLANG_ARGS="--target=$T --sysroot=$S"
 # skia-bindings: the wrappers already carry target and sysroot
 export SDKTARGETSYSROOT=$S
 
-cd "$REPO_ROOT/shell"
-cargo build --release --target aarch64-unknown-linux-musl --no-default-features --features "${CHEIP_SHELL_FEATURES:-device-skia}" --bin cheip-shell
-cp target/aarch64-unknown-linux-musl/release/cheip-shell "$OUT"
+# CHEIP_CRATE / CHEIP_BIN: another shell crate (NOXEN: noxen-shell)
+CRATE=${CHEIP_CRATE:-shell}
+BIN=${CHEIP_BIN:-cheip-shell}
+cd "$REPO_ROOT/$CRATE"
+cargo build --release --target aarch64-unknown-linux-musl --no-default-features --features "${CHEIP_SHELL_FEATURES:-device-skia}" --bin "$BIN"
+cp "${CARGO_TARGET_DIR:-target}/aarch64-unknown-linux-musl/release/$BIN" "$OUT"
 llvm-strip "$OUT"
 file "$OUT"

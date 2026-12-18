@@ -29,6 +29,17 @@ boost() {
 	done
 }
 
+# The NOXEN speed mode (Control Center): turbo (the default) and lite keep
+# everything at the top; balanced and saver are set by the shell's helper
+# and left alone here, apart from the heat guard
+mode() {
+	m=$(cat /var/lib/cheip/speed-mode 2>/dev/null)
+	echo "${m:-turbo}"
+}
+fast() {
+	case "$(mode)" in turbo|lite) return 0 ;; *) return 1 ;; esac
+}
+
 gov() {
 	for p in /sys/devices/system/cpu/cpufreq/policy*; do
 		echo "$1" > "$p/scaling_governor" 2>/dev/null
@@ -43,9 +54,13 @@ start() {
 		&& [ ! -e /var/lib/gtaxl-oc.disabled ]; do
 		sleep 1; n=$((n + 1))
 	done
-	gov performance
 	g=/sys/class/devfreq/11400000.gpu
-	[ -w "$g/min_freq" ] && cat "$g/max_freq" > "$g/min_freq"
+	if fast; then
+		gov performance
+		[ -w "$g/min_freq" ] && cat "$g/max_freq" > "$g/min_freq"
+	else
+		/usr/libexec/cheip/cheip-helper speed "$(mode)" >/dev/null 2>&1
+	fi
 	for d in /sys/block/mmcblk*/queue/scheduler; do echo none > "$d" 2>/dev/null; done
 	# the touch keys as Cheip OS had them on Linux 7.1 (back, recent apps):
 	# Linux 7.3's stmfts reports key 0 as MENU and key 1 as BACK, and its
@@ -72,11 +87,16 @@ start() {
 	  while :; do
 		v=$(cat "$t" 2>/dev/null || echo 0)
 		# a driver reload puts schedutil back: keep performance while cool
-		if [ $hot = 0 ] && ! grep -q performance /sys/devices/system/cpu/cpufreq/policy0/scaling_governor; then gov performance; fi
+		if [ $hot = 0 ] && fast && ! grep -q performance /sys/devices/system/cpu/cpufreq/policy0/scaling_governor; then gov performance; fi
 		if [ $hot = 0 ] && [ "$v" -gt 420 ]; then hot=1; gov schedutil
 			if [ "${gtop:-0}" -gt 1001000000 ]; then echo 1001000000 > "$g/min_freq"; echo 1001000000 > "$g/max_freq"; fi
-		elif [ $hot = 1 ] && [ "$v" -lt 380 ]; then hot=0; gov performance
-			if [ "${gtop:-0}" -gt 1001000000 ]; then echo "$gtop" > "$g/max_freq"; echo "$gtop" > "$g/min_freq"; fi
+		elif [ $hot = 1 ] && [ "$v" -lt 380 ]; then hot=0
+			if fast; then
+				gov performance
+				if [ "${gtop:-0}" -gt 1001000000 ]; then echo "$gtop" > "$g/max_freq"; echo "$gtop" > "$g/min_freq"; fi
+			else
+				/usr/libexec/cheip/cheip-helper speed "$(mode)" >/dev/null 2>&1
+			fi
 		fi
 		boost
 		sleep 30
