@@ -841,6 +841,7 @@ pub fn apply_prefs(ui: &AppWindow, prefs: &std::collections::BTreeMap<String, St
     if crate::style::set_look(prefs) {
         crate::style::reapply(ui);
     }
+    push_widgets(ui, prefs);
     let th = ui.global::<crate::Theme>();
     th.set_flat(!b("nx_shadows", false));
     th.set_calm(b("nx_motion", false));
@@ -1084,6 +1085,94 @@ fn watch_input(ui: &AppWindow) {
     });
 }
 
+/// Home widgets, by index: kind, name, cells wide
+const WIDGETS: [(&str, &str, i32); 7] = [
+    ("today", "Clock and weather", 2),
+    ("cal", "Calendar", 1),
+    ("bat", "Battery", 1),
+    ("music", "Music", 2),
+    ("ram", "Memory", 1),
+    ("speed", "Speed", 1),
+    ("next", "Up next", 2),
+];
+const WIDGETS_DEFAULT: &str = "today,cal,bat,ram,speed,next";
+
+/// The widgets on the home, in order (pref nx_wlist), and the ones left out
+fn widget_order(prefs: &std::collections::BTreeMap<String, String>) -> (Vec<usize>, Vec<usize>) {
+    let list = prefs.get("nx_wlist").map(|s| s.as_str()).unwrap_or(WIDGETS_DEFAULT);
+    let mut on: Vec<usize> = Vec::new();
+    for k in list.split(',') {
+        if let Some(i) = WIDGETS.iter().position(|w| w.0 == k.trim()) {
+            if !on.contains(&i) {
+                on.push(i);
+            }
+        }
+    }
+    let off = (0..WIDGETS.len()).filter(|i| !on.contains(i)).collect();
+    (on, off)
+}
+
+/// Each widget's cell, packed row by row into `cols` cells
+fn widget_slots(on: &[usize], cols: i32) -> Vec<crate::WPos> {
+    let mut pos = vec![crate::WPos { show: false, c: 0, r: 0 }; WIDGETS.len()];
+    let mut used: Vec<Vec<bool>> = Vec::new();
+    for &i in on {
+        let w = WIDGETS[i].2.min(cols);
+        let mut r = 0usize;
+        'find: loop {
+            while used.len() <= r {
+                used.push(vec![false; cols as usize]);
+            }
+            for c in 0..=(cols - w) as usize {
+                if (c..c + w as usize).all(|x| !used[r][x]) {
+                    for x in c..c + w as usize {
+                        used[r][x] = true;
+                    }
+                    pos[i] = crate::WPos { show: true, c: c as i32, r: r as i32 };
+                    break 'find;
+                }
+            }
+            r += 1;
+        }
+    }
+    pos
+}
+
+fn push_widgets(ui: &AppWindow, prefs: &std::collections::BTreeMap<String, String>) {
+    let (on, off) = widget_order(prefs);
+    let wm = ui.global::<Wm>();
+    wm.set_wpos_up(slint::ModelRc::new(VecModel::from(widget_slots(&on, 4))));
+    wm.set_wpos_land(slint::ModelRc::new(VecModel::from(widget_slots(&on, 2))));
+    let kinds: Vec<crate::WKind> = on.iter().map(|&i| (i, true)).chain(off.iter().map(|&i| (i, false)))
+        .map(|(i, o)| crate::WKind { kind: WIDGETS[i].0.into(), name: crate::i18n::tr(WIDGETS[i].1).into(), on: o })
+        .collect();
+    wm.set_wkinds(slint::ModelRc::new(VecModel::from(kinds)));
+}
+
+/// The widget editor changed the list: saved, then shown
+fn widget_edit(ui: &AppWindow, kind: &str, up: bool) {
+    let Some(st) = crate::controller::shared() else { return };
+    let Ok(mut s) = st.try_borrow_mut() else { return };
+    let (mut on, _) = widget_order(&s.store.data.prefs);
+    let Some(k) = WIDGETS.iter().position(|w| w.0 == kind) else { return };
+    match on.iter().position(|&i| i == k) {
+        Some(p) if up => {
+            if p > 0 {
+                on.swap(p, p - 1);
+            }
+        }
+        Some(p) => {
+            on.remove(p);
+        }
+        // up on a widget that is off: it comes on, at the end
+        None => on.push(k),
+    }
+    let list: Vec<&str> = on.iter().map(|&i| WIDGETS[i].0).collect();
+    s.store.data.prefs.insert("nx_wlist".into(), list.join(","));
+    s.store.save();
+    push_widgets(ui, &s.store.data.prefs);
+}
+
 pub fn wire(ui: &AppWindow) {
     let wm = ui.global::<Wm>();
     wm.set_wins(slint::ModelRc::from(model()));
@@ -1099,6 +1188,18 @@ pub fn wire(ui: &AppWindow) {
                 watch_input(ui);
             }
         }
+    }
+    {
+        let w = ui.as_weak();
+        wm.on_widget_toggle(move |k| {
+            let Some(ui) = w.upgrade() else { return };
+            widget_edit(&ui, &k, false);
+        });
+        let w = ui.as_weak();
+        wm.on_widget_up(move |k| {
+            let Some(ui) = w.upgrade() else { return };
+            widget_edit(&ui, &k, true);
+        });
     }
     macro_rules! cb {
         ($on:ident, |$ui:ident $(, $a:ident)*| $body:expr) => {{

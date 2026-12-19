@@ -36,7 +36,21 @@ export struct WinItem {
     desk: int,
 }
 
+// a home widget's place, in cells (see wm.rs widget_slots)
+export struct WPos { show: bool, c: int, r: int }
+// a widget in the editor: its kind, name and whether it is on the home
+export struct WKind { kind: string, name: string, on: bool }
+
 export global Wm {
+    // home widgets: their places upright (4 cells wide) and sideways (2),
+    // indexed 0 today, 1 calendar, 2 battery, 3 music, 4 memory, 5 speed, 6 up next
+    in property <[WPos]> wpos-up;
+    in property <[WPos]> wpos-land;
+    // the editor (long press on a widget): every widget in its order
+    in-out property <bool> wedit: false;
+    in property <[WKind]> wkinds;
+    callback widget-toggle(string);
+    callback widget-up(string);
     // 0 tablet (iPadOS style), 1 desktop (DeX style)
     in-out property <int> mode: 0;
     // options (Settings > Multitasking & desktop, Wallpaper & home)

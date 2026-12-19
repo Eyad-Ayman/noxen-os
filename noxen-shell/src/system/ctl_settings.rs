@@ -728,7 +728,7 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
             }
             let n = catalog().len();
             v.push(nav("nav:apps_all", &format!("See all {n} apps"), "", i.get_apps()));
-            v.push(nav("nav:android", "Android apps", "Waydroid layer", i.get_android_f()));
+            v.push(nav("nav:android", "Mobile apps", "Apps from the store", i.get_android_f()));
             ("Apps".into(), v)
         }
         "apps_all" => {
@@ -1051,7 +1051,7 @@ fn compute_usage() -> Usage {
         Some((p, b)) => format!("{}, the largest is {} ({})", plural_apps(apps.len()), names.get(p).cloned().unwrap_or_else(|| p.clone()), files::human_size(*b)),
         None => "No Android apps installed".into(),
     };
-    items.push(UsageItem("android", "Android apps", android, detail));
+    items.push(UsageItem("android", "Mobile apps", android, detail));
 
     // Linux apps: their installed size as apk knows it
     let pkgs = crate::linux_apps::installed_pkgs();
@@ -1085,7 +1085,7 @@ fn compute_usage() -> Usage {
 fn demo_usage() -> Usage {
     const M: u64 = 1024 * 1024;
     let items = vec![
-        UsageItem("android", "Android apps", 1240 * M, "6 apps, the largest is WhatsApp (412.0 MB)".into()),
+        UsageItem("android", "Mobile apps", 1240 * M, "6 apps, the largest is WhatsApp (412.0 MB)".into()),
         UsageItem("linux", "Linux apps", 96 * M, "Foot, Mousepad".into()),
         UsageItem("media", "Photos and videos", 702 * M, "Pictures, camera and videos".into()),
         UsageItem("music", "Music", 184 * M, "Songs and recordings".into()),
@@ -1223,7 +1223,7 @@ const CUSTOM_INDEX: [(&str, &str, &str); 12] = [
     ("sound", "Sound & vibration", "volume ringtone ringer vibrate vibration silent mute sounds"),
     ("battery", "Battery", "charge charging level power percentage saver"),
     ("storage", "Storage", "disk space files memory free"),
-    ("android", "Android apps", "waydroid android apk"),
+    ("android", "Mobile apps", "waydroid android apk"),
     ("update", "System update", "ota version update upgrade"),
     ("multitask", "Multitasking & desktop", "split view slide over desktop dex windows taskbar keyboard mouse dock recent widgets glass snap"),
     ("speed", "Speed & performance", "turbo fast speed balanced battery saver lite performance meter fps memory ram clean free"),

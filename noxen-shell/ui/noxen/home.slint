@@ -44,7 +44,18 @@ component WCard inherits Rectangle {
     border-radius: 26px;
     Glass { sw: root.sw; sh: root.sh; border-radius: root.border-radius; width: root.width; height: root.height; }
     @children
-    TouchArea { clicked => { root.tap(); } }
+    // a long press opens the widget editor
+    ta := TouchArea {
+        clicked => { if (!self.held) { root.tap(); } }
+        property <bool> held: false;
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.held = false; } }
+    }
+    Timer {
+        interval: 550ms; running: ta.pressed && !ta.held;
+        triggered => { ta.held = true; Shell.haptic(); Wm.wedit = true; }
+    }
+    transform-scale: ta.pressed ? 0.97 : 1;
+    animate transform-scale { duration: 160ms; easing: Theme.ease; }
 }
 
 // (see Widgets) the next events, wide, upright when nothing plays
@@ -91,10 +102,15 @@ component Widgets inherits Rectangle {
     property <length> sq: root.upright ? (root.width - 3 * root.gap) / 4 : (root.width - root.gap) / 2;
     property <length> wide: 2 * root.sq + root.gap;
     property <color> red: #ff5a4f;
+    property <length> cell: root.sq + root.gap;
+    pure function px(i: int) -> length { return (root.upright ? Wm.wpos-up[i].c : Wm.wpos-land[i].c) * root.cell; }
+    pure function py(i: int) -> length { return (root.upright ? Wm.wpos-up[i].r : Wm.wpos-land[i].r) * root.cell; }
+    pure function on(i: int) -> bool { return root.upright ? Wm.wpos-up[i].show : Wm.wpos-land[i].show; }
     // today: the time, the date and the weather (wide)
     WCard {
         sw: root.sw; sh: root.sh;
-        x: 0; y: 0; width: root.wide; height: root.sq;
+        x: root.px(0); y: root.py(0); width: root.wide; height: root.sq;
+        visible: root.on(0) && self.y + self.height <= root.height;
         tap => { Shell.open-app("clock", self.absolute-position.x, self.absolute-position.y, 56px); }
         Text { x: 20px; y: 16px; text: Sys.time; color: Theme.on-surface; font-family: Theme.display; font-size: Math.min(54px, root.sq * 0.36); font-weight: 600; }
         Text { x: 22px; y: parent.height - 58px; width: parent.width * 0.6; text: Sys.date; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; font-weight: 600; overflow: elide; }
@@ -114,7 +130,8 @@ component Widgets inherits Rectangle {
     // the calendar: the day big, the next event (small)
     WCard {
         sw: root.sw; sh: root.sh;
-        x: root.upright ? root.wide + root.gap : 0; y: root.upright ? 0 : root.sq + root.gap; width: root.sq; height: root.sq;
+        x: root.px(1); y: root.py(1); width: root.sq; height: root.sq;
+        visible: root.on(1) && self.y + self.height <= root.height;
         tap => { Shell.open-app("calendar", self.absolute-position.x, self.absolute-position.y, 56px); }
         Text { x: 18px; y: 14px; text: Sys.weekday; color: root.red; font-family: Theme.body; font-size: 13px; font-weight: 700; letter-spacing: 0.6px; }
         Text { x: 16px; y: 30px; text: Sys.day-num; color: Theme.on-surface; font-family: Theme.display; font-size: Math.min(44px, root.sq * 0.3); font-weight: 500; }
@@ -128,8 +145,9 @@ component Widgets inherits Rectangle {
     // the battery ring (small)
     WCard {
         sw: root.sw; sh: root.sh;
-        x: root.upright ? root.wide + root.sq + 2 * root.gap : root.sq + root.gap; y: root.upright ? 0 : root.sq + root.gap;
+        x: root.px(2); y: root.py(2);
         width: root.sq; height: root.sq;
+        visible: root.on(2) && self.y + self.height <= root.height;
         tap => { Shell.open-app("settings", self.absolute-position.x, self.absolute-position.y, 56px); }
         Ring {
             x: (parent.width - self.width) / 2; y: 16px; width: parent.height - 64px; height: self.width;
@@ -143,12 +161,15 @@ component Widgets inherits Rectangle {
         }
     }
     // landscape: what is playing (wide), else memory and speed (two small)
-    if Audio.active: WCard {
+    WCard {
         sw: root.sw; sh: root.sh;
-        x: root.upright ? 2 * (root.sq + root.gap) : 0; y: root.upright ? root.sq + root.gap : 2 * (root.sq + root.gap); width: root.wide; height: root.sq;
-        visible: self.y + self.height <= root.height;
+        x: root.px(3); y: root.py(3); width: root.wide; height: root.sq;
+        visible: root.on(3) && self.y + self.height <= root.height;
+        if !Audio.active: Text { x: 22px; y: 20px; text: @tr("MUSIC"); color: root.red; font-family: Theme.body; font-size: 12px; font-weight: 700; letter-spacing: 0.8px; }
+        if !Audio.active: Text { x: 22px; y: 44px; width: parent.width - 44px; text: @tr("Nothing playing"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; }
         tap => { Shell.open-app(Audio.source == "radio" ? "radio" : "music", self.absolute-position.x, self.absolute-position.y, 56px); }
         Rectangle {
+            visible: Audio.active;
             x: 18px; y: 18px; width: 64px; height: 64px; border-radius: 16px; clip: true; background: Theme.secondary-container;
             if Audio.has-art: Image { width: parent.width; height: parent.height; source: Audio.art; image-fit: cover; }
             if !Audio.has-art: Icon { d: Icons.music-f; size: 30px; tint: Theme.on-secondary-container; }
@@ -156,6 +177,7 @@ component Widgets inherits Rectangle {
         Text { x: 96px; y: 24px; width: parent.width - 116px; text: Audio.title; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600; overflow: elide; }
         Text { x: 96px; y: 46px; width: parent.width - 116px; text: Audio.sub; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
         HorizontalLayout {
+            visible: Audio.active;
             x: 18px; y: parent.height - 54px; width: parent.width - 36px; height: 40px; spacing: 8px; alignment: center;
             for b[i] in [Icons.prev-f, Audio.playing ? Icons.pause-f : Icons.play-f, Icons.next-f]: Rectangle {
                 width: 52px; border-radius: 20px; background: i == 1 ? Theme.on-surface.with-alpha(0.12) : transparent;
@@ -164,10 +186,10 @@ component Widgets inherits Rectangle {
             }
         }
     }
-    if root.upright || !Audio.active: WCard {
+    WCard {
         sw: root.sw; sh: root.sh;
-        x: 0; y: root.upright ? root.sq + root.gap : 2 * (root.sq + root.gap); width: root.sq; height: root.sq;
-        visible: self.y + self.height <= root.height;
+        x: root.px(4); y: root.py(4); width: root.sq; height: root.sq;
+        visible: root.on(4) && self.y + self.height <= root.height;
         tap => { Shell.open-app("settings", self.absolute-position.x, self.absolute-position.y, 56px); }
         property <float> f: Math.min(1, Sys.mem-used / Math.max(1, Sys.mem-total));
         Ring {
@@ -180,10 +202,10 @@ component Widgets inherits Rectangle {
             text: @tr("RAM {}%", Math.round(parent.f * 100)); color: Theme.on-surface; font-family: Theme.display; font-size: 18px; font-weight: 600;
         }
     }
-    if root.upright || !Audio.active: WCard {
+    WCard {
         sw: root.sw; sh: root.sh;
-        x: root.sq + root.gap; y: root.upright ? root.sq + root.gap : 2 * (root.sq + root.gap); width: root.sq; height: root.sq;
-        visible: self.y + self.height <= root.height;
+        x: root.px(5); y: root.py(5); width: root.sq; height: root.sq;
+        visible: root.on(5) && self.y + self.height <= root.height;
         tap => { Shell.controls-open = true; }
         Rectangle {
             x: 18px; y: 16px; width: 44px; height: 44px; border-radius: 14px;
@@ -193,9 +215,10 @@ component Widgets inherits Rectangle {
         Text { x: 18px; y: parent.height - 62px; text: @tr("Speed"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; font-weight: 600; }
         Text { x: 18px; y: parent.height - 42px; width: parent.width - 36px; text: Perf.names[Perf.mode]; color: Theme.on-surface; font-family: Theme.display; font-size: 20px; font-weight: 600; overflow: elide; }
     }
-    if root.upright && !Audio.active: UpNext {
+    UpNext {
         sw: root.sw; sh: root.sh;
-        x: 2 * (root.sq + root.gap); y: root.sq + root.gap; width: root.wide; height: root.sq;
+        x: root.px(6); y: root.py(6); width: root.wide; height: root.sq;
+        visible: root.on(6) && self.y + self.height <= root.height;
     }
 }
 
@@ -492,6 +515,48 @@ export component NoxHome inherits Rectangle {
         icon: root.dock-icon;
         x: (root.uw - self.width) / 2;
         y: root.height - root.inset - self.height - 18px;
+    }
+
+    // the widget editor: each widget on or off, and moved up the list
+    if Wm.wedit: Rectangle {
+        z: 50;
+        background: #000000.with-alpha(0.45);
+        TouchArea { clicked => { Wm.wedit = false; } }
+        Rectangle {
+            width: Math.min(root.width - 48px, 460px); height: Math.min(root.height - 120px, 96px + Wm.wkinds.length * 64px);
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            border-radius: 28px; background: Theme.container-high; clip: true;
+            TouchArea { }
+            Text { x: 24px; y: 22px; text: @tr("Widgets"); color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 600; }
+            Text { x: 24px; y: 52px; width: parent.width - 120px; text: @tr("Turn widgets on or off, and move them up"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
+            Rectangle {
+                x: parent.width - 84px; y: 20px; width: 64px; height: 36px; border-radius: 18px; background: Theme.primary;
+                Text { text: @tr("Done"); color: Theme.on-primary; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+                TouchArea { clicked => { Wm.wedit = false; } }
+            }
+            for k[i] in Wm.wkinds: Rectangle {
+                x: 12px; y: 84px + i * 64px; width: parent.width - 24px; height: 60px; border-radius: 16px;
+                background: k.on ? Theme.primary-container.with-alpha(0.5) : transparent;
+                Text { x: 16px; text: k.name; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 500; vertical-alignment: center; }
+                // up the list
+                if i > 0: Rectangle {
+                    x: parent.width - 132px; y: 10px; width: 40px; height: 40px; border-radius: 20px; background: Theme.on-surface.with-alpha(0.08);
+                    Text { text: "↑"; color: Theme.on-surface; font-size: 18px; font-weight: 600; }
+                    TouchArea { clicked => { Wm.widget-up(k.kind); } }
+                }
+                // on or off
+                Rectangle {
+                    x: parent.width - 76px; y: 14px; width: 56px; height: 32px; border-radius: 16px;
+                    background: k.on ? Theme.primary : Theme.on-surface.with-alpha(0.2);
+                    animate background { duration: 160ms; }
+                    Rectangle {
+                        x: k.on ? parent.width - 28px : 4px; y: 4px; width: 24px; height: 24px; border-radius: 12px; background: #ffffff;
+                        animate x { duration: 160ms; easing: Theme.ease; }
+                    }
+                    TouchArea { clicked => { Wm.widget-toggle(k.kind); } }
+                }
+            }
+        }
     }
 }
 

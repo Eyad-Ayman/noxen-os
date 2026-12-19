@@ -370,7 +370,7 @@ export component SettingsApp inherits Rectangle {
                     MainRow { first: true; icon: Icons.wifi-f; hue: 0; label: @tr("Network & internet"); detail: !Sys.has-wifi ? @tr("No Wi-Fi hardware found") : (Sys.wifi-on ? @tr("Wi-Fi, mobile data") : @tr("Wi-Fi off")); clicked => { Settings.open-page("network"); } }
                     MainRow { last: true; icon: Icons.devices; hue: 1; label: @tr("Connected devices"); detail: @tr("Bluetooth, USB file transfer"); clicked => { Settings.open-page("devices"); } }
                     Rectangle { height: 14px; }
-                    MainRow { first: true; icon: Icons.apps; hue: 2; label: @tr("Apps"); detail: @tr("Recent apps, all apps, Android"); clicked => { Settings.open-page("apps"); } }
+                    MainRow { first: true; icon: Icons.apps; hue: 2; label: @tr("Apps"); detail: @tr("Recent apps, all apps, mobile apps"); clicked => { Settings.open-page("apps"); } }
                     MainRow { icon: Icons.bell-f; hue: 3; label: @tr("Notifications"); detail: @tr("Do Not Disturb"); clicked => { Settings.open-page("notifications"); } }
                     MainRow { icon: Icons.battery-f; hue: 4; label: @tr("Battery"); detail: !Sys.has-battery ? @tr("Level not available") : Sys.battery + "%" + (Sys.charging ? @tr(" · Charging") : ""); clicked => { Settings.open-page("battery"); } }
                     MainRow { last: true; icon: Icons.storage; hue: 5; label: @tr("Storage"); detail: Settings.storage-used + @tr(" used of ") + Settings.storage-total; clicked => { Settings.open-page("storage"); } }
@@ -386,7 +386,7 @@ export component SettingsApp inherits Rectangle {
                     MainRow { first: true; icon: Icons.lock-f; hue: 0; label: @tr("Security & lock screen"); detail: @tr("PIN, pattern, lock screen shortcuts"); clicked => { Settings.open-page("security"); } }
                     MainRow { last: true; icon: Icons.location-f; hue: 1; label: @tr("Location"); detail: @tr("GPS"); clicked => { Settings.open-page("location"); } }
                     Rectangle { height: 14px; }
-                    MainRow { first: true; icon: Icons.android-f; hue: 2; label: @tr("Android apps"); detail: Sys.android-phase == "download" ? @tr("Downloading") : Sys.android-phase == "setup" ? @tr("Setting up") : Sys.android-phase == "starting" ? @tr("Starting") : Sys.android-running ? @tr("Running") : Sys.android-ready ? @tr("Suspended") : @tr("Not set up"); clicked => { Settings.open-page("android"); } }
+                    MainRow { first: true; icon: Icons.android-f; hue: 2; label: @tr("Mobile apps"); detail: Sys.android-phase == "download" ? @tr("Downloading") : Sys.android-phase == "setup" ? @tr("Setting up") : Sys.android-phase == "starting" ? @tr("Starting") : Sys.android-running ? @tr("Running") : Sys.android-ready ? @tr("Suspended") : @tr("Not set up"); clicked => { Settings.open-page("android"); } }
                     MainRow { icon: Icons.phone-device; hue: 3; label: @tr("System"); detail: @tr("Languages, time, reset"); clicked => { Settings.open-page("system"); } }
                     MainRow { icon: Icons.update-f; hue: 4; label: @tr("System update"); detail: Sys.update-available ? @tr("Update available: ") + Sys.update-version : @tr("NOXEN OS ") + Sys.version; clicked => { Settings.open-page("update"); } }
                     MainRow { last: true; icon: Icons.info-f; hue: 5; label: @tr("About ") + Sys.dev; detail: Sys.model; clicked => { Settings.open-page("about"); } }
@@ -862,7 +862,7 @@ export component SettingsApp inherits Rectangle {
         }
         Header { text: @tr("   Memory"); }
         InfoItem { first: true; label: @tr("Memory (RAM)"); value: Sys.mem-used + " of " + Sys.mem-total + " MB in use"; }
-        InfoItem { last: true; label: @tr("Android apps"); value: Sys.mem-android + " MB"; }
+        InfoItem { last: true; label: @tr("Mobile apps"); value: Sys.mem-android + " MB"; }
     }
 
     ap := Page {
@@ -871,7 +871,7 @@ export component SettingsApp inherits Rectangle {
         width: root.pane-w; pane: root.wide;
         visible: self.x < root.width;
         animate x { duration: Shell.rotating ? 0ms : Theme.spatial; easing: Theme.ease; }
-        title: @tr("Android apps");
+        title: @tr("Mobile apps");
         property <string> ph: Sys.android-phase;
         property <bool> busy: self.ph == "download" || self.ph == "setup" || self.ph == "starting" || self.ph == "stopping";
         GroupItem {

@@ -58,6 +58,9 @@ pub struct DrmOutput {
     crtc: drm::control::crtc::Handle,
     last_buffer: Cell<Option<Box<dyn Buffer>>>,
     page_flip_state: Rc<RefCell<PageFlipState>>,
+    /// NOXEN: a flip never landed (the display controller stopped across a
+    /// deep sleep): the next frame turns the screen off and on again
+    reset: Cell<bool>,
     /// See [`Self::present_framebuffer_after`].
     #[cfg(skia_wgpu_30)]
     fenced_flips: Cell<FencedFlips>,
@@ -245,6 +248,7 @@ impl DrmOutput {
             crtc,
             last_buffer: Cell::default(),
             page_flip_state: Default::default(),
+            reset: Cell::new(false),
             #[cfg(skia_wgpu_30)]
             fenced_flips: Default::default(),
         })
@@ -387,6 +391,18 @@ impl DrmOutput {
         framebuffer_handle: drm::control::framebuffer::Handle,
         buffer_to_keep_alive: Option<Box<dyn Buffer>>,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        if self.reset.replace(false) {
+            // the whole display path once more: off, then on with this frame
+            // (a plain flip on a stopped controller never lands, the screen
+            // stayed black with its light on and drew one frame a second)
+            eprintln!("display: a flip never landed, setting the screen up again");
+            let _ = self.drm_device.set_crtc(self.crtc, None, (0, 0), &[], None);
+            self.drm_device
+                .set_crtc(self.crtc, Some(framebuffer_handle), (0, 0), &[self.connector.handle()], Some(self.mode))
+                .map_err(|e| format!("Error presenting framebuffer on screen: {e}"))?;
+            *self.page_flip_state.borrow_mut() = PageFlipState::InitialBufferPosted;
+            return Ok(());
+        }
         if !matches!(*self.page_flip_state.borrow(), PageFlipState::NoFrameBufferPosted) {
             // NOXEN: a flip refused (one lost across a deep sleep still counts
             // as busy) sets the screen up again in full instead of failing
@@ -465,6 +481,7 @@ impl DrmOutput {
                 Err(nix::errno::Errno::EINTR) => continue,
                 _ => {
                     self.page_flip_state.replace(PageFlipState::ReadyForNextBuffer);
+                    self.reset.set(true);
                     return;
                 }
             }
