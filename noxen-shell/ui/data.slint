@@ -1096,6 +1096,15 @@ export global Style {
     in-out property <int> home-wallpaper: -1;
     in property <image> home-image;
     callback set-home-wallpaper(int);
+    // a picture of yours as the wallpaper: 100 in wallpaper / home-wallpaper.
+    // pic-target: -1 closed, 0 the lock screen, 1 the home screen
+    in-out property <int> pic-target: -1;
+    in property <[image]> pics;
+    in property <bool> pics-busy: false;
+    in property <image> custom-lock;
+    in property <image> custom-home;
+    callback scan-pics();
+    callback use-pic(int, bool);
     // small copies for the picker: the eleven full ones decoded were 40 MB of
     // RAM; the chosen one alone comes from Rust (wp-image)
     in property <[image]> wallpapers: [

@@ -5,6 +5,12 @@ use crate::with;
 use crate::*;
 use chrono::{Local, Timelike};
 use slint::ComponentHandle;
+use slint::Model as _;
+
+thread_local! {
+    /// the pictures listed in the wallpaper picker, in its order
+    static PICS: std::cell::RefCell<Vec<std::path::PathBuf>> = const { std::cell::RefCell::new(Vec::new()) };
+}
 
 pub fn is_dark(mode: i32) -> bool {
     match mode {
@@ -90,6 +96,68 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
         s.store.save();
         crate::style::set_home_wp(&ui, i);
     }));
+    // your pictures: found and made small in the background, a few at a time
+    g.on_scan_pics(|| {
+        let Some(ui) = crate::controller::ui_handle() else { return };
+        let g = ui.global::<Style>();
+        g.set_pics(slint::ModelRc::new(slint::VecModel::<slint::Image>::default()));
+        g.set_pics_busy(true);
+        std::thread::spawn(|| {
+            let list = crate::style::find_pictures();
+            let paths = list.clone();
+            let _ = slint::invoke_from_event_loop(move || PICS.with(|p| *p.borrow_mut() = paths));
+            let mut batch: Vec<(u32, u32, Vec<u8>)> = Vec::new();
+            let n = list.len();
+            for (k, p) in list.into_iter().enumerate() {
+                let t = image::open(&p).map(|i| i.thumbnail(240, 240).to_rgba8()).ok();
+                let t = t.map(|t| (t.width(), t.height(), t.into_raw())).unwrap_or((1, 1, vec![0, 0, 0, 0]));
+                batch.push(t);
+                if batch.len() == 6 || k + 1 == n {
+                    let b = std::mem::take(&mut batch);
+                    let _ = slint::invoke_from_event_loop(move || {
+                        let Some(ui) = crate::controller::ui_handle() else { return };
+                        let g = ui.global::<Style>();
+                        let mut v: Vec<slint::Image> = g.get_pics().iter().collect();
+                        for (w, h, px) in b {
+                            v.push(slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&px, w, h)));
+                        }
+                        g.set_pics(slint::ModelRc::new(slint::VecModel::from(v)));
+                    });
+                }
+            }
+            let _ = slint::invoke_from_event_loop(|| {
+                if let Some(ui) = crate::controller::ui_handle() {
+                    ui.global::<Style>().set_pics_busy(false);
+                }
+            });
+        });
+    });
+    g.on_use_pic(|i, home| {
+        let Some(src) = PICS.with(|p| p.borrow().get(i as usize).cloned()) else { return };
+        if let Some(ui) = crate::controller::ui_handle() {
+            crate::controller::toast(&ui, "Setting your picture as the wallpaper…");
+        }
+        std::thread::spawn(move || {
+            let r = crate::style::save_custom(&src, home);
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = crate::controller::ui_handle() else { return };
+                match r {
+                    Ok(()) => {
+                        crate::style::forget_custom(home);
+                        crate::style::push_custom_thumbs(&ui);
+                        let g = ui.global::<Style>();
+                        if home {
+                            g.invoke_set_home_wallpaper(crate::style::CUSTOM);
+                        } else {
+                            g.invoke_set_wallpaper(crate::style::CUSTOM);
+                        }
+                    }
+                    Err(e) => crate::controller::toast(&ui, &format!("Could not use this picture: {}", e.chars().take(60).collect::<String>())),
+                }
+            });
+        });
+    });
+    crate::style::push_custom_thumbs(ui);
     setter!(on_set_theme, theme_mode, false);
     setter!(on_set_wallpaper, wallpaper, false);
     setter!(on_set_palette, palette, false);

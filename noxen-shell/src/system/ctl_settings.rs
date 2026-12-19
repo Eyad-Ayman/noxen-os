@@ -1594,7 +1594,14 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
         } else if key == "act:web" || key == "act:github" {
             let url = if key == "act:web" { "https://eyad-ayman.github.io/" } else { "https://github.com/Eyad-Ayman" };
             toast(&ui, url.trim_start_matches("https://").trim_end_matches('/'));
-            crate::ctl_wl::open_url(&ui, url);
+            // after this handler: opening the browser takes the shell state,
+            // which Settings holds right now (it restarted the shell, 14/12)
+            let w = ui.as_weak();
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                if let Some(ui) = w.upgrade() {
+                    crate::ctl_wl::open_url(&ui, url);
+                }
+            });
         } else if key == "act:team" {
             TEAM_OPEN.with(|t| t.set(!t.get()));
             let w = ui.as_weak();

@@ -281,6 +281,24 @@ component StorageItem inherits GroupItem {
     }
 }
 
+// a wallpaper of your own: your picture when one is in use, else a plus
+component PicTile inherits Rectangle {
+    in property <bool> on;
+    in property <image> pic;
+    callback clicked();
+    border-radius: root.on ? 28px : 16px; clip: true;
+    border-width: root.on ? 3px : 0px; border-color: Theme.primary;
+    background: Theme.container-high;
+    animate border-radius { duration: 380ms; easing: spring(0.3); }
+    if root.pic.width > 0: Image { width: parent.width; height: parent.height; source: root.pic; image-fit: cover; }
+    VerticalLayout {
+        alignment: center; spacing: 4px;
+        Icon { d: Icons.picture-f; size: 24px; tint: Theme.on-surface; horizontal-stretch: 0; }
+        Text { text: @tr("Your pictures"); color: Theme.on-surface; font-family: Theme.body; font-size: 12px; font-weight: 600; horizontal-alignment: center; }
+    }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
 export component SettingsApp inherits Rectangle {
     // the standby keep list in a line
     property <string> kept-label: Sys.standby-kept;
@@ -1127,9 +1145,11 @@ export component SettingsApp inherits Rectangle {
         Header { text: @tr("   Lock screen wallpaper"); }
         Flickable {
             property <length> tw: Sys.tablet ? 132px : 84px;
-            height: (Sys.tablet ? 84px : 124px) + 8px; content-width: Style.wallpapers.length * (self.tw + 8px) + 8px;
+            height: (Sys.tablet ? 84px : 124px) + 8px; content-width: (Style.wallpapers.length + 1) * (self.tw + 8px) + 8px;
+            // your own picture: the one in use, or a plus to pick one
+            PicTile { x: 4px; y: 4px; width: parent.tw; height: Sys.tablet ? 84px : 124px; on: Style.wallpaper == 100; pic: Style.custom-lock; clicked => { Style.pic-target = 0; Style.scan-pics(); } }
             for w[i] in Style.wallpapers: Rectangle {
-                x: 4px + i * (parent.tw + 8px); y: 4px; width: parent.tw; height: Sys.tablet ? 84px : 124px;
+                x: 4px + (i + 1) * (parent.tw + 8px); y: 4px; width: parent.tw; height: Sys.tablet ? 84px : 124px;
                 border-radius: i == Style.wallpaper ? 28px : 16px; clip: true;
                 border-width: i == Style.wallpaper ? 3px : 0px; border-color: Theme.primary;
                 animate border-radius { duration: 380ms; easing: spring(0.3); }
@@ -1142,7 +1162,8 @@ export component SettingsApp inherits Rectangle {
         Flickable {
             property <length> tw: Sys.tablet ? 132px : 84px;
             property <length> th: Sys.tablet ? 84px : 124px;
-            height: self.th + 8px; content-width: (Style.wallpapers.length + 1) * (self.tw + 8px) + 8px;
+            height: self.th + 8px; content-width: (Style.wallpapers.length + 2) * (self.tw + 8px) + 8px;
+            PicTile { x: 4px + parent.tw + 8px; y: 4px; width: parent.tw; height: parent.th; on: Style.home-wallpaper == 100; pic: Style.custom-home; clicked => { Style.pic-target = 1; Style.scan-pics(); } }
             Rectangle {
                 x: 4px; y: 4px; width: parent.tw; height: parent.th;
                 border-radius: Style.home-wallpaper < 0 ? 28px : 16px; clip: true;
@@ -1154,7 +1175,7 @@ export component SettingsApp inherits Rectangle {
                 TouchArea { clicked => { Style.set-home-wallpaper(-1); } }
             }
             for w[i] in Style.wallpapers: Rectangle {
-                x: 4px + (i + 1) * (parent.tw + 8px); y: 4px; width: parent.tw; height: parent.th;
+                x: 4px + (i + 2) * (parent.tw + 8px); y: 4px; width: parent.tw; height: parent.th;
                 border-radius: i == Style.home-wallpaper ? 28px : 16px; clip: true;
                 border-width: i == Style.home-wallpaper ? 3px : 0px; border-color: Theme.primary;
                 animate border-radius { duration: 380ms; easing: spring(0.3); }
@@ -1216,6 +1237,40 @@ export component SettingsApp inherits Rectangle {
             first: i == 0; last: i == 3;
             label: p.l; on: Style.icon-pack == i;
             clicked => { Style.set-icon-pack(i); }
+        }
+    }
+    // your pictures, to pick a wallpaper from (Pictures, Downloads, Camera)
+    if Style.pic-target >= 0: Rectangle {
+        x: root.pane-x; width: root.pane-w; height: root.height;
+        background: Theme.surface;
+        TouchArea { }
+        Text {
+            x: 24px; y: 40px; text: Style.pic-target == 0 ? @tr("Lock screen: your pictures") : @tr("Home screen: your pictures");
+            color: Theme.on-surface; font-family: Theme.display; font-size: 26px; font-weight: 500;
+        }
+        Rectangle {
+            x: parent.width - 64px; y: 32px; width: 44px; height: 44px; border-radius: 22px;
+            background: pcl.pressed ? Theme.container-highest : Theme.container-high;
+            Icon { d: Icons.close; size: 20px; tint: Theme.on-surface; }
+            pcl := TouchArea { clicked => { Style.pic-target = -1; } }
+        }
+        if Style.pics.length == 0: Text {
+            x: 24px; y: 100px; width: parent.width - 48px;
+            text: Style.pics-busy ? @tr("Looking for pictures…") : @tr("No pictures yet. Put JPG or PNG files in Pictures or Download (Files app, or a USB cable)");
+            color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; wrap: word-wrap;
+        }
+        Flickable {
+            property <int> cols: Sys.tablet ? 4 : 3;
+            property <length> cw: (self.width - 16px - (self.cols - 1) * 8px) / self.cols;
+            x: 16px; y: 96px; width: parent.width - 32px; height: parent.height - 96px;
+            content-height: Math.ceil(Style.pics.length / self.cols) * (self.cw * 1.4 + 8px) + 24px;
+            for p[i] in Style.pics: Rectangle {
+                x: Math.mod(i, parent.cols) * (parent.cw + 8px); y: Math.floor(i / parent.cols) * (parent.cw * 1.4 + 8px);
+                width: parent.cw; height: parent.cw * 1.4; border-radius: 16px; clip: true;
+                background: Theme.container-high;
+                Image { width: parent.width; height: parent.height; source: p; image-fit: cover; }
+                TouchArea { clicked => { Style.use-pic(i, Style.pic-target == 1); Style.pic-target = -1; } }
+            }
         }
     }
     // Lock screen: the current PIN or pattern first, then the new one twice

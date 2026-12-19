@@ -162,13 +162,19 @@ fn push_home(ui: &AppWindow) {
     let g = ui.global::<Style>();
     let hw = HOME_WP.with(|h| h.get());
     g.set_home_wallpaper(hw);
-    if hw < 0 || hw == g.get_wallpaper() {
+    if hw < 0 || (hw == g.get_wallpaper() && hw != CUSTOM) {
         HOME_FULL.with(|c| *c.borrow_mut() = (-1, slint::Image::default()));
         g.set_home_image(g.get_wp_image());
         return;
     }
-    let hw = hw.clamp(0, WP_FILES.len() as i32 - 1);
+    let hw = if hw == CUSTOM { CUSTOM } else { hw.clamp(0, WP_FILES.len() as i32 - 1) };
     if let Some(img) = HOME_FULL.with(|c| (c.borrow().0 == hw).then(|| c.borrow().1.clone())) {
+        g.set_home_image(img);
+        return;
+    }
+    if hw == CUSTOM {
+        let img = load_file(&custom_path(true, false));
+        HOME_FULL.with(|c| *c.borrow_mut() = (hw, img.clone()));
         g.set_home_image(img);
         return;
     }
@@ -189,7 +195,89 @@ pub fn set_home_wp(ui: &AppWindow, hw: i32) {
     push_home(ui);
 }
 
+/// A picture of yours as the wallpaper (Settings > Wallpaper & home)
+pub const CUSTOM: i32 = 100;
+
+/// Where your wallpaper is kept: made to fit the screen when chosen, plus a
+/// small copy for the Settings tile
+pub fn custom_path(home: bool, thumb: bool) -> std::path::PathBuf {
+    let home_dir = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_else(|| "/tmp".into());
+    home_dir.join(".local/share/noxen").join(format!("wallpaper-{}{}.jpg", if home { "home" } else { "lock" }, if thumb { "-small" } else { "" }))
+}
+
+fn load_file(p: &std::path::Path) -> slint::Image {
+    std::fs::read(p)
+        .ok()
+        .and_then(|b| image::load_from_memory(&b).ok())
+        .map(|i| {
+            let i = i.to_rgba8();
+            let (w, h) = i.dimensions();
+            slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(i.as_raw(), w, h))
+        })
+        .unwrap_or_default()
+}
+
+/// The Settings tiles of your own wallpapers (small copies)
+pub fn push_custom_thumbs(ui: &AppWindow) {
+    let g = ui.global::<Style>();
+    g.set_custom_lock(load_file(&custom_path(false, true)));
+    g.set_custom_home(load_file(&custom_path(true, true)));
+}
+
+/// A new picture was saved: decode it again next time
+pub fn forget_custom(home: bool) {
+    if home {
+        HOME_FULL.with(|c| *c.borrow_mut() = (-1, slint::Image::default()));
+    } else {
+        FULL.with(|c| *c.borrow_mut() = (-1, slint::Image::default()));
+        FULL_BLUR.with(|c| *c.borrow_mut() = (-1, slint::Image::default()));
+    }
+}
+
+/// Make a picture fit the screen and keep it as the wallpaper (a worker
+/// thread: decoding a camera photo takes a while)
+pub fn save_custom(src: &std::path::Path, home: bool) -> Result<(), String> {
+    let img = image::open(src).map_err(|e| e.to_string())?;
+    let big = img.resize(1920, 1920, image::imageops::FilterType::Triangle).to_rgb8();
+    let small = image::DynamicImage::ImageRgb8(big.clone()).thumbnail(240, 240).to_rgb8();
+    let to = custom_path(home, false);
+    let _ = std::fs::create_dir_all(to.parent().unwrap_or(std::path::Path::new("/tmp")));
+    big.save_with_format(&to, image::ImageFormat::Jpeg).map_err(|e| e.to_string())?;
+    small.save_with_format(custom_path(home, true), image::ImageFormat::Jpeg).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Your pictures, newest first: Pictures, Download, the camera's folder
+pub fn find_pictures() -> Vec<std::path::PathBuf> {
+    let home_dir = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+    let mut out: Vec<(std::time::SystemTime, std::path::PathBuf)> = Vec::new();
+    for d in ["Pictures", "Pictures/Screenshots", "Pictures/Camera", "Download", "Downloads", "DCIM", "DCIM/Camera", "Wallpapers"] {
+        let Ok(rd) = std::fs::read_dir(home_dir.join(d)) else { continue };
+        for e in rd.flatten() {
+            let p = e.path();
+            let ext = p.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
+            if !matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp") {
+                continue;
+            }
+            let t = e.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+            if !out.iter().any(|(_, q)| *q == p) {
+                out.push((t, p));
+            }
+        }
+    }
+    out.sort_by(|a, b| b.0.cmp(&a.0));
+    out.into_iter().take(60).map(|x| x.1).collect()
+}
+
 fn full_wallpaper(wp: i32) -> slint::Image {
+    if wp == CUSTOM {
+        if let Some(img) = FULL.with(|c| (c.borrow().0 == wp).then(|| c.borrow().1.clone())) {
+            return img;
+        }
+        let img = load_file(&custom_path(false, false));
+        FULL.with(|c| *c.borrow_mut() = (wp, img.clone()));
+        return img;
+    }
     let wp = wp.clamp(0, WP_FILES.len() as i32 - 1);
     if let Some(img) = FULL.with(|c| (c.borrow().0 == wp).then(|| c.borrow().1.clone())) {
         return img;
@@ -274,6 +362,9 @@ pub fn blurred(img: &slint::Image) -> Option<slint::Image> {
 }
 
 pub fn wallpaper_light(ui: &AppWindow, wp: i32) -> bool {
+    if wp == CUSTOM {
+        return is_light(&full_wallpaper(CUSTOM));
+    }
     if let Some((_, l)) = BUILTIN.get(wp as usize) {
         return *l;
     }
@@ -345,6 +436,10 @@ const BUILTIN: [(&[u32], bool); 13] = [
 ];
 
 fn wallpaper_seeds(ui: &AppWindow, wp: i32) -> Vec<Rgb> {
+    if wp == CUSTOM {
+        // the colours of your picture, from its small blurred copy (fast)
+        return blurred(&full_wallpaper(CUSTOM)).map(|b| seeds_of(&b)).unwrap_or_else(|| vec![rgb(0x6366f1)]);
+    }
     if let Some((s, _)) = BUILTIN.get(wp as usize) {
         return s.iter().map(|c| rgb(*c)).collect();
     }
