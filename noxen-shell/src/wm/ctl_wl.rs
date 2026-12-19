@@ -428,11 +428,11 @@ pub fn start(ui: &AppWindow) {
                 let first = FIRST.with(|f| f.get());
                 HOOK_OWNS.with(|h| h.set(true));
                 FINGERS.with(|f| f.set(1 << first));
-                send_shown(|id| ToWl::Touch { id, kind: 0, slot: first, x: x as f64, y: y as f64 });
+                send_shown(|id| ToWl::Touch { id, kind: 0, slot: first, x: x as f64, y: y as f64, t: crate::wl::now_ms() });
             }
             return;
         }
-        send_shown(|id| ToWl::Touch { id, kind: kind as u8, slot, x: x as f64, y: y as f64 });
+        send_shown(|id| ToWl::Touch { id, kind: kind as u8, slot, x: x as f64, y: y as f64, t: crate::wl::now_ms() });
     });
     g.on_wl_back(|| {
         // Android: its own back key; a browser: Alt+Left
@@ -1645,7 +1645,7 @@ pub fn size_of(id: u32, w: f32, h: f32) {
 
 /// A finger or the mouse on an extra window (its own points)
 pub fn touch_extra(id: u32, kind: u8, slot: i32, x: f32, y: f32) {
-    send(ToWl::Touch { id, kind, slot, x: x as f64, y: y as f64 });
+    send(ToWl::Touch { id, kind, slot, x: x as f64, y: y as f64, t: crate::wl::now_ms() });
 }
 
 /// Keys go to this window
@@ -2117,14 +2117,14 @@ fn touch_hook(kind: i32, slot: i32, x: f32, y: f32) {
     match kind {
         0 => {
             FINGERS.with(|f| f.set(fingers | bit));
-            send_shown(|id| ToWl::Touch { id, kind: 0, slot, x: lx, y: ly });
+            send_shown(|id| ToWl::Touch { id, kind: 0, slot, x: lx, y: ly, t: crate::wl::now_ms() });
         }
         1 if fingers & bit != 0 => {
-            send_shown(|id| ToWl::Touch { id, kind: 1, slot, x: lx, y: ly });
+            send_shown(|id| ToWl::Touch { id, kind: 1, slot, x: lx, y: ly, t: crate::wl::now_ms() });
         }
         2 if fingers & bit != 0 => {
             FINGERS.with(|f| f.set(fingers & !bit));
-            send_shown(|id| ToWl::Touch { id, kind: 2, slot, x: lx, y: ly });
+            send_shown(|id| ToWl::Touch { id, kind: 2, slot, x: lx, y: ly, t: crate::wl::now_ms() });
             if fingers & !bit == 0 {
                 HOOK_OWNS.with(|h| h.set(false));
             }

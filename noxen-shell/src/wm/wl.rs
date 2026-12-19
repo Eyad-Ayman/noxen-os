@@ -25,6 +25,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+/// Milliseconds on one clock for every touch: taken when the finger is
+/// read, not when the app's thread gets to it (bunched-up times made the
+/// browser's scrolling jerky and its fling short)
+pub fn now_ms() -> u32 {
+    static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    T0.get_or_init(Instant::now).elapsed().as_millis() as u32
+}
+
 /// Frames the apps handed over (the test hook measures with it)
 pub static APP_COMMITS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
@@ -131,7 +139,7 @@ pub enum ToUi {
 /// From the shell to the compositor
 pub enum ToWl {
     /// Touch in window points (logical): 0 down, 1 move, 2 up
-    Touch { id: u32, kind: u8, slot: i32, x: f64, y: f64 },
+    Touch { id: u32, kind: u8, slot: i32, x: f64, y: f64, t: u32 },
     /// Text typed on the shell keyboard
     Text(String),
     /// A key by evdev code (backspace, enter, arrows, KEY_BACK for Android)
@@ -944,7 +952,7 @@ impl State {
         }
         self.taken.store(true, Ordering::Release);
         self.awaiting = None;
-        let t = self.start.elapsed().as_millis() as u32;
+        let t = now_ms();
         send_frames(w_surface(&self.wins, id).as_ref(), t);
         for (p, pid) in &self.popups {
             if *pid == id {
@@ -1000,7 +1008,7 @@ impl State {
         if self.extra.is_empty() && self.extra_wait.is_empty() {
             return;
         }
-        let t = self.start.elapsed().as_millis() as u32;
+        let t = now_ms();
         // frame callbacks of the windows drawn 33 ms ago or more
         let due: Vec<u32> = self.extra_wait.iter().filter(|(_, at)| at.elapsed() >= Duration::from_millis(33)).map(|(id, _)| *id).collect();
         for id in due {
@@ -1204,9 +1212,9 @@ impl State {
     }
 
     fn handle(&mut self, msg: ToWl) {
-        let t = self.start.elapsed().as_millis() as u32;
+        let t = now_ms();
         match msg {
-            ToWl::Touch { id, kind, slot, x, y } => {
+            ToWl::Touch { id, kind, slot, x, y, t } => {
                 let (x, y) = (x * app_k(), y * app_k());
                 let Some(touch) = self.seat.get_touch() else { return };
                 let loc: Point<f64, Logical> = (x, y).into();
