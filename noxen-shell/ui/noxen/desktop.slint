@@ -292,9 +292,9 @@ component MenuBar inherits Rectangle {
     Rectangle {
         x: 50px; width: 230px; height: 24px; y: 2px; border-radius: 6px;
         background: root.menu == 2 ? Theme.on-surface.with-alpha(0.14) : transparent;
-        Text {
+        if Wm.wins.length == 0: Text {
             x: 8px; width: parent.width - 16px; vertical-alignment: center; overflow: elide;
-            text: Wm.wins.length == 0 ? @tr("Desktop") : @tr("Window");
+            text: @tr("Desktop");
             color: Theme.on-surface; font-family: Theme.body; font-size: 13px; font-weight: 700;
         }
         for w in Wm.wins: Text {

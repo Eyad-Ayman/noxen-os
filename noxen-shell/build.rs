@@ -4,7 +4,7 @@ fn main() {
     // RELEASE file, so ports built from main show the real version
     let pkg = std::env::var("CARGO_PKG_VERSION").unwrap_or_default();
     // NOXEN OS has its own version, in NOXEN_VERSION (0.1 to start)
-    let noxen = std::fs::read_to_string("../NOXEN_VERSION").map(|s| s.trim().to_string()).unwrap_or_default();
+    let noxen = std::fs::read_to_string("NOXEN_VERSION").map(|s| s.trim().to_string()).unwrap_or_default();
     let ver = if !noxen.is_empty() {
         noxen
     } else if pkg != "0.0.0" {
@@ -14,7 +14,7 @@ fn main() {
     };
     println!("cargo:rustc-env=CHEIP_VERSION={ver}");
     println!("cargo:rerun-if-changed=../RELEASE");
-    println!("cargo:rerun-if-changed=../NOXEN_VERSION");
+    println!("cargo:rerun-if-changed=NOXEN_VERSION");
     // The shared translations are named after the old shell
     // (cheip-shell.po); Slint looks for this crate's name: a copy under it
     let tr = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("translations");
