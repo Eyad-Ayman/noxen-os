@@ -87,6 +87,11 @@ fn bt_scan(ui: &AppWindow) {
 
 /// Runs a Bluetooth job off the UI thread, then reloads the device list and
 /// the page; `msg` is shown as a toast when the job returns one
+thread_local! {
+    /// the device list was asked for since the Bluetooth page opened
+    static BT_ASKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 fn bt_job(ui: &AppWindow, job: impl FnOnce() -> Option<String> + Send + 'static) {
     let weak = ui.as_weak();
     std::thread::spawn(move || {
@@ -1172,8 +1177,15 @@ fn show(ui: &AppWindow, st: &State) {
             }
         }
         Some(p) => {
-            if st.live && p == "devices" && BT.with(|b| b.borrow().is_empty()) && st.toggle_on("bt") {
+            // the list once when the page opens: an empty answer (no device
+            // known yet) asked again at every refresh, a dozen times a second
+            // without end (14/12)
+            if st.live && p == "devices" && !BT_ASKED.with(|b| b.get()) && st.toggle_on("bt") {
+                BT_ASKED.with(|b| b.set(true));
                 bt_job(ui, || None);
+            }
+            if p != "devices" {
+                BT_ASKED.with(|b| b.set(false));
             }
             let (title, rows) = build(ui, st, &p);
             g.set_title(crate::system::dev_text(&crate::i18n::tr(&title)).into());

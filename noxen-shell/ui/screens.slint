@@ -2545,8 +2545,8 @@ component RecentCard inherits Rectangle {
             y: 0; height: 32px; padding-left: 4px; spacing: 8px;
             opacity: root.label-alpha;
             Rectangle {
-                width: 24px; height: 24px; y: 4px; border-radius: 8px; background: Theme.primary-container;
-                Icon { d: root.item.glyph; size: 15px; tint: Theme.on-primary-container; }
+                width: 24px; height: 24px; y: 4px; border-radius: 7px; background: Theme.primary;
+                Icon { d: root.item.glyph; size: 15px; tint: Theme.on-primary; }
             }
             Text {
                 text: root.item.name; color: #ffffff; overflow: elide;
@@ -2557,7 +2557,7 @@ component RecentCard inherits Rectangle {
         Rectangle {
             y: 32px; width: parent.width; height: parent.height - 32px;
             opacity: root.hide-card ? 0 : 1;
-            border-radius: 24px;
+            border-radius: 20px;
             clip: true;
             // no cached layer and no shadow: on the phone's GPU the cached
             // layer came out black. A thin outline marks the card instead
@@ -2608,19 +2608,21 @@ export component SwitcherScreen inherits Rectangle {
     // and Clear all free under it
     property <bool> land: root.width > root.height;
     property <length> room: root.height - root.bottom-pad - 138px - 16px - 44px;
-    out property <length> card-w: root.land ? min(root.width * 0.52, (root.room - 32px) * root.width / root.height) : root.width * 0.52;
+    // NOXEN: a row of cards like iPadOS on a sideways tablet (two and a
+    // half in view), a column of bigger ones upright
+    out property <length> card-w: root.land ? min(root.width * 0.34, (root.room - 32px) * root.width / root.height) : root.width * 0.58;
     out property <length> card-h: root.land ? 32px + root.card-w * root.height / root.width : 32px + root.card-w * 1.32;
     out property <length> card-x: (root.width - root.card-w) / 2;
     out property <length> card-y: root.land ? 44px + (root.room - root.card-h) / 2 : (root.height - root.bottom-pad - 72px - root.card-h) / 2 + 20px;
     // distance between two cards and finger travel for one card
     // cards one under the other with a gap: never on top of each other
-    property <length> step: root.land ? root.card-w * 0.9 + 32px : root.card-h * 0.9 + 44px;
+    property <length> step: root.land ? root.card-w + 40px : root.card-h * 0.82 + 36px;
     property <int> n: Shell.recents.length;
     property <bool> open: Shell.screen == ScreenId.switcher;
     // the card in the centre, as a float while scrolling (0 = latest app)
     property <float> pos: 0;
     property <bool> dragging: false;
-    animate pos { duration: root.dragging ? 0ms : 520ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+    animate pos { duration: root.dragging ? 0ms : (Theme.calm ? 260ms : 460ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
     property <int> axis: 0;          // 0 undecided, 1 scroll, 2 swipe right
     property <int> hit: -1;          // card under the finger
     property <length> swipe: 0px;
@@ -2663,7 +2665,11 @@ export component SwitcherScreen inherits Rectangle {
         return c - 1 >= 0 ? c - 1 : -1;
     }
 
-    Wallpaper { home: true; dim: 0.74; }
+    // the wallpaper frosted behind the cards (its small blurred copy: no blur
+    // work while the cards move)
+    Wallpaper { home: true; dim: 0.3; }
+    if !Style.amoled: Image { width: root.width; height: root.height; source: Style.wp-blur; image-fit: cover; opacity: 0.92; }
+    Rectangle { background: #000000.with-alpha(Theme.dark ? 0.42 : 0.28); }
     StatusBar { system: true; y: 0; width: parent.width; fg: #ffffff; }
 
     // cards back to front: the one in the centre is drawn last (on top)
@@ -2678,10 +2684,12 @@ export component SwitcherScreen inherits Rectangle {
         up: root.land;
         z: 100 - abs(self.d) * 10;
         width: root.card-w; height: root.card-h;
-        transform-scale: 1 - min(1, abs(self.d)) * 0.08;
-        label-alpha: max(0, 1 - abs(self.d) * 1.4);
-        opacity: abs(self.d) > 2.2 ? 0 : 1 - max(0, abs(self.d) - 1.2);
-        visible: abs(self.d) < 2.3;
+        // the cards beside the centre one: a touch smaller and dimmer, the
+        // names stay readable on the row
+        transform-scale: 1 - min(1, abs(self.d)) * (root.land ? 0.04 : 0.07);
+        label-alpha: root.land ? max(0, 1 - max(0, abs(self.d) - 1.4)) : max(0, 1 - abs(self.d) * 1.4);
+        opacity: root.land ? (abs(self.d) > 2.9 ? 0 : 1 - max(0, abs(self.d) - 1.9)) : (abs(self.d) > 2.2 ? 0 : 1 - max(0, abs(self.d) - 1.2));
+        visible: abs(self.d) < (root.land ? 3 : 2.3);
         item: r;
         swipe: i == root.hit && root.axis == 2 ? root.swipe : 0px;
         swiping: i == root.hit && root.axis == 2 && strip.pressed;
