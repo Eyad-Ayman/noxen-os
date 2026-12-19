@@ -93,6 +93,16 @@ pub fn wire(ui: &AppWindow) {
         }
     });
     let w = ui.as_weak();
+    g.on_refresh(move || {
+        if let Some(ui) = w.upgrade() {
+            push(&ui);
+            let g = ui.global::<CastG>();
+            if g.get_running() == "" && !g.get_busy() {
+                g.set_status("".into());
+            }
+        }
+    });
+    let w = ui.as_weak();
     g.on_install(move || {
         if let Some(ui) = w.upgrade() {
             install(&ui);

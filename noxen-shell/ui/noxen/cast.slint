@@ -28,6 +28,8 @@ export global CastG {
     callback stop();
     callback pair();
     callback install();
+    // the app came on screen: what is installed now, no old message
+    callback refresh();
 }
 
 component Source inherits Rectangle {
@@ -54,6 +56,7 @@ component Line inherits Text {
 
 export component CastApp inherits Rectangle {
     background: Theme.surface;
+    init => { CastG.refresh(); }
     property <bool> wide: root.width > 640px;
     property <length> pad: root.wide ? 40px : 20px;
     property <bool> controls: true;
