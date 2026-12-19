@@ -80,7 +80,7 @@ fn wifi_location() -> Option<(f64, f64)> {
         return None;
     }
     let body = serde_json::json!({ "wifiAccessPoints": aps, "considerIp": false, "fallbacks": { "ipf": false, "lacf": false } });
-    let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(12)).user_agent("CheipOS-Maps/1.0 (+https://cheipstudio.org/cheip-os)").build();
+    let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(12)).user_agent("NOXEN-Maps/1.0 (+https://github.com/Eyad-Ayman)").build();
     let v: serde_json::Value = agent.post("https://api.beacondb.net/v1/geolocate").send_json(body).ok()?.into_json().ok()?;
     let lat = v["location"]["lat"].as_f64()?;
     let lon = v["location"]["lng"].as_f64()?;

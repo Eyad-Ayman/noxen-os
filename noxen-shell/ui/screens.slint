@@ -2201,7 +2201,7 @@ component QsEditor inherits Rectangle {
             background: t.on ? Theme.primary : Theme.container-high;
             transform-scale: cell.lifted ? 1.1 : 1;
             animate transform-scale { duration: 160ms; }
-            drop-shadow-blur: cell.lifted ? 14px : 0px; drop-shadow-color: #00000060;
+            drop-shadow-blur: Theme.flat ? 0px : (cell.lifted ? 14px : 0px); drop-shadow-color: #00000060;
             Icon { d: t.glyph; size: 24px; tint: t.on ? Theme.on-primary : Theme.on-surface-variant; }
             mv := TouchArea {
                 property <bool> moving: false;

@@ -325,7 +325,7 @@ export component WebHomeSheet inherits Rectangle {
 export component WebSelBar inherits Rectangle {
     width: row.preferred-width + 16px; height: 48px; border-radius: 24px;
     background: Theme.container-highest;
-    drop-shadow-blur: 12px; drop-shadow-color: #00000060; drop-shadow-offset-y: 2px;
+    drop-shadow-blur: Theme.flat ? 0px : (12px); drop-shadow-color: #00000060; drop-shadow-offset-y: 2px;
     row := HorizontalLayout {
         x: 8px; spacing: 2px;
         for b[i] in [{ t: "Copy" }, { t: "Select all" }, { t: "Search" }]: Rectangle {

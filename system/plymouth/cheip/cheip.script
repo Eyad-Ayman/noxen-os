@@ -1,20 +1,22 @@
-# Cheip OS boot logo: the same shapes the shell's own splash starts from, so
-# the hand-over to the shell looks like one animation
-Window.SetBackgroundTopColor(0.039, 0.051, 0.047);
-Window.SetBackgroundBottomColor(0.039, 0.051, 0.047);
+# NOXEN OS boot logo: the silver N on near-black with a quiet indigo glow,
+# the wordmark under it. The shell's own splash starts from the same
+# picture, so the hand-over looks like one animation
+Window.SetBackgroundTopColor(0.031, 0.035, 0.051);
+Window.SetBackgroundBottomColor(0.031, 0.035, 0.051);
 
 W = Window.GetWidth();
 H = Window.GetHeight();
-k = W / 720;
+m = W;
+if (H < W) m = H;
 
 halo_img = Image("halo.png");
 core_img = Image("core.png");
-word_img = Image("word.png");
-if (k != 1) {
-  halo_img = halo_img.Scale(halo_img.GetWidth() * k, halo_img.GetHeight() * k);
-  core_img = core_img.Scale(core_img.GetWidth() * k, core_img.GetHeight() * k);
-  word_img = word_img.Scale(word_img.GetWidth() * k, word_img.GetHeight() * k);
-}
+cs = m * 0.24 / core_img.GetWidth();
+core_img = core_img.Scale(core_img.GetWidth() * cs, core_img.GetHeight() * cs);
+hs = m * 0.24 * 3.2 / halo_img.GetWidth();
+halo_img = halo_img.Scale(halo_img.GetWidth() * hs, halo_img.GetHeight() * hs);
+word_img = Image.Text("N  O  X  E  N", 0.898, 0.906, 0.922, 1, "Sans 26");
+tag_img = Image.Text("Beyond Ordinary", 0.573, 0.596, 0.659, 1, "Sans 13");
 
 cy = Window.GetY() + H * 0.42;
 cx = Window.GetX() + W / 2;
@@ -26,8 +28,11 @@ core = Sprite(core_img);
 core.SetPosition(cx - core_img.GetWidth() / 2, cy - core_img.GetHeight() / 2, 1);
 core.SetOpacity(0);
 word = Sprite(word_img);
-word.SetPosition(cx - word_img.GetWidth() / 2, cy + 0.34 * W * 1.05 - 10 * k, 2);
+word.SetPosition(cx - word_img.GetWidth() / 2, cy + m * 0.24 * 0.72, 2);
 word.SetOpacity(0);
+tag = Sprite(tag_img);
+tag.SetPosition(cx - tag_img.GetWidth() / 2, cy + m * 0.24 * 0.72 + word_img.GetHeight() * 1.6, 2);
+tag.SetOpacity(0);
 
 msg = Sprite();
 msg.SetPosition(Window.GetX() + W * 0.08, Window.GetY() + H * 0.86, 3);
@@ -35,20 +40,20 @@ msg.SetPosition(Window.GetX() + W * 0.08, Window.GetY() + H * 0.86, 3);
 t = 0;
 fun refresh() {
   t++;
-  # core fades in over half a second, the wordmark after it
+  # the N fades in over half a second, the words after it
   if (t < 25) core.SetOpacity(t / 25); else core.SetOpacity(1);
-  if (t > 20 && t < 45) word.SetOpacity((t - 20) / 25);
-  if (t >= 45) word.SetOpacity(1);
-  # the halo breathes while the system starts
-  p = Math.Sin(t / 50 * 3.14159);
-  halo.SetOpacity(0.55 + 0.45 * p * p);
+  if (t > 20 && t < 45) { word.SetOpacity((t - 20) / 25); tag.SetOpacity((t - 20) / 25); }
+  if (t >= 45) { word.SetOpacity(1); tag.SetOpacity(1); }
+  # the glow breathes slowly while the system starts
+  p = Math.Sin(t / 60 * 3.14159);
+  halo.SetOpacity(0.6 + 0.4 * p * p);
 }
 Plymouth.SetRefreshFunction(refresh);
 
 # Messages only when something needs the user (errors, fsck)
 fun message(text) {
   if (text == "Loading") return;
-  img = Image.Text(text, 0.85, 0.88, 0.86, 1, "Sans 13");
+  img = Image.Text(text, 0.898, 0.906, 0.922, 1, "Sans 13");
   msg.SetImage(img);
   msg.SetX(Window.GetX() + (W - img.GetWidth()) / 2);
 }

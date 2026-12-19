@@ -541,7 +541,7 @@ export component FilesApp inherits Rectangle {
             page := Rectangle {
                 y: 0; width: parent.width; height: max(vt.preferred-height + 56px, parent.height - 24px);
                 border-radius: 16px; background: #fbfbf8;
-                drop-shadow-blur: 8px; drop-shadow-color: #00000030;
+                drop-shadow-blur: Theme.flat ? 0px : (8px); drop-shadow-color: #00000030;
                 vt := Text {
                     x: 24px; y: 28px; width: parent.width - 48px;
                     text: Files.viewer-text; wrap: word-wrap;

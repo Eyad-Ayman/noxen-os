@@ -5,7 +5,8 @@
 use serde::Deserialize;
 use std::fs;
 
-pub const DEFAULT_MANIFEST: &str = "https://cheipstudio-cmyk.github.io/cheip-os/ota/stable/manifest.json";
+/// NOXEN OS updates come from Eyad Ayman's own repository (its GitHub Pages)
+pub const DEFAULT_MANIFEST: &str = "https://eyad-ayman.github.io/cheip-os/ota/stable/manifest.json";
 
 #[derive(Deserialize, Debug, Clone)]
 pub struct Manifest {

@@ -103,7 +103,8 @@ pub fn has_wl(id: u32) -> bool {
 }
 
 /// the floating taskbar (56 px) and its gaps above and below
-const TASKBAR: f32 = 76.0;
+// the menu bar (28) and the floating Dock (64 + 2 x 10) of desktop mode
+const TASKBAR: f32 = 112.0;
 
 fn screen(ui: &AppWindow) -> (f32, f32) {
     let s = ui.window().size().to_logical(ui.window().scale_factor());
@@ -829,6 +830,13 @@ pub fn push_library(ui: &AppWindow, all: Vec<AppEntry>) {
 /// The NOXEN options from the saved preferences (Settings)
 pub fn apply_prefs(ui: &AppWindow, prefs: &std::collections::BTreeMap<String, String>) {
     let b = |k: &str, def: bool| prefs.get(k).map(|v| v == "1").unwrap_or(def);
+    // the theme engine: colours, shadows, motion
+    if crate::style::set_look(prefs) {
+        crate::style::reapply(ui);
+    }
+    let th = ui.global::<crate::Theme>();
+    th.set_flat(!b("nx_shadows", false));
+    th.set_calm(b("nx_motion", false));
     let wm = ui.global::<Wm>();
     wm.set_multitask_on(b("nx_multitask", true));
     wm.set_show_recent(b("nx_recent", true));
@@ -932,6 +940,17 @@ fn test_commands(ui: &AppWindow, text: &str) {
                     }
                 }
                 l if l.starts_with("shot:") => crate::controller::test_shot(&ui, &l[5..]),
+                "desktop" => set_mode(&ui, 1),
+                "tablet" => set_mode(&ui, 0),
+                "launchpad" => ui.global::<Wm>().set_start_open(true),
+                l if l.starts_with("settings:") => {
+                    if ui.global::<Wm>().get_mode() == 1 {
+                        ui.global::<Wm>().invoke_open_win("settings".into());
+                    } else {
+                        shell.invoke_open_app("settings".into(), 600.0, 400.0, 56.0);
+                    }
+                    ui.global::<crate::Settings>().invoke_open_page(l[9..].into());
+                }
                 _ => {}
             }
         });

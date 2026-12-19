@@ -751,25 +751,47 @@ export component AppGear inherits Rectangle {
     gt := TouchArea { clicked => { AppOpts.show(root.app); } }
 }
 
-// The Cheip OS loader: the logo's wavy star in the theme colour, turning
-// smoothly. One loader for everything that waits: opening an app, the
-// Store, Wi-Fi scans
+// The NOXEN mark: one continuous ribbon-like N (brand package,
+// NOXEN_Logo_Concept.svg), silver by default. Drawn as a path: sharp at any
+// size and nothing to load
+export component NoxenMark inherits Rectangle {
+    in property <brush> ink: @linear-gradient(135deg, #ffffff 0%, #9298aa 48%, #e5e7eb 100%);
+    Path {
+        width: root.width; height: root.height;
+        viewbox-width: 128; viewbox-height: 128;
+        commands: "M25 92 L25 36 C25 25 38 21 46 30 L82 91 C90 103 104 98 104 85 L104 36";
+        stroke: root.ink; stroke-width: root.width * 15 / 128; stroke-line-cap: round;
+        fill: transparent;
+    }
+}
+
+// The NOXEN loader: the N in the theme colour with a thin ring turning
+// around it. One loader for everything that waits (the old name stays so
+// every screen keeps using it)
 export component CheipLoader inherits Rectangle {
     in property <length> size: 64px;
     in property <bool> running: true;
     in property <color> tint: Theme.primary;
     width: root.size; height: root.size;
-    // The Cheip star (the scalloped core of the logo) turning, with a soft
-    // breath: one loader for the whole system
-    property <float> t: root.running ? mod(animation-tick() / 1ms, 1600) / 1600 : 0;
-    property <float> b: root.running ? (1 - cos(mod(animation-tick() / 1ms, 1100) / 1100 * 360deg)) / 2 : 0;
+    property <float> t: root.running ? mod(animation-tick() / 1ms, 1100) / 1100 : 0;
     Path {
-        x: (root.width - self.width) / 2; y: (root.height - self.height) / 2;
-        width: root.size * 0.86; height: self.width;
-        commands: Shapes.cookie; viewbox-width: 100; viewbox-height: 100;
-        fill: root.tint;
+        width: root.size; height: root.size;
+        viewbox-width: 100; viewbox-height: 100;
+        commands: "M50 6 A44 44 0 0 1 94 50";
+        stroke: root.tint; stroke-width: max(1.5px, root.size * 0.06); stroke-line-cap: round;
+        fill: transparent;
         transform-rotation: root.t * 360deg;
-        transform-scale: 0.86 + 0.14 * root.b;
+    }
+    Path {
+        width: root.size; height: root.size;
+        viewbox-width: 100; viewbox-height: 100;
+        commands: "M50 6 A44 44 0 1 1 49.9 6";
+        stroke: root.tint.with-alpha(0.18); stroke-width: max(1.5px, root.size * 0.06);
+        fill: transparent;
+    }
+    NoxenMark {
+        x: root.size * 0.27; y: root.size * 0.27; width: root.size * 0.46; height: self.width;
+        ink: root.tint;
     }
 }
 

@@ -11,6 +11,69 @@ use material_colors::score::Score;
 use slint::{Color, ComponentHandle, Model, ModelRc, VecModel};
 use std::cell::RefCell;
 
+// ---------- NOXEN theme engine ----------
+// A theme is a set of surfaces for night and day; the accent colours the
+// controls. Both are plain colour swaps: nothing extra is drawn, so a theme
+// costs the tablet nothing at all.
+
+/// (name, [surface, low, container, high, highest, text, text2, line] at
+/// night, the same by day)
+pub const THEMES: [(&str, [u32; 8], [u32; 8]); 5] = [
+    ("NOXEN Obsidian", [0x08090d, 0x0e1016, 0x11131a, 0x1b1e28, 0x252938, 0xe5e7eb, 0x9298a8, 0x303442], [0xf3f4f7, 0xf8f9fb, 0xffffff, 0xffffff, 0xe5e7eb, 0x0b0c10, 0x5b6070, 0xd3d6de]),
+    ("Midnight", [0x000000, 0x111113, 0x161618, 0x1c1c1e, 0x2c2c2e, 0xffffff, 0x9a9aa1, 0x38383a], [0xf2f2f7, 0xf7f7fa, 0xffffff, 0xffffff, 0xe5e5ea, 0x000000, 0x6c6c70, 0xc6c6c8]),
+    ("Indigo Depth", [0x0a0c1d, 0x10132b, 0x141836, 0x1b2047, 0x262c5c, 0xe8e9ff, 0xa3a7d6, 0x2f3566], [0xeef0ff, 0xf5f6ff, 0xffffff, 0xffffff, 0xe0e3fb, 0x10132b, 0x565c8a, 0xcfd3f2]),
+    ("Graphite", [0x121212, 0x171717, 0x1c1c1c, 0x242424, 0x2f2f2f, 0xf0f0f0, 0xa0a0a0, 0x3a3a3a], [0xececec, 0xf2f2f2, 0xfafafa, 0xffffff, 0xdedede, 0x111111, 0x5f5f5f, 0xcacaca]),
+    ("Paper", [0x141210, 0x1a1815, 0x1f1c19, 0x2a2622, 0x36312c, 0xf2ece2, 0xaaa196, 0x3d3832], [0xf6f2ea, 0xfaf7f1, 0xfffdf8, 0xffffff, 0xebe4d7, 0x1c1a17, 0x6b645a, 0xd9d1c3]),
+];
+
+/// The accent: "Wallpaper" takes it from the wallpaper (the old way)
+pub const ACCENTS: [(&str, u32); 11] = [
+    ("Indigo", 0x6366f1),
+    ("Wallpaper", 0),
+    ("Blue", 0x0a84ff),
+    ("Purple", 0xbf5af2),
+    ("Pink", 0xff375f),
+    ("Red", 0xff453a),
+    ("Orange", 0xff9f0a),
+    ("Yellow", 0xffd60a),
+    ("Green", 0x30d158),
+    ("Teal", 0x40c8e0),
+    ("Silver", 0xaeb4c2),
+];
+
+#[derive(Clone, Copy, Default)]
+struct Look {
+    theme: usize,
+    accent: usize,
+}
+
+thread_local! {
+    static LOOK: std::cell::Cell<Look> = std::cell::Cell::new(Look::default());
+    // the last apply(), to repaint when the theme changes
+    static LAST: std::cell::Cell<Option<(bool, i32, i32, i32)>> = const { std::cell::Cell::new(None) };
+}
+
+/// The theme and accent from the saved choices (the labels picked)
+pub fn set_look(prefs: &std::collections::BTreeMap<String, String>) -> bool {
+    let theme = prefs.get("nx_theme").and_then(|v| THEMES.iter().position(|t| t.0 == v)).unwrap_or(0);
+    let accent = prefs.get("nx_accent").and_then(|v| ACCENTS.iter().position(|t| t.0 == v)).unwrap_or(0);
+    let old = LOOK.with(|l| l.get());
+    LOOK.with(|l| l.set(Look { theme, accent }));
+    old.theme != theme || old.accent != accent
+}
+
+/// Paint again with the new theme
+pub fn reapply(ui: &AppWindow) {
+    if let Some((d, w, p, k)) = LAST.with(|l| l.get()) {
+        apply(ui, d, w, p, k);
+    }
+}
+
+fn lum(c: u32) -> f32 {
+    let f = |s: u32| ((c >> s) & 255) as f32 / 255.0;
+    0.2126 * f(16) + 0.7152 * f(8) + 0.0722 * f(0)
+}
+
 /// Colori base offerti oltre a quelli presi dallo sfondo
 /// the seed of NOXEN OS' backgrounds and panels (see apply)
 const NOXEN_NIGHT: u32 = 0x4b3fa8;
@@ -274,6 +337,7 @@ pub fn scheme(src: Rgb, kind: i32, dark: bool) -> DynamicScheme {
 
 /// Applica tema chiaro o scuro con i colori calcolati
 pub fn apply(ui: &AppWindow, dark: bool, wp: i32, palette: i32, kind: i32) {
+    LAST.with(|l| l.set(Some((dark, wp, palette, kind))));
     let amoled = kind == AMOLED;
     let dark = dark || amoled;
     let src = if amoled { rgb(lumia(palette)) } else { source(ui, wp, palette) };
@@ -318,21 +382,37 @@ pub fn apply(ui: &AppWindow, dark: bool, wp: i32, palette: i32, kind: i32) {
     // strong tinted veil over everything was tiring to look at)
     // iPadOS-like system greys, no tint: black and #1c1c1e cards at night,
     // #f2f2f7 and white cards by day
-    let g = |d: u32, l: u32| hex(if dark { d } else { l });
-    t.set_surface(g(0x000000, 0xf2f2f7));
-    t.set_surface_dim(g(0x000000, 0xe5e5ea));
-    t.set_surface_bright(g(0x3a3a3c, 0xffffff));
-    t.set_container_lowest(g(0x000000, 0xffffff));
-    t.set_container_low(g(0x111113, 0xf7f7fa));
-    t.set_container(g(0x161618, 0xffffff));
-    t.set_container_high(g(0x1c1c1e, 0xffffff));
-    t.set_container_highest(g(0x2c2c2e, 0xe5e5ea));
-    t.set_on_surface(g(0xffffff, 0x000000));
-    t.set_on_surface_variant(g(0x9a9aa1, 0x6c6c70));
-    t.set_outline(g(0x8e8e93, 0x8e8e93));
-    t.set_outline_variant(g(0x38383a, 0xc6c6c8));
-    t.set_inverse_surface(g(0xf2f2f7, 0x1c1c1e));
-    t.set_inverse_on_surface(g(0x1c1c1e, 0xf2f2f7));
+    // the NOXEN theme picked in Settings > Themes
+    let look = LOOK.with(|l| l.get());
+    let th = THEMES[look.theme.min(THEMES.len() - 1)];
+    let c = if dark { th.1 } else { th.2 };
+    let o = if dark { th.2 } else { th.1 };
+    t.set_surface(hex(c[0]));
+    t.set_surface_dim(hex(c[0]));
+    t.set_surface_bright(hex(c[4]));
+    t.set_container_lowest(hex(if dark { c[0] } else { c[3] }));
+    t.set_container_low(hex(c[1]));
+    t.set_container(hex(c[2]));
+    t.set_container_high(hex(c[3]));
+    t.set_container_highest(hex(c[4]));
+    t.set_on_surface(hex(c[5]));
+    t.set_on_surface_variant(hex(c[6]));
+    t.set_outline(mix(c[6], c[7], 0.35));
+    t.set_outline_variant(hex(c[7]));
+    t.set_inverse_surface(hex(o[3]));
+    t.set_inverse_on_surface(hex(o[5]));
+    // the accent: buttons, switches, highlights
+    let acc = ACCENTS[look.accent.min(ACCENTS.len() - 1)].1;
+    if acc != 0 && !amoled {
+        let on = if lum(acc) > 0.6 { 0x0b0c10 } else { 0xffffff };
+        t.set_primary(hex(acc));
+        t.set_on_primary(hex(on));
+        t.set_primary_container(mix(c[0], acc, if dark { 0.32 } else { 0.18 }));
+        t.set_on_primary_container(if dark { mix(acc, 0xffffff, 0.7) } else { mix(acc, 0x000000, 0.55) });
+        t.set_secondary_container(mix(c[0], acc, if dark { 0.2 } else { 0.12 }));
+        t.set_on_secondary_container(hex(c[5]));
+        t.set_inverse_primary(mix(acc, if dark { 0x000000 } else { 0xffffff }, 0.3));
+    }
     let _ = NOXEN_NIGHT;
     if amoled {
         amoled_overrides(&t, lumia(palette));

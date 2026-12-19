@@ -397,7 +397,9 @@ fn note(t: &str) -> SRow {
 /// Valori a scelta: la riga mostra il valore e un tocco passa al successivo
 // (no lists without a row: Performance, USB mode, Private DNS, animation
 // scale and the old screen timeout list did nothing and are gone)
-const OPTIONS: [(&str, &[&str]); 10] = [
+const OPTIONS: [(&str, &[&str]); 12] = [
+    ("nx_theme", &["NOXEN Obsidian", "Midnight", "Indigo Depth", "Graphite", "Paper"]),
+    ("nx_accent", &["Indigo", "Wallpaper", "Blue", "Purple", "Pink", "Red", "Orange", "Yellow", "Green", "Teal", "Silver"]),
     ("nx_lockstyle", &["Glass", "Classic"]),
     ("nx_desks", &["2 desktops", "3 desktops", "4 desktops"]),
     ("zram", &["512 MB", "768 MB", "1 GB", "Off", "256 MB"]),
@@ -462,6 +464,8 @@ fn opt_title(k: &str) -> &'static str {
         "gridcols" | "gridtab" => "Home grid",
         "iconsize" => "Icon size",
         "nx_lockstyle" => "Lock screen style",
+        "nx_theme" => "Theme",
+        "nx_accent" => "Accent colour",
         "nx_desks" => "Desktops",
         _ => "Choose",
     }
@@ -905,6 +909,16 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
             sw("ch:test", "Test updates", "New builds first, may have bugs", if st.live { crate::update::channel() == "test" } else { pb(st, "ch_test", false) }),
             sw("x:remote", "USB repair access", "Lets the NOXEN OS developer connect over the USB cable with his key, to fix this phone. From the next start", std::path::Path::new("/var/lib/cheip/remote-on").exists()),
         ]),
+        "themes" => ("Themes & effects".into(), vec![
+            h("Theme"),
+            val("opt:nx_theme", "Theme", &opt(st, "nx_theme")),
+            val("opt:nx_accent", "Accent colour", &opt(st, "nx_accent")),
+            note("A theme only swaps colours: none of them makes the tablet slower. Dark or light comes from the Dark theme switch in Control Center"),
+            h("Effects"),
+            sw("p:nx_shadows", "Shadows", "Soft shadows under panels, menus and windows. Off: flat, less work for the graphics", pb(st, "nx_shadows", false)),
+            sw("p:nx_glass", "Transparency", "Panels, widgets and the Dock show a little of the wallpaper. Off: solid", pb(st, "nx_glass", true)),
+            sw("p:nx_motion", "Calm motion", "Shorter, quieter animations everywhere", pb(st, "nx_motion", false)),
+        ]),
         "multitask" => {
             let wm = ui.global::<crate::Wm>();
             ("Multitasking & desktop".into(), vec![
@@ -920,13 +934,12 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
                 val("opt:nx_lockstyle", "Lock screen style", &opt(st, "nx_lockstyle")),
                 sw("p:nx_lockwidgets", "Lock screen widgets", "Battery, the next event and the alarm beside the clock", pb(st, "nx_lockwidgets", true)),
                 h("Desktop mode"),
-                sw("p:nx_desktop", "Desktop mode", "Apps in windows, a taskbar and a start menu, like a computer", wm.get_mode() == 1),
+                sw("p:nx_desktop", "Desktop mode", "Apps in windows, a menu bar on top and a Dock below, like a laptop", wm.get_mode() == 1),
                 sw("p:nx_deskauto", "With a keyboard or a mouse", "Desktop mode starts when one is connected and ends when it goes", pb(st, "nx_deskauto", true)),
                 sw("p:nx_snap", "Snap windows to the edges", "Drag a window to a side for half the screen, to the top for all of it", pb(st, "nx_snap", true)),
-                sw("p:nx_tbleft", "Taskbar apps on the left", "Like Windows 10. Off: in the middle, like Windows 11", pb(st, "nx_tbleft", false)),
                 val("opt:nx_desks", "Desktops", &opt(st, "nx_desks")),
                 h("Keyboard shortcuts"),
-                note("Alt+Tab switches windows, Alt+F4 closes one. Super opens the start menu (the App Library on the tablet), Super+D shows the desktop, Super+arrows snap and maximise, Super+Tab goes to the next desktop, Super+M turns desktop mode on or off, Super+A and Super+N open Control Center and the notifications"),
+                note("Alt+Tab switches windows, Alt+F4 closes one. Super opens Launchpad (the App Library on the tablet), Super+D shows the desktop, Super+arrows snap and maximise, Super+Tab goes to the next desktop, Super+M turns desktop mode on or off, Super+A and Super+N open Control Center and the notifications"),
             ])
         }
         "speed" => {
@@ -967,6 +980,10 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
                 h("Software"),
                 val("", "Kernel", &sysg.get_kernel()),
                 val("act:build", "Build number", &format!("noxen-{}", crate::controller::VERSION)),
+                h("NOXEN OS"),
+                act("act:web", "Website", "eyad-ayman.github.io", i.get_info_f()),
+                act("act:github", "GitHub", "github.com/Eyad-Ayman", i.get_info_f()),
+                val("", "Made by", "Eyad Ayman"),
             ].into_iter().chain(team_rows(&i)).collect())
         }
         _ => (page.to_string(), vec![]),
@@ -1167,7 +1184,7 @@ pub fn push_page(ui: &AppWindow, st: &State, page: &str) {
 }
 
 /// Pages made of generated rows: their rows are searched one by one
-const GEN_PAGES: [&str; 17] = ["multitask", "speed", "network", "devices", "apps", "notifications", "display", "nightlight", "security", "lockscreen", "location", "system", "gestures", "datetime", "reset", "developer", "about"];
+const GEN_PAGES: [&str; 18] = ["themes", "multitask", "speed", "network", "devices", "apps", "notifications", "display", "nightlight", "security", "lockscreen", "location", "system", "gestures", "datetime", "reset", "developer", "about"];
 /// Hand-made pages: searched by title and these words
 const CUSTOM_INDEX: [(&str, &str, &str); 12] = [
     ("wifi", "Wi-Fi", "internet wireless network password connect"),
@@ -1554,6 +1571,10 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                 g.set_choice_items(slint::ModelRc::new(slint::VecModel::from(list.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())));
                 g.set_choice_open(true);
             }
+        } else if key == "act:web" || key == "act:github" {
+            let url = if key == "act:web" { "https://eyad-ayman.github.io/" } else { "https://github.com/Eyad-Ayman" };
+            toast(&ui, url.trim_start_matches("https://").trim_end_matches('/'));
+            crate::ctl_wl::open_url(&ui, url);
         } else if key == "act:team" {
             TEAM_OPEN.with(|t| t.set(!t.get()));
             let w = ui.as_weak();

@@ -137,7 +137,7 @@ component KeyCap inherits Rectangle {
     if root.holding: Rectangle {
         x: root.px; y: -62px; width: root.pw; height: 56px;
         border-radius: 18px; background: Theme.container-highest;
-        drop-shadow-blur: 8px; drop-shadow-color: #00000055;
+        drop-shadow-blur: Theme.flat ? 0px : (8px); drop-shadow-color: #00000055;
         for a[i] in root.alts: Rectangle {
             x: 4px + i * root.aw; y: 4px; width: root.aw; height: 48px; border-radius: 14px;
             background: i == root.pick ? Theme.primary : transparent;

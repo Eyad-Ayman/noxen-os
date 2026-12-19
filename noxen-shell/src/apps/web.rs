@@ -145,7 +145,7 @@ pub fn fetch(_url: &str) -> Result<Page, String> {
 #[cfg(feature = "native")]
 pub fn fetch(url: &str) -> Result<Page, String> {
     let resp = ureq::get(url)
-        .set("User-Agent", "Mozilla/5.0 (Linux; Cheip OS) CheipReader/0.2")
+        .set("User-Agent", "Mozilla/5.0 (Linux; NOXEN OS) NoxenReader/0.2")
         .set("Accept-Language", "en-US,en;q=0.9")
         .timeout(std::time::Duration::from_secs(20))
         .call()
