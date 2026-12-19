@@ -988,10 +988,53 @@ fn test_commands(ui: &AppWindow, text: &str) {
                     }
                     ui.global::<crate::Settings>().invoke_open_page(l[9..].into());
                 }
+                // an app opened by its id, a page in the browser
+                l if l.starts_with("open:") => shell.invoke_open_app(l[5..].into(), 600.0, 400.0, 56.0),
+                l if l.starts_with("url:") => crate::ctl_wl::open_url(&ui, &l[4..]),
+                // a finger drag "x1,y1,x2,y2,ms" (logical pixels), as on the glass
+                l if l.starts_with("drag:") => test_drag(&ui, &l[5..]),
+                // frames over "ms": the shell's and the apps' own, in the log
+                l if l.starts_with("measure:") => test_measure(l[8..].parse().unwrap_or(2000)),
                 _ => {}
             }
         });
     }
+}
+
+fn test_drag(ui: &AppWindow, spec: &str) {
+    use slint::platform::{PointerEventButton, WindowEvent};
+    let v: Vec<f32> = spec.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+    if v.len() < 5 {
+        return;
+    }
+    let (x1, y1, x2, y2, ms) = (v[0], v[1], v[2], v[3], v[4].max(16.0));
+    let at = |t: f32| slint::LogicalPosition::new(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t);
+    ui.window().dispatch_event(WindowEvent::PointerPressed { position: at(0.0), button: PointerEventButton::Left });
+    let steps = (ms / 16.0) as u32;
+    for i in 1..=steps {
+        let w = ui.as_weak();
+        let p = at(i as f32 / steps as f32);
+        slint::Timer::single_shot(std::time::Duration::from_millis(16 * i as u64), move || {
+            let Some(ui) = w.upgrade() else { return };
+            ui.window().dispatch_event(WindowEvent::PointerMoved { position: p });
+            if i == steps {
+                ui.window().dispatch_event(WindowEvent::PointerReleased { position: p, button: PointerEventButton::Left });
+            }
+        });
+    }
+}
+
+fn test_measure(ms: u64) {
+    use std::sync::atomic::Ordering;
+    let f0 = crate::ctl_wl::FRAMES_DRAWN.load(Ordering::Relaxed);
+    let c0 = crate::wl::APP_COMMITS.load(Ordering::Relaxed);
+    let t0 = std::time::Instant::now();
+    slint::Timer::single_shot(std::time::Duration::from_millis(ms), move || {
+        let s = t0.elapsed().as_secs_f32();
+        let f = crate::ctl_wl::FRAMES_DRAWN.load(Ordering::Relaxed) - f0;
+        let c = crate::wl::APP_COMMITS.load(Ordering::Relaxed) - c0;
+        eprintln!("measure: {:.1} s, shell {:.0} fps, apps {:.0} frames/s", s, f as f32 / s, c as f32 / s);
+    });
 }
 
 fn watch_input(ui: &AppWindow) {

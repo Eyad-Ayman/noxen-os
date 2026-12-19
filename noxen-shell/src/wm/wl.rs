@@ -25,6 +25,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+/// Frames the apps handed over (the test hook measures with it)
+pub static APP_COMMITS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 use smithay::backend::allocator::{dmabuf::Dmabuf, Buffer, Format, Fourcc, Modifier};
 use smithay::delegate_compositor;
 use smithay::delegate_dmabuf;
@@ -347,6 +350,7 @@ impl CompositorHandler for State {
         &client.get_data::<ClientState>().unwrap().compositor_state
     }
     fn commit(&mut self, surface: &WlSurface) {
+        APP_COMMITS.fetch_add(1, Ordering::Relaxed);
         // Copy the new buffer out of the client's memory at once and give it
         // back: the app can draw the next frame into it meanwhile
         with_states(surface, |states| {

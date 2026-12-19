@@ -46,11 +46,15 @@ fn on_frame(w: u32, h: u32, data: Vec<u8>) {
     if PENDING.swap(true, Ordering::AcqRel) {
         return;
     }
+    // the picture is made here, on the camera's thread: the shell's own
+    // thread only swaps it in (it copied every frame itself, and the
+    // preview stuttered while the screen was busy)
+    let buf = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&data, w, h);
     let _ = slint::invoke_from_event_loop(move || {
         PENDING.store(false, Ordering::Release);
         if let Some(ui) = ui_handle() {
             let c = ui.global::<Cam>();
-            c.set_frame(image(w, h, &data));
+            c.set_frame(Image::from_rgba8(buf));
             // the rear lens of the Galaxy Tab A moves (a dw9807 voice coil):
             // focus once on the first picture, then follow each frame
             let rear = ST.with(|s| { let s = s.borrow(); s.cams.get(s.idx).map(|c| !c.front).unwrap_or(false) });

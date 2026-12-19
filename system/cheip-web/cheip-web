@@ -56,15 +56,13 @@ def gpu_wanted():
     except (OSError, ValueError):
         tries = 0
     if tries >= 2:
-        # two GPU starts in a row never showed a page: back to the CPU for
-        # good (the option is off again in the settings). One is not enough:
-        # a browser closed while its first page loads leaves the mark too,
-        # and one such close put YouTube on the CPU for good (13/12)
-        print("cheip-web: the last GPU starts failed, drawing on the CPU", file=sys.stderr)
+        # two GPU starts in a row never showed a page: this one start on the
+        # CPU, the next tries the GPU again. The switch is left alone: quick
+        # closes while a page loaded turned it off for good, and every page
+        # scrolled slowly from then on (14/12)
+        print("cheip-web: the last GPU starts failed, this start on the CPU", file=sys.stderr)
         try:
             os.unlink(GPU_TRYING)
-            with open(GPU_FILE, "w") as f:
-                f.write("0")
         except OSError:
             pass
         return False

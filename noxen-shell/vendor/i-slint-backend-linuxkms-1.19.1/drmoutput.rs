@@ -388,9 +388,19 @@ impl DrmOutput {
         buffer_to_keep_alive: Option<Box<dyn Buffer>>,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         if !matches!(*self.page_flip_state.borrow(), PageFlipState::NoFrameBufferPosted) {
-            self.drm_device
+            // NOXEN: a flip refused (one lost across a deep sleep still counts
+            // as busy) sets the screen up again in full instead of failing
+            if self
+                .drm_device
                 .page_flip(self.crtc, framebuffer_handle, drm::control::PageFlipFlags::EVENT, None)
-                .map_err(|e| format!("Error presenting framebuffer on screen: {e}"))?;
+                .is_err()
+            {
+                self.drm_device
+                    .set_crtc(self.crtc, Some(framebuffer_handle), (0, 0), &[self.connector.handle()], Some(self.mode))
+                    .map_err(|e| format!("Error presenting framebuffer on screen: {e}"))?;
+                *self.page_flip_state.borrow_mut() = PageFlipState::InitialBufferPosted;
+                return Ok(());
+            }
 
             *self.page_flip_state.borrow_mut() = PageFlipState::WaitingForPageFlip {
                 _buffer_to_keep_alive_until_flip: buffer_to_keep_alive,
@@ -444,7 +454,20 @@ impl DrmOutput {
             return;
         }
 
+        // NOXEN: the flip's event can be lost across a deep sleep: waited
+        // for without end, the shell froze and the screen woke up black with
+        // only its light on (14/12). Half a second without it counts as done
+        use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
         loop {
+            let mut fds = [PollFd::new(self.drm_device.as_fd(), PollFlags::POLLIN)];
+            match poll(&mut fds, PollTimeout::from(500u16)) {
+                Ok(n) if n > 0 => {}
+                Err(nix::errno::Errno::EINTR) => continue,
+                _ => {
+                    self.page_flip_state.replace(PageFlipState::ReadyForNextBuffer);
+                    return;
+                }
+            }
             let Ok(mut event_it) = self.drm_device.receive_events() else {
                 return;
             };
