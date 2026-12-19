@@ -164,6 +164,10 @@ fn main() {
     let st = controller::wire(&ui, store, now, false);
     noxen_shell::demo::apply(&ui, &st);
     ui.global::<Sys>().set_tablet(true);
+    // NOXEN_LIGHT=1: the light theme
+    if std::env::var_os("NOXEN_LIGHT").is_some() {
+        ui.global::<Sys>().invoke_toggle("dark".into());
+    }
     let shell = ui.global::<Shell>();
     let wm = ui.global::<Wm>();
     let only = std::env::var("NOXEN_ONLY").ok();

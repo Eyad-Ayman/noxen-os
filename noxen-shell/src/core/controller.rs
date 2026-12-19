@@ -742,6 +742,23 @@ pub fn take_screenshot(ui: &AppWindow) {
     });
 }
 
+/// NOXEN test hook (over the USB cable): a picture of the screen into RAM
+/// ($XDG_RUNTIME_DIR/noxen-shot-<name>.png), never on the storage
+pub fn test_shot(ui: &AppWindow, name: &str) {
+    let Ok(shot) = ui.window().take_snapshot() else { return };
+    let (w, h) = (shot.width(), shot.height());
+    let mut px: Vec<u8> = shot.as_bytes().to_vec();
+    let dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".into());
+    let path = std::path::PathBuf::from(dir).join(format!("noxen-shot-{name}.png"));
+    std::thread::spawn(move || {
+        for a in px.iter_mut().skip(3).step_by(4) {
+            *a = 255;
+        }
+        let ok = image::RgbaImage::from_raw(w, h, px).map(|img| img.save_with_format(&path, image::ImageFormat::Png).is_ok()).unwrap_or(false);
+        eprintln!("noxen: test shot {} {}", path.display(), if ok { "saved" } else { "failed" });
+    });
+}
+
 pub fn on_key(k: crate::keys::Key) {
     let (Some(ui), Some(st)) = (ui_handle(), shared()) else { return };
     let mut s = st.borrow_mut();

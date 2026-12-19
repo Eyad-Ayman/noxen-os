@@ -24,7 +24,7 @@ export component Glass inherits Rectangle {
     property <bool> solid: Theme.lite || Style.amoled || Sys.no-wallpaper || !Wm.glass;
     // where pictures can't be clipped round: a see-through tint, round anyway
     property <bool> plain: !root.solid && !Sys.round-clip;
-    background: root.solid ? Theme.container-high : root.plain ? Theme.surface.with-alpha(Math.min(0.94, root.tint + 0.3)) : transparent;
+    background: root.solid ? Theme.container-high : root.plain ? (Theme.dark ? #1c1c1e : #ffffff).with-alpha(Math.min(0.96, root.tint + 0.35)) : transparent;
     if !root.solid && !root.plain: Image {
         x: -root.absolute-position.x; y: -root.absolute-position.y;
         width: root.sw; height: root.sh;
@@ -501,9 +501,10 @@ export component AppLibrary inherits Rectangle {
     in property <length> sh;
     property <bool> land: root.width > root.height;
     property <length> pad: root.land ? 64px : 32px;
-    property <int> ccols: root.land ? 4 : 2;
+    property <int> ccols: root.land ? 4 : 3;
     property <length> cw: (root.width - 2 * root.pad - (root.ccols - 1) * 20px) / root.ccols;
-    property <length> ch: root.cw * 0.9 + 34px;
+    property <length> fh: root.cw * 0.86;
+    property <length> ch: root.fh + 34px;
     property <int> rows: Math.ceil(Wm.library.length / root.ccols);
     property <int> acols: Math.max(4, Math.floor((root.width - 2 * root.pad) / 112px));
     // the group opened in full (-1 none)
@@ -525,14 +526,16 @@ export component AppLibrary inherits Rectangle {
             y: 10px + Math.floor(i / root.ccols) * (root.ch + 20px);
             width: root.cw; height: root.ch;
             Rectangle {
-                width: root.cw; height: root.cw * 0.9; border-radius: 28px;
+                width: root.cw; height: root.fh; border-radius: 26px;
                 background: Theme.on-surface.with-alpha(0.08);
-                property <length> big: (root.cw - 3 * 16px) / 2;
+                property <length> big: Math.min((root.cw - 3 * 18px) / 2, (root.fh - 3 * 14px) / 2);
+                property <length> ox: (root.cw - 2 * self.big - 18px) / 2;
+                property <length> oy: (root.fh - 2 * self.big - 14px) / 2;
                 for a[j] in c.apps: Rectangle {
                     visible: j < 4;
-                    x: 16px + Math.mod(j, 2) * (parent.big + 16px);
-                    y: 14px + Math.floor(j / 2) * (parent.big * 0.9 + 8px);
-                    width: parent.big; height: parent.big * 0.9;
+                    x: parent.ox + Math.mod(j, 2) * (parent.big + 18px);
+                    y: parent.oy + Math.floor(j / 2) * (parent.big + 14px);
+                    width: parent.big; height: parent.big;
                     AppIcon {
                         app: a; size: Math.min(parent.width, parent.height) - 8px;
                         activated(x, y, s) => { Wm.library-open = false; Shell.open-app(a.id, x, y, s); }
@@ -543,7 +546,7 @@ export component AppLibrary inherits Rectangle {
                     clicked => { root.open-cat = i; }
                 }
             }
-            Text { y: root.cw * 0.9 + 8px; width: root.cw; text: c.name; horizontal-alignment: center; color: Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; overflow: elide; }
+            Text { y: root.fh + 8px; width: root.cw; text: c.name; horizontal-alignment: center; color: Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; overflow: elide; }
         }
         Text {
             x: root.pad; y: 10px + root.rows * (root.ch + 20px) + 16px;

@@ -43,12 +43,12 @@ component VSlider inherits Rectangle {
     callback changed(float);
     border-radius: 28px;
     clip: true;
-    background: Theme.on-surface.with-alpha(0.12);
+    background: Theme.dark ? #ffffff1f : #0000001f;
     Rectangle {
         y: root.height * (1 - root.value); height: root.height * root.value;
-        background: Theme.on-surface.with-alpha(0.9);
+        background: #ffffff;
     }
-    Icon { y: root.height - 48px; d: root.glyph; size: 26px; tint: root.value > 0.12 ? Theme.surface : Theme.on-surface; }
+    Icon { y: root.height - 48px; d: root.glyph; size: 26px; tint: root.value > 0.12 ? #8e8e93 : Theme.on-surface; }
     TouchArea {
         property <float> v0;
         pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.v0 = root.value; } }

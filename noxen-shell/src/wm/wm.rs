@@ -901,6 +901,43 @@ thread_local! {
     static APPS_STAMP: std::cell::RefCell<Vec<Option<std::time::SystemTime>>> = std::cell::RefCell::new(crate::linux_apps::apps_stamp());
 }
 
+/// The test hook's commands, run one after the other 900 ms apart (time for
+/// each screen to settle before a picture)
+fn test_commands(ui: &AppWindow, text: &str) {
+    let lines: Vec<String> = text.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
+    for (i, l) in lines.into_iter().enumerate() {
+        let w = ui.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_millis(900 * i as u64), move || {
+            let Some(ui) = w.upgrade() else { return };
+            let shell = ui.global::<Shell>();
+            let dark = || ui.global::<crate::Theme>().get_dark();
+            match l.as_str() {
+                "home" => {
+                    ui.global::<Wm>().set_library_open(false);
+                    shell.set_controls_open(false);
+                    if shell.get_app_open() {
+                        shell.invoke_close_app();
+                    }
+                }
+                "library" => ui.global::<Wm>().set_library_open(true),
+                "controls" => shell.set_controls_open(true),
+                "light" => {
+                    if dark() {
+                        ui.global::<crate::Sys>().invoke_toggle("dark".into());
+                    }
+                }
+                "dark" => {
+                    if !dark() {
+                        ui.global::<crate::Sys>().invoke_toggle("dark".into());
+                    }
+                }
+                l if l.starts_with("shot:") => crate::controller::test_shot(&ui, &l[5..]),
+                _ => {}
+            }
+        });
+    }
+}
+
 fn watch_input(ui: &AppWindow) {
     let w = ui.as_weak();
     INPUT_TIMER.with(|t| {
@@ -908,6 +945,15 @@ fn watch_input(ui: &AppWindow) {
             let Some(ui) = w.upgrade() else { return };
             if ui.global::<Shell>().get_screen_off() {
                 return;
+            }
+            // test hook over the cable: commands in $XDG_RUNTIME_DIR/noxen-ctl
+            // (home, library, controls, light, dark, shot:<name>), one a line
+            if let Ok(dir) = std::env::var("XDG_RUNTIME_DIR") {
+                let f = std::path::Path::new(&dir).join("noxen-ctl");
+                if let Ok(text) = std::fs::read_to_string(&f) {
+                    let _ = std::fs::remove_file(&f);
+                    test_commands(&ui, &text);
+                }
             }
             // an app installed or removed in the terminal: the home again
             let stamp = crate::linux_apps::apps_stamp();
