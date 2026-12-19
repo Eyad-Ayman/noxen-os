@@ -28,7 +28,9 @@ fi
 # Secret store for Linux apps (Flare, Fractal, Tuba keep their logins
 # there; without it Flare stops at start with "libsecret failed"). One
 # keyring with an empty password, unlocked here: no password prompt
-if command -v gnome-keyring-daemon >/dev/null; then
+# once: every shell restart started one more keyring that never ended (19
+# of them, 65 MB, 19/12)
+if command -v gnome-keyring-daemon >/dev/null && ! pgrep -u "$(id -u)" -f "gnome-keyring-daemon --unlock" >/dev/null; then
 	printf '' | gnome-keyring-daemon --unlock --components=secrets >/dev/null 2>&1
 	gnome-keyring-daemon --start --components=secrets >/dev/null 2>&1
 fi

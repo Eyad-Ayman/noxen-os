@@ -456,12 +456,12 @@ export component LockScreen inherits Rectangle {
     property <string> pending: "";
     function unlock() {
         root.peek = -1;
-        if (Sys.lock-type == 0) { Shell.unlock(); } else { root.asking = true; }
+        if (Sys.lock-type == 0 || Sys.face == 2) { Shell.unlock(); } else { root.asking = true; }
     }
     function shortcut(id: string, x: length, y: length) {
         if (id == "torcia") { Sys.toggle("torcia"); return; }
         // the camera opens at once, like on Android; other apps need the PIN
-        if (Sys.lock-type == 0 || id == "camera") { Shell.unlock(); Shell.open-app(id, x, y, 56px); return; }
+        if (Sys.lock-type == 0 || Sys.face == 2 || id == "camera") { Shell.unlock(); Shell.open-app(id, x, y, 56px); return; }
         root.pending = id; root.asking = true;
     }
     changed asking => { if (!root.asking) { root.peek = -1; } }
@@ -548,7 +548,12 @@ export component LockScreen inherits Rectangle {
         }
         // the glass face: date, a huge clock with a soft shadow
         if !root.classic: Rectangle {
-            Icon { opacity: root.fade; x: (root.width - 22px) / 2; y: 30px; d: Sys.lock-type == 0 ? Icons.lockopen : Icons.lock-f; size: 22px; tint: Style.wp-ink.with-alpha(0.9); }
+            Icon {
+                opacity: root.fade * (Sys.face == 1 ? (0.45 + 0.55 * abs(sin(animation-tick() / 1ms * 0.25deg))) : 1);
+                x: (root.width - 22px) / 2; y: 30px;
+                d: Sys.lock-type == 0 || Sys.face == 2 ? Icons.lockopen : Sys.face == 1 ? Icons.user-f : Icons.lock-f; size: 22px;
+                tint: Sys.face == 2 ? #4ade80 : Style.wp-ink.with-alpha(0.9);
+            }
             HorizontalLayout {
                 opacity: root.fade;
                 x: 0; width: root.width; y: root.gy; height: 30px; alignment: center; spacing: 8px;
@@ -643,7 +648,7 @@ export component LockScreen inherits Rectangle {
         if root.classic: Rectangle { opacity: root.fade;
             x: root.rx + (root.rw - 56px) / 2; y: root.height - 120px; width: 56px; height: 56px; border-radius: 28px;
             background: lk.pressed ? #ffffff26 : transparent;
-            Icon { d: Sys.lock-type == 0 ? Icons.lockopen : Icons.lock; size: 28px; tint: #ffffff; }
+            Icon { d: Sys.lock-type == 0 || Sys.face == 2 ? Icons.lockopen : Sys.face == 1 ? Icons.user : Icons.lock; size: 28px; tint: Sys.face == 2 ? #4ade80 : #ffffff; }
             lk := TouchArea { clicked => { root.unlock(); } }
         }
         // glass face: the home bar, as on the home screen

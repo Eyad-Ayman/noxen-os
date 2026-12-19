@@ -1,0 +1,88 @@
+#!/usr/bin/python3
+# NOXEN face unlock: finds a face in a camera frame (YuNet) and compares it
+# with the one saved at set-up (SFace), with OpenCV. Run by the shell as the
+# user, one process for one lock screen, so the models load once:
+#
+#   noxen-face serve FACEFILE
+#     reads lines on stdin, answers one line each:
+#       check FRAME.ppm        -> "yes SCORE" | "no SCORE" | "none"
+#       enroll FRAME.ppm ...   -> "ok N" (faces found and saved) | "none"
+#
+# The models live in /usr/share/noxen-face. Less safe than a PIN (a good
+# photo can fool a single camera): the PIN always works, and Settings says so
+import os
+import sys
+
+import cv2
+import numpy as np
+
+MODELS = "/usr/share/noxen-face"
+DET = os.path.join(MODELS, "face_detection_yunet_2023mar.onnx")
+REC = os.path.join(MODELS, "face_recognition_sface_2021dec_int8.onnx")
+# cosine similarity: OpenCV's own line is 0.363; a little stricter
+MATCH = 0.45
+
+cv2.setNumThreads(2)
+
+
+def face_of(det, img):
+    h, w = img.shape[:2]
+    det.setInputSize((w, h))
+    _, faces = det.detect(img)
+    if faces is None or len(faces) == 0:
+        return None
+    # the biggest face: the person holding the tablet
+    return max(faces, key=lambda f: f[2] * f[3])
+
+
+def main():
+    if len(sys.argv) != 3 or sys.argv[1] != "serve":
+        print("usage: noxen-face serve FACEFILE", file=sys.stderr)
+        return 2
+    path = sys.argv[2]
+    det = cv2.FaceDetectorYN.create(DET, "", (320, 240), 0.8, 0.3, 5)
+    rec = cv2.FaceRecognizerSF.create(REC, "")
+    saved = None
+    if os.path.exists(path):
+        saved = np.load(path)
+    print("ready", flush=True)
+    for line in sys.stdin:
+        parts = line.split()
+        if not parts:
+            continue
+        cmd, files = parts[0], parts[1:]
+        if cmd == "check" and files:
+            img = cv2.imread(files[0])
+            f = face_of(det, img) if img is not None else None
+            if f is None or saved is None:
+                print("none", flush=True)
+                continue
+            feat = rec.feature(rec.alignCrop(img, f))
+            score = max(rec.match(feat, s.reshape(1, -1), cv2.FaceRecognizerSF_FR_COSINE) for s in saved)
+            print(("yes" if score >= MATCH else "no") + " %.3f" % score, flush=True)
+        elif cmd == "enroll" and files:
+            feats = []
+            for p in files:
+                img = cv2.imread(p)
+                f = face_of(det, img) if img is not None else None
+                if f is not None:
+                    feats.append(rec.feature(rec.alignCrop(img, f)).reshape(-1))
+            if len(feats) < 2:
+                print("none", flush=True)
+                continue
+            saved = np.array(feats, dtype=np.float32)
+            tmp = path + ".tmp.npy"
+            old = os.umask(0o077)
+            try:
+                np.save(tmp, saved)
+            finally:
+                os.umask(old)
+            os.replace(tmp, path)
+            print("ok %d" % len(feats), flush=True)
+        else:
+            print("none", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -156,6 +156,35 @@ pub const SYSTEM_APPS: [(&str, &str, bool); 17] = [
     ("windows", "Windows Apps", false),
 ];
 
+/// Face unlock: start looking (the screen came on at a locked lock screen)
+/// or stop. A match opens the padlock; the swipe up then skips the PIN
+#[cfg(feature = "native")]
+pub fn face_look(ui: &AppWindow, on: bool) {
+    let sys = ui.global::<Sys>();
+    let g = ui.global::<Shell>();
+    let want = on && sys.get_lock_type() != 0 && g.get_screen() == ScreenId::Lock && crate::face::enrolled();
+    if !want {
+        crate::face::stop();
+        sys.set_face(0);
+        return;
+    }
+    sys.set_face(1);
+    crate::face::scan(5, crate::ctl_rotate::current(), |ok| {
+        if let Some(ui) = ui_handle() {
+            let still = ui.global::<Shell>().get_screen() == ScreenId::Lock && !ui.global::<Shell>().get_screen_off();
+            ui.global::<Sys>().set_face(if ok && still { 2 } else if still { 3 } else { 0 });
+            if ok && still {
+                crate::feedback::vibrate(20);
+            }
+        }
+    });
+}
+
+thread_local! {
+    /// the next "code" opening is the Terminal app
+    static TERM_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Apps for hardware not every device has: they exist only where the device
 /// ships their helper
 pub fn supported(id: &str) -> bool {
@@ -881,6 +910,13 @@ pub fn on_key(k: crate::keys::Key) {
             }
             if s.live {
                 sys::set_screen(!s.screen_off);
+            }
+            // Face unlock: the front camera looks for a few seconds when the
+            // screen comes on at a PIN or pattern lock
+            #[cfg(feature = "native")]
+            {
+                let face_on = s.store.data.prefs.get("nx_face").map(|v| v != "0").unwrap_or(true);
+                face_look(&ui, !s.screen_off && s.live && face_on);
             }
             // CPU floor: responsive while the screen is on, idle when it is off
             let on = !s.screen_off;
@@ -3566,10 +3602,19 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
             slint::Timer::single_shot(std::time::Duration::ZERO, move || {
                 if let Some(ui) = w.upgrade() {
                     ui.global::<crate::CodeG>().set_panel(2);
+                    TERM_ONLY.with(|t| t.set(true));
                     ui.global::<Shell>().invoke_open_app("code".into(), x, y, size);
                 }
             });
             return;
+        }
+        // Code itself shows the editor, the Terminal app only the terminal
+        if id.as_str() == "code" {
+            let only = TERM_ONLY.with(|t| t.replace(false));
+            ui.global::<crate::CodeG>().set_term_only(only);
+            if !only && ui.global::<crate::CodeG>().get_panel() == 2 {
+                ui.global::<crate::CodeG>().set_panel(0);
+            }
         }
         if crate::wm::intercept_open(&ui, id.as_str()) {
             return;
@@ -4052,6 +4097,8 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         }
     });
     shell.on_unlock(with!(ui, st, |ui, _s| {
+        #[cfg(feature = "native")]
+        face_look(&ui, false);
         ui.global::<Shell>().set_screen(ScreenId::Home);
         if ui.global::<Sys>().get_snd_lock() && ui.global::<Sys>().get_ringer() == 0 {
             play_system(crate::feedback::Sound::Unlock, 0.4);

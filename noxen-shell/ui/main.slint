@@ -8,6 +8,7 @@ import { NoxHome, AppLibrary, AppMenu } from "noxen/home.slint";
 import { ControlCenter, NotifCenter, PerfHud } from "noxen/control.slint";
 import { MultiDots, MultiMenu, AppPicker, SplitDivider, SplitPane, SlideOver, OverTab } from "noxen/multitask.slint";
 import { DesktopScreen } from "noxen/desktop.slint";
+import { LivePill } from "noxen/island.slint";
 export { Wm, Perf, WinItem, NoxIcons, LibCat, WinG, WinProg, WPos, WKind }
 import { CalendarApp, NotesApp, CameraApp, WlView } from "apps.slint";
 import { BrowserApp } from "browser.slint";
@@ -1094,6 +1095,12 @@ export component AppWindow inherits Window {
         TouchArea { }
     }
 
+    // The live pill: the timer, the stopwatch or music, at the top middle
+    if root.awake && Wm.pill-on && Wm.mode == 0 && !Shell.capturing: LivePill {
+        sw: root.width;
+        x: (root.width - self.width) / 2; y: 6px;
+    }
+
     // Screen off: everything black, swallows touches until the power key is pressed again
     if Shell.screen-off: Rectangle {
         background: black;
@@ -1109,6 +1116,14 @@ export component AppWindow inherits Window {
     if Sys.night-alpha > 0.001 && !Shell.capturing: Rectangle {
         background: #ffa64d.with-alpha(Sys.night-alpha);
         animate background { duration: 1200ms; easing: Theme.ease; }
+    }
+    // Rounded screen corners: four black quarter rounds over everything
+    // (touches go through), like a newer tablet's screen
+    if Wm.corners > 0px: Rectangle {
+        Path { x: 0; y: 0; width: Wm.corners; height: Wm.corners; viewbox-width: 1; viewbox-height: 1; fill: black; commands: "M 0 0 L 1 0 A 1 1 0 0 0 0 1 Z"; }
+        Path { x: root.width - Wm.corners; y: 0; width: Wm.corners; height: Wm.corners; viewbox-width: 1; viewbox-height: 1; fill: black; commands: "M 1 0 L 0 0 A 1 1 0 0 1 1 1 Z"; }
+        Path { x: 0; y: root.height - Wm.corners; width: Wm.corners; height: Wm.corners; viewbox-width: 1; viewbox-height: 1; fill: black; commands: "M 0 1 L 0 0 A 1 1 0 0 0 1 1 Z"; }
+        Path { x: root.width - Wm.corners; y: root.height - Wm.corners; width: Wm.corners; height: Wm.corners; viewbox-width: 1; viewbox-height: 1; fill: black; commands: "M 1 1 L 0 1 A 1 1 0 0 0 1 0 Z"; }
     }
     }
     }

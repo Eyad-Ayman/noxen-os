@@ -402,7 +402,8 @@ fn note(t: &str) -> SRow {
 /// Valori a scelta: la riga mostra il valore e un tocco passa al successivo
 // (no lists without a row: Performance, USB mode, Private DNS, animation
 // scale and the old screen timeout list did nothing and are gone)
-const OPTIONS: [(&str, &[&str]); 17] = [
+const OPTIONS: [(&str, &[&str]); 18] = [
+    ("nx_corners", &["Off", "Small", "Medium", "Large"]),
     ("nx_font", &["Google Sans", "Google Sans Rounded", "Droid Sans", "Droid Serif"]),
     ("nx_clockfont", &["Rounded", "Google Sans", "Serif", "Mono", "Droid Sans"]),
     ("nx_clockweight", &["Medium", "Regular", "Bold"]),
@@ -481,6 +482,7 @@ fn opt_title(k: &str) -> &'static str {
         "nx_clockweight" => "Clock weight",
         "nx_clocktint" => "Clock colour",
         "nx_dim" => "Dim the wallpaper",
+        "nx_corners" => "Rounded screen corners",
         "nx_desks" => "Desktops",
         _ => "Choose",
     }
@@ -655,6 +657,29 @@ fn lock_choose(ui: &AppWindow, st: &mut State, kind: i32) {
     }
 }
 
+/// Face unlock's rows: set up, on or off, remove. Only with a PIN or pattern
+/// (the face skips it) and where the helper and the front camera are
+fn face_rows(v: &mut Vec<SRow>, st: &State, i: &Icons<'_>) {
+    #[cfg(feature = "native")]
+    {
+        if !crate::face::available() {
+            v.push(val("", "Face unlock", "Not installed on this tablet yet"));
+        } else if lock_type(st) == 0 {
+            v.push(val("", "Face unlock", "Set a PIN or pattern first: your face then opens it, and the PIN always works too"));
+        } else {
+            let has = crate::face::enrolled();
+            v.push(act("act:faceset", if has { "Set up face again" } else { "Set up face unlock" }, "Hold the tablet in front of you and look at the front camera for 4 seconds", i.get_user_f()));
+            if has {
+                v.push(sw("p:nx_face", "Unlock with your face", "When the screen comes on the camera looks for a few seconds; the padlock opens and a swipe up skips the PIN", pb(st, "nx_face", true)));
+                v.push(act("act:faceforget", "Remove face", "", i.get_trash()));
+            }
+            v.push(note("Less safe than a PIN or pattern: someone who looks like you, or a good photo, could open it. The face stays on this tablet only"));
+        }
+    }
+    #[cfg(not(feature = "native"))]
+    let _ = (v, st, i);
+}
+
 fn pb(st: &State, k: &str, def: bool) -> bool {
     st.store.data.prefs.get(k).map(|v| v == "1").unwrap_or(def)
 }
@@ -799,17 +824,24 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
             h("Privacy"),
             note(crate::system::dev_str("No account, no ads, no tracking: nothing about you leaves the phone")),
         ]),
-        "lockscreen" => ("Lock screen".into(), vec![
+        "lockscreen" => {
+        let mut v = vec![
             h("Screen lock"),
             radio("lock:0", "Swipe", lock_type(st) == 0),
             radio("lock:1", "PIN", lock_type(st) == 1),
             radio("lock:2", "Pattern", lock_type(st) == 2),
+            h("Face unlock"),
+        ];
+        face_rows(&mut v, st, &i);
+        v.extend([
             h("Shortcuts"),
             val("opt:lock_left", "Left shortcut", &opt(st, "lock_left")),
             val("opt:lock_right", "Right shortcut", &opt(st, "lock_right")),
             h("Notifications"),
             val("opt:lockscreen", "On the lock screen", &opt(st, "lockscreen")),
-        ]),
+        ]);
+        ("Lock screen".into(), v)
+        }
         "location" => ("Location".into(), vec![
             // the same switch as the Location tile in quick settings
             sw("t:gps", "Use location", if hw().gps { "GPS of the modem" } else { "Works once the modem starts" }, t("gps")),
@@ -943,6 +975,10 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
             sw("p:nx_shadows", "Shadows", "Soft shadows under panels, menus and windows. Off: flat, less work for the graphics", pb(st, "nx_shadows", false)),
             sw("p:nx_glass", "Transparency", "Panels, widgets and the Dock show a little of the wallpaper. Off: solid", pb(st, "nx_glass", true)),
             sw("p:nx_motion", "Calm motion", "Shorter, quieter animations everywhere", pb(st, "nx_motion", false)),
+            h("Screen"),
+            val("opt:nx_corners", "Rounded screen corners", &opt(st, "nx_corners")),
+            sw("p:nx_pill", "Live pill", "The timer, the stopwatch and music in a small capsule at the top. Tap it for the controls", pb(st, "nx_pill", true)),
+            sw("p:nx_speed", "Speed mode", "Shorter animations and no glass or shadows: less work for the graphics, everything answers sooner", pb(st, "nx_speed", false)),
         ]),
         "multitask" => {
             let wm = ui.global::<crate::Wm>();
@@ -1641,6 +1677,22 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
             } else if n >= 3 {
                 toast(&ui, &format!("{} more taps to enable developer options", 7 - n));
             }
+        } else if key == "act:faceset" {
+            #[cfg(feature = "native")]
+            if s.live && !busy_now() {
+                ui.global::<Settings>().set_busy_key("act:faceset".into());
+                crate::face::enroll(crate::ctl_rotate::current(), |ok| {
+                    if let Some(ui) = crate::controller::ui_handle() {
+                        ui.global::<Settings>().set_busy_key("".into());
+                        toast(&ui, if ok { "Face saved: it opens the lock from now on" } else { "No face seen: hold the tablet in front of you, in good light, and try again" });
+                        refresh(&ui);
+                    }
+                });
+            }
+        } else if key == "act:faceforget" {
+            #[cfg(feature = "native")]
+            crate::face::forget();
+            toast(&ui, "Face removed");
         } else if key == "act:wifirestart" {
             if s.live && !busy_now() {
                 busy_then("act:wifirestart", || {

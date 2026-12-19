@@ -61,6 +61,9 @@ pub mod ctl_rotate;
 #[cfg(feature = "native")]
 #[path = "system/ctl_sleep.rs"]
 pub mod ctl_sleep;
+#[cfg(feature = "native")]
+#[path = "system/face.rs"]
+pub mod face;
 #[path = "system/ctl_audio.rs"]
 pub mod ctl_audio;
 #[path = "system/sensorproxy.rs"]

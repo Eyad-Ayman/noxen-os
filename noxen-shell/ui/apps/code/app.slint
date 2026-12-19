@@ -52,6 +52,8 @@ export global CodeG {
     in property <bool> demo;
     // panels: 0 none, 1 files, 2 terminal, 3 problems, 4 assistant, 5 search, 6 settings
     in-out property <int> panel;
+    // the Terminal app: only the terminal, on the whole window
+    in-out property <bool> term-only;
     in property <[CodeFile]> files;
     in property <string> root-name;
     in property <[CodeProblem]> problems;
@@ -429,7 +431,7 @@ export component CodeApp inherits Rectangle {
         TouchArea { clicked => { CodeG.panel = 3; } }
     }
     if root.keys-h > 0: CodeKeys { y: root.height - root.keys-h - (root.wide ? 0px : root.term-h); height: root.keys-h; x: root.side; width: root.width - root.side; }
-    if CodeG.panel == 2: Terminal {
+    if CodeG.panel == 2 && !CodeG.term-only: Terminal {
         x: root.wide ? root.width * 0.5 : 0px; width: root.wide ? root.width * 0.5 : root.width;
         y: root.height - root.term-h; height: root.term-h;
     }
@@ -601,6 +603,19 @@ export component CodeApp inherits Rectangle {
             }
         }
     }
+    // The Terminal app: a plain Linux terminal on the whole window, its
+    // title like a desktop terminal's
+    if CodeG.term-only: Rectangle {
+        background: #101215;
+        TouchArea { }
+        Rectangle {
+            y: 30px; height: 40px; background: #181b20;
+            Text { text: "user@noxen: ~"; color: #c9ced6; font-family: "JetBrains Mono"; font-size: 14px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+            Rectangle { y: parent.height - 1px; height: 1px; background: #2a2f37; }
+        }
+        Terminal { y: 70px; height: root.height - 70px; width: root.width; }
+    }
+
     if CodeG.toast != "": Rectangle {
         y: root.height - 140px; height: tt.preferred-height + 22px; x: (root.width - self.width) / 2; width: min(root.width - 40px, tt.preferred-width + 32px); border-radius: 14px; background: Theme.inverse-surface;
         tt := Text { x: 16px; width: parent.width - 32px; text: CodeG.toast; color: Theme.inverse-on-surface; font-family: Theme.body; font-size: 14px; wrap: word-wrap; }

@@ -1,0 +1,83 @@
+// The live pill at the top middle: what keeps going in the background (the
+// timer, the stopwatch, music) in a small black capsule. A tap opens it
+// wider with its controls, a second tap (or four seconds) folds it back.
+// Nothing drawn and no timer running when there is nothing to show
+
+import { Theme } from "../theme.slint";
+import { Shell, Clock, Audio, Files } from "../data.slint";
+import { Icon, Icons } from "../components.slint";
+
+export component LivePill inherits Rectangle {
+    // 1 timer, 2 stopwatch, 3 music (player), 4 music (files), 0 nothing
+    property <int> kind: Clock.timer-state > 0 ? 1
+        : Clock.sw-running ? 2
+        : Audio.active ? 3
+        : Files.audio-active ? 4 : 0;
+    property <bool> open: false;
+    property <string> glyph: kind == 1 ? Icons.timer-f : kind == 2 ? Icons.stopwatch-f : Icons.music-f;
+    property <string> label: kind == 1 ? Clock.timer-label
+        : kind == 2 ? Clock.sw-label
+        : kind == 3 ? Audio.title : Files.track-title;
+    property <string> sub: kind == 3 ? Audio.sub : kind == 4 ? Files.track-artist : (kind == 1 ? @tr("Timer") : @tr("Stopwatch"));
+    property <bool> playing: kind == 3 ? Audio.playing : kind == 4 ? Files.playing : true;
+    in property <length> sw;
+    property <length> wide: min(root.sw - 40px, 420px);
+
+    visible: kind > 0;
+    width: kind == 0 ? 0px : open ? wide : (kind >= 3 ? 190px : 150px);
+    height: open ? 76px : 32px;
+    border-radius: open ? 30px : 16px;
+    background: #000;
+    clip: true;
+    animate width, height, border-radius { duration: Theme.calm ? 160ms : 380ms; easing: cubic-bezier(0.22, 1.25, 0.36, 1); }
+
+    // folds back by itself
+    Timer {
+        interval: 4s;
+        running: root.open;
+        triggered => { root.open = false; }
+    }
+
+    TouchArea { clicked => { root.open = !root.open; } }
+
+    // closed: the icon left, the text right
+    if !open: HorizontalLayout {
+        padding-left: 12px; padding-right: 14px; spacing: 8px;
+        alignment: space-between;
+        Icon { d: root.glyph; size: 18px; tint: root.kind >= 3 ? #ff6a3d : #ffb340; y: (32px - 18px) / 2; }
+        Text {
+            text: root.label; color: white; font-size: 13px; font-weight: 600;
+            vertical-alignment: center; overflow: elide; horizontal-alignment: right;
+            font-family: root.kind <= 2 ? "JetBrains Mono" : Theme.body;
+        }
+    }
+
+    // open: bigger icon, the title and what it is, the controls
+    if open: HorizontalLayout {
+        padding: 14px; padding-left: 18px; spacing: 14px;
+        Rectangle {
+            width: 48px; height: 48px; border-radius: 14px;
+            background: root.kind >= 3 ? #ff6a3d.with-alpha(0.2) : #ffb340.with-alpha(0.2);
+            Icon { d: root.glyph; size: 26px; tint: root.kind >= 3 ? #ff6a3d : #ffb340; }
+        }
+        VerticalLayout {
+            alignment: center; spacing: 2px;
+            Text { text: root.label; color: white; font-size: 16px; font-weight: 600; overflow: elide; }
+            Text { text: root.sub; color: #ffffff99; font-size: 13px; overflow: elide; }
+        }
+        if root.kind >= 3: Rectangle {
+            width: 48px; height: 48px;
+            Icon { d: root.playing ? Icons.pause-f : Icons.play-f; size: 30px; tint: white; }
+            TouchArea {
+                clicked => {
+                    if root.kind == 3 { Audio.toggle(); } else { Files.play-pause(); }
+                }
+            }
+        }
+        if root.kind == 3: Rectangle {
+            width: 40px; height: 48px;
+            Icon { d: Icons.next-f; size: 26px; tint: white; }
+            TouchArea { clicked => { Audio.next(); } }
+        }
+    }
+}

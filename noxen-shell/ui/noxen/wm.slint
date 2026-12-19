@@ -67,6 +67,10 @@ export global Wm {
     in-out property <bool> home-labels: true;
     // desktop: taskbar apps on the left (Windows 10) instead of the middle
     in-out property <bool> taskbar-left: false;
+    // the live pill at the top middle (timer, stopwatch, music)
+    in-out property <bool> pill-on: true;
+    // rounded screen corners: their radius, 0 square (Settings > Display)
+    in-out property <length> corners: 0px;
     callback set-mode(int);
     // windows besides the main app
     in-out property <[WinItem]> wins;

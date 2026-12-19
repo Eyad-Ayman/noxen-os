@@ -843,8 +843,10 @@ pub fn apply_prefs(ui: &AppWindow, prefs: &std::collections::BTreeMap<String, St
     }
     push_widgets(ui, prefs);
     let th = ui.global::<crate::Theme>();
-    th.set_flat(!b("nx_shadows", false));
-    th.set_calm(b("nx_motion", false));
+    // Speed mode: the lightest look (no shadows, glass or long animations)
+    let speed = b("nx_speed", false);
+    th.set_flat(speed || !b("nx_shadows", false));
+    th.set_calm(speed || b("nx_motion", false));
     th.set_depth(b("nx_depth", true));
     let hw = prefs.get("nx_homewp").and_then(|v| v.parse::<i32>().ok()).unwrap_or(-1);
     if hw != ui.global::<crate::Style>().get_home_wallpaper() || ui.global::<crate::Style>().get_home_image().size().width == 0 {
@@ -874,7 +876,9 @@ pub fn apply_prefs(ui: &AppWindow, prefs: &std::collections::BTreeMap<String, St
     wm.set_show_recent(b("nx_recent", true));
     wm.set_snap_on(b("nx_snap", true));
     wm.set_home_widgets(b("nx_widgets", true));
-    wm.set_glass(b("nx_glass", true));
+    wm.set_glass(!speed && b("nx_glass", true));
+    wm.set_pill_on(b("nx_pill", true));
+    wm.set_corners(match o("nx_corners") { "Small" => 16.0, "Medium" => 26.0, "Large" => 38.0, _ => 0.0 });
     wm.set_desk_auto(b("nx_deskauto", true));
     wm.set_lock_widgets(b("nx_lockwidgets", true));
     wm.set_home_labels(b("nx_labels", true));
