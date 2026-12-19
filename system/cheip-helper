@@ -781,12 +781,75 @@ case "${1:-}" in
 			*) echo "uso: app add|del PKG" >&2; exit 2 ;;
 		esac
 		;;
+	cast)
+		# NOXEN Screen Cast: the receivers, and the firewall ports they need
+		# while one runs (runtime rules only, marked noxen-cast, gone at
+		# Stop or at the next boot)
+		castport() { nft insert rule inet filter input "$@" accept comment noxen-cast 2>/dev/null; }
+		castclose() {
+			nft -a list chain inet filter input 2>/dev/null | sed -n 's/.*comment "noxen-cast".*# handle \([0-9]*\).*/\1/p' | while read h; do
+				nft delete rule inet filter input handle "$h"
+			done
+		}
+		case "${2:-}" in
+			install)
+				for try in 1 2; do
+					nice -n 10 apk add scrcpy android-tools uxplay avahi miraclecast openssl gst-plugins-bad > /run/cheip-cast.log 2>&1 && exit 0
+					apk update >> /run/cheip-cast.log 2>&1
+				done
+				exit 1
+				;;
+			pc-open)
+				castclose
+				castport tcp dport 8443
+				;;
+			airplay-open)
+				castclose
+				rc-service avahi-daemon start > /dev/null 2>&1
+				castport udp dport 5353
+				castport tcp dport '{ 7000, 7001, 7100 }'
+				castport udp dport '{ 6000, 6001, 7011 }'
+				;;
+			miracast-start)
+				command -v miracle-wifid > /dev/null || exit 1
+				castclose
+				castport tcp dport 7236
+				castport udp dport '{ 1991, 5353 }'
+				# the Wi-Fi chip goes to Wi-Fi Direct: NetworkManager lets it go
+				nmcli device set wlan0 managed no > /dev/null 2>&1
+				( setsid miracle-wifid > /run/cheip-miracast.log 2>&1 & )
+				sleep 3
+				L=$(miracle-sinkctl list 2>/dev/null | awk '/wlan0/ {print $1; exit}')
+				[ -n "$L" ] || { nmcli device set wlan0 managed yes > /dev/null 2>&1; pkill -f miracle-wifid; castclose; exit 1; }
+				mkfifo /run/cheip-miracast.in 2>/dev/null
+				( setsid sh -c "tail -f /run/cheip-miracast.in | miracle-sinkctl >> /run/cheip-miracast.log 2>&1" & )
+				printf 'set-friendly-name %s NOXEN-Tablet\nset-managed %s yes\nrun %s\n' "$L" "$L" "$L" > /run/cheip-miracast.in
+				;;
+			miracast-stop)
+				pkill -f miracle-sinkctl; pkill -f "tail -f /run/cheip-miracast.in"; pkill -f miracle-wifid
+				rm -f /run/cheip-miracast.in
+				nmcli device set wlan0 managed yes > /dev/null 2>&1
+				castclose
+				;;
+			close) castclose ;;
+			*) echo "uso: cast install|pc-open|airplay-open|miracast-start|miracast-stop|close" >&2; exit 2 ;;
+		esac
+		;;
 	linux)
 		# Linux apps from the Store: only the curated ones (linux_apps.rs),
 		# installed from the system's own repositories. Progress for the shell
+		# NOXEN: any app of the repositories can be added (a plain package
+		# name, nothing else); only the curated ones and the ones the Store
+		# added can be removed, never a package of the system
+		L=/var/lib/cheip/store-linux
 		case "${3:-}" in
 			amberol|foliate|tuba|dialect|gnome-text-editor|gnome-console|gnome-chess|loupe|gnome-weather|gnome-sudoku|gnome-mines|warp|flare|dino|komikku|solanum) ;;
-			*) echo "not a Store app: ${3:-}" >&2; exit 2 ;;
+			*)
+				printf '%s' "${3:-}" | grep -Eq '^[a-z0-9][a-z0-9._+-]{0,78}$' || { echo "not a package name: ${3:-}" >&2; exit 2; }
+				if [ "${2:-}" = del ] && ! grep -qx "$3" $L 2>/dev/null; then
+					echo "not added by the Store: $3" >&2; exit 2
+				fi
+				;;
 		esac
 		P=/run/cheip-linux-$3
 		case "${2:-}" in
@@ -799,14 +862,17 @@ case "${1:-}" in
 					dialect) X="libspelling" ;;
 				esac
 				for try in 1 2 3; do
-					nice -n 10 apk add --progress-fd 3 "$3" $X 3>$P.progress >> $P.log 2>&1 && apk info -e "$3" >/dev/null && exit 0
+					if nice -n 10 apk add --progress-fd 3 "$3" $X 3>$P.progress >> $P.log 2>&1 && apk info -e "$3" >/dev/null; then
+						mkdir -p /var/lib/cheip; grep -qx "$3" $L 2>/dev/null || echo "$3" >> $L
+						exit 0
+					fi
 					apk update >> $P.log 2>&1
 					sleep 5
 				done
 				exit 1
 				;;
 			del)
-				apk del "$3" > $P.log 2>&1
+				apk del "$3" > $P.log 2>&1 && { grep -vx "$3" $L > $L.new 2>/dev/null; mv -f $L.new $L 2>/dev/null; true; }
 				;;
 			*) echo "uso: linux add|del PKG" >&2; exit 2 ;;
 		esac

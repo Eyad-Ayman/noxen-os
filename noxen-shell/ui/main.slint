@@ -4,12 +4,14 @@ import { LockScreen, SwitcherScreen } from "screens.slint";
 // NOXEN tablet interface
 import { Wm, Perf, WinItem, NoxIcons, LibCat, WPos, WKind } from "noxen/wm.slint";
 import { WinG, WinProg, WindowsApp } from "noxen/windows.slint";
+import { CastG, CastApp } from "noxen/cast.slint";
 import { NoxHome, AppLibrary, AppMenu } from "noxen/home.slint";
 import { ControlCenter, NotifCenter, PerfHud } from "noxen/control.slint";
 import { MultiDots, MultiMenu, AppPicker, SplitDivider, SplitPane, SlideOver, OverTab } from "noxen/multitask.slint";
 import { DesktopScreen } from "noxen/desktop.slint";
 import { LivePill } from "noxen/island.slint";
 export { Wm, Perf, WinItem, NoxIcons, LibCat, WinG, WinProg, WPos, WKind }
+export { CastG }
 import { CalendarApp, NotesApp, CameraApp, WlView } from "apps.slint";
 import { BrowserApp } from "browser.slint";
 import { FilesApp } from "files.slint";
@@ -122,7 +124,7 @@ export component AppWindow inherits Window {
     // clock and battery updates cost almost nothing (0.6.0 kept redrawing
     // the whole interface behind it: battery drain while locked)
     property <bool> awake: !Shell.screen-off;
-    property <bool> system-app: Shell.app-id == "calendar" || Shell.app-id == "notes" || Shell.app-id == "camera" || Shell.app-id == "settings" || Shell.app-id == "browser" || Shell.app-id == "files" || Shell.app-id == "clock" || Shell.app-id == "calculator" || Shell.app-id == "store" || Shell.app-id == "weather" || Shell.app-id == "music" || Shell.app-id == "radio" || Shell.app-id == "mail" || Shell.app-id == "maps" || Shell.app-id == "code" || Shell.app-id == "windows";
+    property <bool> system-app: Shell.app-id == "calendar" || Shell.app-id == "notes" || Shell.app-id == "camera" || Shell.app-id == "settings" || Shell.app-id == "browser" || Shell.app-id == "files" || Shell.app-id == "clock" || Shell.app-id == "calculator" || Shell.app-id == "store" || Shell.app-id == "weather" || Shell.app-id == "music" || Shell.app-id == "radio" || Shell.app-id == "mail" || Shell.app-id == "maps" || Shell.app-id == "code" || Shell.app-id == "windows" || Shell.app-id == "cast";
 
     // Avanzamento del gesto di chiusura (0 = app intera, 1 = scheda piccola)
     property <float> drag-p: min(1, max(0, Shell.close-drag / 420px));
@@ -357,6 +359,7 @@ export component AppWindow inherits Window {
             if Shell.app-id == "settings": SettingsApp { }
             if Shell.app-id == "clock": ClockApp { }
             if Shell.app-id == "windows": WindowsApp { }
+            if Shell.app-id == "cast": CastApp { }
             if Shell.app-id == "calculator" && !Shell.wl-app: CalculatorApp { }
             // An Android app is drawn by WlView above; this old placeholder
             // was painted over it (K-9 Mail showed "windows arrive when the

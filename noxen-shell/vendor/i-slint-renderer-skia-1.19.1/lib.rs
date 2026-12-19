@@ -404,6 +404,24 @@ impl Default for DirtyRegionDebugMode {
     }
 }
 
+/// Cheip OS: partial rendering also with a rendering notifier that draws
+/// nothing (the shell's frame counter)
+pub static CHEIP_PARTIAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Cheip OS: the next frame is drawn whole (an app window's texture changed
+/// in place, which the dirty tracking cannot see)
+static CHEIP_FULL_NEXT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Cheip OS: redraw only what changed even with the shell's frame counter on
+pub fn cheip_partial(on: bool) {
+    CHEIP_PARTIAL.store(on, std::sync::atomic::Ordering::Relaxed);
+    CHEIP_FULL_NEXT.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Cheip OS: draw the whole window next frame
+pub fn cheip_full_redraw() {
+    CHEIP_FULL_NEXT.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 fn create_partial_renderer_state(
     maybe_surface: Option<&dyn Surface>,
 ) -> Option<PartialRenderingState> {
@@ -857,6 +875,17 @@ impl SkiaRenderer {
             let mut partial_renderer;
             let mut dirty_region_to_visualize = None;
 
+            // Cheip OS: a whole frame when asked for, or when the window size
+            // changed (turned) since the last one
+            thread_local! { static LAST_SIZE: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0.0, 0.0)) }; }
+            let size_now = (logical_window_size.width, logical_window_size.height);
+            let resized = LAST_SIZE.with(|l| l.replace(size_now)) != size_now;
+            if (CHEIP_FULL_NEXT.swap(false, std::sync::atomic::Ordering::Relaxed) || resized)
+                && let Some(p) = self.partial_rendering_state()
+            {
+                p.force_screen_refresh();
+                *self.dirty_region_history.borrow_mut() = Default::default();
+            }
             if let Some(partial_rendering_state) = self.partial_rendering_state() {
                 partial_renderer =
                     partial_rendering_state.create_partial_renderer(skia_item_renderer);
@@ -1039,7 +1068,13 @@ impl SkiaRenderer {
 
     fn partial_rendering_state(&self) -> Option<&PartialRenderingState> {
         // We don't know where the application might render to, so disable partial rendering.
-        if self.has_rendering_notifier.get() { None } else { self.partial_rendering_state.as_ref() }
+        // Cheip OS: the shell's notifier only counts frames and draws
+        // nothing, so it may keep partial rendering (cheip_partial)
+        if self.has_rendering_notifier.get() && !CHEIP_PARTIAL.load(std::sync::atomic::Ordering::Relaxed) {
+            None
+        } else {
+            self.partial_rendering_state.as_ref()
+        }
     }
 }
 

@@ -53,7 +53,8 @@ fn apply(ui: &AppWindow, mode: i32, save: bool) {
             BEFORE.with(|b| b.set(Some((theme.get_lite(), sys.get_no_wallpaper()))));
         }
         theme.set_lite(true);
-        sys.set_no_wallpaper(true);
+        // NOXEN: the wallpaper stays (the screen redraws only what changed,
+        // so a still picture costs nothing while you use it)
     } else if let Some((lite, nowp)) = BEFORE.with(|b| b.take()) {
         theme.set_lite(lite);
         sys.set_no_wallpaper(nowp);
@@ -79,6 +80,44 @@ fn apply(ui: &AppWindow, mode: i32, save: bool) {
             std::thread::spawn(move || {
                 crate::system::helper(&["speed", name]);
             });
+        }
+    }
+}
+
+thread_local! {
+    /// the light look was turned on by the heat (not by you)
+    static HOT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Thermal Intelligence (release spec): hot, the effects get lighter (no
+/// blur, no shadows) until the tablet cools; your own choice comes back.
+/// Looked at every 30 s by the clock, only while the screen is on
+pub fn thermal_check(ui: &AppWindow) {
+    let batt = std::fs::read_dir("/sys/class/power_supply")
+        .ok()
+        .and_then(|d| d.flatten().map(|e| e.path().join("temp")).find(|p| p.exists()))
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|v| v.trim().parse::<f32>().ok())
+        .map(|v| v / 10.0);
+    let cpu = (0..8)
+        .filter_map(|z| std::fs::read_to_string(format!("/sys/class/thermal/thermal_zone{z}/temp")).ok())
+        .filter_map(|v| v.trim().parse::<f32>().ok())
+        .map(|v| v / 1000.0)
+        .fold(None, |m: Option<f32>, v| Some(m.map_or(v, |m| m.max(v))));
+    let hot = batt.is_some_and(|t| t >= 42.0) || cpu.is_some_and(|t| t >= 78.0);
+    let cool = batt.is_none_or(|t| t < 39.0) && cpu.is_none_or(|t| t < 68.0);
+    let theme = ui.global::<Theme>();
+    let was = HOT.with(|h| h.get());
+    if hot && !was && !theme.get_lite() {
+        HOT.with(|h| h.set(true));
+        theme.set_lite(true);
+        crate::controller::toast(ui, "The tablet is warm: lighter effects until it cools");
+    } else if was && cool {
+        HOT.with(|h| h.set(false));
+        // it was off before the heat (it is only turned on when off):
+        // off again, unless Ultra Lite was chosen meanwhile
+        if ui.global::<Perf>().get_mode() != 3 {
+            theme.set_lite(false);
         }
     }
 }

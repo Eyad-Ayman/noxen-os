@@ -493,6 +493,9 @@ fn send_shown(f: impl FnOnce(u32) -> ToWl) {
 
 fn on_event(ui: &AppWindow, ev: ToUi) {
     let g = ui.global::<Shell>();
+    // an app window's picture may change in place (same GPU texture): the
+    // next frame is drawn whole, not only what the shell itself changed
+    i_slint_renderer_skia::cheip_full_redraw();
     match ev {
         ToUi::Opened { id, app_id, .. } => {
             let mut show = false;
@@ -513,6 +516,9 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
                     .or_else(|| if lower.is_empty() { PRELOAD.lock().ok().and_then(|mut p| p.take()).map(|a| a.to_string()) } else { None })
                     // NOXEN: a Windows program (Wine names its windows after the .exe)
                     .or_else(|| if lower.ends_with(".exe") || lower.contains("wine") { w.pending_extra.iter().find(|p| p.starts_with("wine:")).cloned() } else { None })
+                    // NOXEN Screen Cast: scrcpy's window, UxPlay's picture
+                    .or_else(|| if lower.contains("scrcpy") { w.pending_extra.iter().find(|p| *p == "cast:phone").cloned() } else { None })
+                    .or_else(|| if lower.contains("uxplay") || lower.contains("gstreamer") || lower.is_empty() { w.pending_extra.iter().find(|p| *p == "cast:airplay").cloned() } else { None })
                     .or_else(|| w.pending.clone().filter(|p| lower.is_empty() || !p.contains('.') || lower.contains(&p.to_lowercase())));
                 if let Some(app) = app {
                     if !w.windows.contains_key(&app) {

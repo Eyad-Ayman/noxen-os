@@ -39,6 +39,18 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     noxen_shell::controller::display_size_env();
+    // NOXEN: redraw only what changed (a clock tick no longer repaints the
+    // whole wallpaper). ~/.config/cheip/no-partial turns it off
+    #[cfg(feature = "native")]
+    {
+        let off = std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join(".config/cheip/no-partial").exists()).unwrap_or(false);
+        if !off {
+            if std::env::var_os("SLINT_SKIA_PARTIAL_RENDERING").is_none() {
+                std::env::set_var("SLINT_SKIA_PARTIAL_RENDERING", "1");
+            }
+            i_slint_renderer_skia::cheip_partial(true);
+        }
+    }
     let ui = AppWindow::new()?;
     // Which renderer really runs: SLINT_BACKEND asks, the GPU adapter answers
     // in CHEIP_RENDERER (it falls back to the CPU when the GPU path fails)

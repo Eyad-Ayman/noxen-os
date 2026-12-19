@@ -19,7 +19,9 @@ export component Wallpaper inherits Rectangle {
         transform-scale: Theme.depth ? root.zoom : 1;
         animate transform-scale { duration: Theme.calm ? 200ms : 520ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1); }
     }
-    Rectangle { background: #000000.with-alpha(min(0.9, root.dim + Theme.wp-dim)); animate background { duration: Theme.slow; } }
+    // the veil only when there is one: a clear one still cost a whole-screen blend
+    property <float> veil: min(0.9, root.dim + Theme.wp-dim);
+    if root.veil > 0.004: Rectangle { background: #000000.with-alpha(root.veil); animate background { duration: Theme.slow; } }
 }
 
 // ---------- A notification: tap to open, the arrow to expand, drag sideways to remove ----------

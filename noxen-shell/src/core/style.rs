@@ -685,6 +685,7 @@ pub fn app_tone(id: &str) -> (Color, Color) {
         "code" => (0x2a3a5c, 0x8fd3ff),
         "terminal" => (0x2c2c2e, 0x30d158),
         "windows" => (0x3fa0ff, 0xffffff),
+        "cast" => (0xff7a59, 0xffffff),
         "remote" => (0x4f5f69, 0xffffff),
         "log" => (0x37474f, 0x80cbc4),
         _ => {
@@ -717,6 +718,7 @@ pub fn app_tone2(id: &str) -> Color {
         "code" => 0x0c1222,
         "terminal" => 0x0a0a0b,
         "windows" => 0x0f4fc0,
+        "cast" => 0xc2410c,
         "remote" => 0x1f2a30,
         "log" => 0x162026,
         _ => {

@@ -212,3 +212,162 @@ pub fn matches_app_id(app_id_lower: &str) -> Option<String> {
 pub fn progress_file(pkg: &str) -> PathBuf {
     Path::new("/run").join(format!("cheip-linux-{pkg}.progress"))
 }
+
+// ---- every graphical app in the system's repositories ----
+
+/// An app from the Alpine / postmarketOS repositories, found in the package
+/// index apk keeps on the tablet (no download to list them)
+#[derive(Clone, Debug)]
+pub struct RepoApp {
+    pub pkg: String,
+    pub desc: String,
+    /// installed size in bytes
+    pub size: u64,
+    /// "GTK", "Qt", "Game"
+    pub kind: &'static str,
+}
+
+static REPO: std::sync::Mutex<Option<(Vec<Option<std::time::SystemTime>>, Vec<RepoApp>)>> = std::sync::Mutex::new(None);
+static INSTALLED: std::sync::Mutex<Option<(Option<std::time::SystemTime>, std::collections::HashSet<String>)>> = std::sync::Mutex::new(None);
+
+pub fn repo_id(pkg: &str) -> String {
+    format!("linux.r.{pkg}")
+}
+
+/// A package name apk would take (no options, no paths)
+pub fn valid_pkg(p: &str) -> bool {
+    !p.is_empty() && p.len() < 80 && p.chars().next().map(|c| c.is_ascii_alphanumeric()).unwrap_or(false) && p.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '+' | '-'))
+}
+
+fn index_files() -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir("/var/cache/apk")
+        .map(|d| d.flatten().map(|e| e.path()).filter(|p| p.file_name().and_then(|n| n.to_str()).map(|n| n.starts_with("APKINDEX.") && n.ends_with(".tar.gz")).unwrap_or(false)).collect())
+        .unwrap_or_default();
+    v.sort();
+    v
+}
+
+/// The APKINDEX text inside one index file (signature, then a tar in gzip)
+#[cfg(feature = "native")]
+fn index_text(p: &Path) -> Option<String> {
+    let f = std::fs::File::open(p).ok()?;
+    let mut raw = Vec::new();
+    std::io::Read::read_to_end(&mut flate2::read::MultiGzDecoder::new(std::io::BufReader::new(f)), &mut raw).ok()?;
+    let mut at = 0usize;
+    while at + 512 <= raw.len() {
+        let h = &raw[at..at + 512];
+        if h.iter().all(|b| *b == 0) {
+            at += 512;
+            continue;
+        }
+        let name: String = h[..100].iter().take_while(|b| **b != 0).map(|b| *b as char).collect();
+        let size_s: String = h[124..136].iter().take_while(|b| **b != 0 && **b != b' ').map(|b| *b as char).collect();
+        let size = usize::from_str_radix(size_s.trim(), 8).unwrap_or(0);
+        let body = at + 512;
+        if name == "APKINDEX" {
+            return raw.get(body..body + size).map(|b| String::from_utf8_lossy(b).into_owned());
+        }
+        at = body + size.div_ceil(512) * 512;
+    }
+    None
+}
+#[cfg(not(feature = "native"))]
+fn index_text(_p: &Path) -> Option<String> {
+    None
+}
+
+/// Every graphical app the repositories offer, A to Z (read once, again
+/// only when apk updated its index). Slow the first time (a second on the
+/// tablet): call it off the interface thread
+pub fn repo_apps() -> Vec<RepoApp> {
+    let files = index_files();
+    let stamp: Vec<_> = files.iter().map(|f| std::fs::metadata(f).and_then(|m| m.modified()).ok()).collect();
+    if let Some((s, v)) = REPO.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        if *s == stamp {
+            return v.clone();
+        }
+    }
+    let mut map: std::collections::BTreeMap<String, RepoApp> = std::collections::BTreeMap::new();
+    for f in &files {
+        let Some(text) = index_text(f) else { continue };
+        for rec in text.split("\n\n") {
+            let (mut p, mut o, mut t, mut i, mut d) = ("", "", "", 0u64, "");
+            for l in rec.lines() {
+                match l.split_at_checked(2) {
+                    Some(("P:", v)) => p = v,
+                    Some(("o:", v)) => o = v,
+                    Some(("T:", v)) => t = v,
+                    Some(("I:", v)) => i = v.parse().unwrap_or(0),
+                    Some(("D:", v)) => d = v,
+                    _ => {}
+                }
+            }
+            // the app itself, not its libraries, plugins or translations
+            if p.is_empty() || p != o || !valid_pkg(p) {
+                continue;
+            }
+            if ["-dev", "-doc", "-lang", "-libs", "-dbg", "-static", "-tests", "-openrc"].iter().any(|s| p.ends_with(s))
+                || ["lib", "py3-", "perl-", "lua", "ruby-", "php", "font-", "gst-", "qt5-", "qt6-", "kf5", "kf6", "gtk", "mesa", "xf86-", "linux-"].iter().any(|s| p.starts_with(s))
+            {
+                continue;
+            }
+            // libraries and toolkits that pull in GTK or Qt are no apps
+            let low = t.to_lowercase();
+            if ["library", "toolkit", "bindings", "widgets for", "framework", " kit for", "plugin", "theme"].iter().any(|w| low.contains(w)) {
+                continue;
+            }
+            let has = |s: &str| d.split(' ').any(|x| x.starts_with(s));
+            let kind = if has("so:libSDL2-2.0.so") || has("so:libSDL3.so") {
+                "Game"
+            } else if has("so:libgtk-4.so") || has("so:libgtk-3.so") || has("so:libadwaita-1.so") {
+                "GTK"
+            } else if has("so:libQt5Widgets.so") || has("so:libQt6Widgets.so") || has("so:libQt6Quick.so") || has("so:libQt5Quick.so") {
+                "Qt"
+            } else {
+                continue;
+            };
+            map.entry(p.to_string()).or_insert(RepoApp { pkg: p.to_string(), desc: t.to_string(), size: i, kind });
+        }
+    }
+    let v: Vec<RepoApp> = map.into_values().collect();
+    *REPO.lock().unwrap_or_else(|e| e.into_inner()) = Some((stamp, v.clone()));
+    v
+}
+
+/// The list is already read (the Store can show it at once)
+pub fn repo_ready() -> bool {
+    REPO.lock().map(|g| g.is_some()).unwrap_or(false)
+}
+
+/// Packages installed on the system (apk's database)
+pub fn installed_set() -> std::collections::HashSet<String> {
+    let db = Path::new("/lib/apk/db/installed");
+    let m = std::fs::metadata(db).and_then(|m| m.modified()).ok();
+    let mut g = INSTALLED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((s, v)) = g.as_ref() {
+        if *s == m {
+            return v.clone();
+        }
+    }
+    let text = std::fs::read_to_string(db).unwrap_or_default();
+    let v: std::collections::HashSet<String> = text.lines().filter_map(|l| l.strip_prefix("P:")).map(|s| s.to_string()).collect();
+    *g = Some((m, v.clone()));
+    v
+}
+
+/// The desktop file an installed package brought (its home screen entry)
+pub fn repo_desktop(pkg: &str) -> Option<String> {
+    let text = std::fs::read_to_string("/lib/apk/db/installed").ok()?;
+    let rec = text.split("\n\n").find(|r| r.lines().any(|l| l == format!("P:{pkg}")))?;
+    let mut dir = "";
+    for l in rec.lines() {
+        if let Some(d) = l.strip_prefix("F:") {
+            dir = d;
+        } else if let Some(f) = l.strip_prefix("R:") {
+            if dir == "usr/share/applications" && f.ends_with(".desktop") {
+                return Some(f.trim_end_matches(".desktop").to_string());
+            }
+        }
+    }
+    None
+}

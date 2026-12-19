@@ -387,6 +387,12 @@ fn open_win(ui: &AppWindow, app: &str) {
 /// A Windows program (`app`: "wine:<path>") in a desktop window; the
 /// tablet goes to desktop mode for it. Its key; the caller starts it
 pub fn open_program(ui: &AppWindow, app: &str, name: &str) -> i32 {
+    open_waiting(ui, app, name, "Starting the Windows program… The first start takes a while")
+}
+
+/// A desktop window that waits for an outside program's window (Windows
+/// programs, Screen Cast), with what it says meanwhile
+pub fn open_waiting(ui: &AppWindow, app: &str, name: &str, waiting: &str) -> i32 {
     if ui.global::<Wm>().get_mode() != 1 {
         set_mode(ui, 1);
     }
@@ -399,7 +405,7 @@ pub fn open_program(ui: &AppWindow, app: &str, name: &str) -> i32 {
     set_win(key, |w| w.starting = true);
     edit(ui, key, |r| {
         r.wl = true;
-        r.status = crate::i18n::tr("Starting the Windows program… The first start takes a while").into();
+        r.status = crate::i18n::tr(waiting).into();
     });
     focus(ui, key);
     sync_extras(ui);
@@ -812,7 +818,7 @@ pub fn push_library(ui: &AppWindow, all: Vec<AppEntry>) {
             "notes" | "calendar" | "mail" | "files" | "calculator" | "clock" | "code" => 0,
             "browser" | "maps" | "weather" => 1,
             "music" | "radio" | "camera" => 2,
-            "settings" | "store" | "windows" => 3,
+            "settings" | "store" | "windows" | "cast" => 3,
             _ if id.starts_with("web:") => 1,
             _ if id.starts_with("linux.") => 5,
             _ if e.android => 4,

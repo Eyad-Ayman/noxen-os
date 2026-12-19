@@ -19,6 +19,7 @@ import { CodeApp } from "../apps/code/app.slint";
 import { StatusBar, CheipLoader, Icon } from "../components.slint";
 import { Wm, WinItem } from "wm.slint";
 import { WindowsApp } from "windows.slint";
+import { CastApp } from "cast.slint";
 
 // An outside app's picture in a window, and the touches back to it
 export component WlSurface inherits Rectangle {
@@ -97,6 +98,7 @@ export component AppBody inherits Rectangle {
     if !root.win.wl && root.app == "clock": ClockApp { }
     if !root.win.wl && root.app == "calculator": CalculatorApp { }
     if !root.win.wl && root.app == "windows": WindowsApp { }
+    if !root.win.wl && root.app == "cast": CastApp { }
     if !root.win.wl && root.app == "maps": Rectangle {
         MapsApp { }
         StatusBar { y: 0; width: parent.width; }

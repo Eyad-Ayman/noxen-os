@@ -134,7 +134,7 @@ pub fn when(ts: i64, now: NaiveDateTime) -> String {
 }
 
 /// App di sistema: (id, nome, nel dock)
-pub const SYSTEM_APPS: [(&str, &str, bool); 17] = [
+pub const SYSTEM_APPS: [(&str, &str, bool); 18] = [
     ("browser", "Browser", true),
     ("files", "Files", true),
     ("notes", "Notes", true),
@@ -154,6 +154,8 @@ pub const SYSTEM_APPS: [(&str, &str, bool); 17] = [
     ("terminal", "Terminal", false),
     // NOXEN: Windows programs (Wine with Hangover)
     ("windows", "Windows Apps", false),
+    // NOXEN: another device's screen on the tablet
+    ("cast", "Screen Cast", false),
 ];
 
 /// Face unlock: start looking (the screen came on at a locked lock screen)
@@ -284,6 +286,7 @@ pub fn glyph(ui: &AppWindow, id: &str) -> SharedString {
         "code" => i.get_app_code(),
         "terminal" => ui.global::<crate::NoxIcons>().get_terminal(),
         "windows" => ui.global::<crate::NoxIcons>().get_window(),
+        "cast" => i.get_cast(),
         "linux.amberol" => i.get_music_f(),
         "linux.foliate" => i.get_doc_f(),
         "linux.tuba" => i.get_message_f(),
@@ -1749,14 +1752,30 @@ fn push_power(ui: &AppWindow, hw: &Hw) {
         Some(ma) => format!("Using {:.0} mA", ma.max(0.0)),
         None => String::new(),
     }.into());
-    s.set_bat_health(match p.health {
-        Some(h) => format!("{h}%"),
-        None => "Not reported by this battery".to_string(),
+    // the gauge's own figure, else the one NOXEN OS measured while charging
+    #[cfg(feature = "native")]
+    let learned = crate::bat_learn::health();
+    #[cfg(not(feature = "native"))]
+    let learned: Option<(i32, f64, usize)> = None;
+    #[cfg(feature = "native")]
+    let measuring = crate::bat_learn::measuring();
+    #[cfg(not(feature = "native"))]
+    let measuring: Option<f64> = None;
+    s.set_bat_health(match (p.health, learned, measuring) {
+        (Some(h), _, _) => format!("{h}%"),
+        (None, Some((h, full, n)), _) => format!("{h}% ({full:.0} mAh, measured over {n} charge{})", if n == 1 { "" } else { "s" }),
+        (None, None, Some(p0)) => format!("Measuring: keep the tablet on while it charges from {p0:.0}% to full"),
+        (None, None, None) => "Measured while charging: charge from under 60% to full with the tablet on".to_string(),
     }.into());
-    s.set_bat_cycles(match p.cycles {
-        Some(c) if p.cycles_counted => format!("{c:.1} since NOXEN OS was installed"),
-        Some(c) => format!("{c:.0}"),
-        None => String::new(),
+    #[cfg(feature = "native")]
+    let counted = crate::bat_learn::cycles();
+    #[cfg(not(feature = "native"))]
+    let counted: Option<f64> = None;
+    s.set_bat_cycles(match (p.cycles, counted) {
+        (Some(c), _) if !p.cycles_counted => format!("{c:.0}"),
+        (Some(c), _) => format!("{c:.1} since NOXEN OS was installed"),
+        (None, Some(c)) => format!("{c:.1} counted while charging"),
+        (None, None) => String::new(),
     }.into());
     clock_texts(ui, &hw.clocks);
     let saver = s.get_eco_on();
@@ -3715,6 +3734,10 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         ui.global::<Shell>().set_app_open(false);
         #[cfg(feature = "native")]
         crate::ctl_wl::hide(&ui);
+        #[cfg(feature = "native")]
+        if ui.global::<Shell>().get_app_id() == "cast" {
+            crate::cast::closed(&ui);
+        }
         push_recents(&ui, &s);
     }));
     shell.on_rotate_screen({
@@ -4354,6 +4377,8 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
     crate::wm::wire(ui);
     crate::perf::wire(ui);
     crate::windows::wire(ui);
+    #[cfg(feature = "native")]
+    crate::cast::wire(ui);
     ui.global::<Sys>().on_standby_pick(|id| {
         let Some(ui) = ui_handle() else { return };
         let Some(st) = shared() else { return };
@@ -4561,6 +4586,10 @@ pub fn start_timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
             thread_local! { static NL: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
             if NL.with(|t| { let n = t.get().wrapping_add(1); t.set(n); n % 30 == 1 }) {
                 update_night(&ui);
+                // and the heat (lighter effects while hot), screen on only
+                if !ui.global::<Shell>().get_screen_off() {
+                    crate::perf::thermal_check(&ui);
+                }
             }
             // frame rate overlay: the renderer's own measure (every 120 frames)
             let on = shared().map(|st| st.borrow().store.data.prefs.get("fps").map(|v| v == "1").unwrap_or(false)).unwrap_or(false);
@@ -4637,6 +4666,9 @@ pub fn start_timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
     v.push(crate::ctl_files::timer(ui, st));
     #[cfg(feature = "native")]
     v.push(crate::ctl_sleep::timer(ui, st));
+    // battery health measured while charging (its own thread)
+    #[cfg(feature = "native")]
+    crate::bat_learn::start();
     v
 }
 

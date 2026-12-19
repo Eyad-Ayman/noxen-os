@@ -94,5 +94,6 @@ export global Theme {
     in-out property <bool> calm: false;
     out property <duration> slow: self.calm ? 140ms : self.lite ? 240ms : 220ms;
     out property <duration> fast: self.calm ? 80ms : self.lite ? 120ms : 120ms;
-    out property <duration> spatial: self.calm ? 160ms : self.lite ? 260ms : 280ms;
+    // NOXEN motion tokens: 120-220 ms (release spec), never slower
+    out property <duration> spatial: self.calm ? 160ms : 220ms;
 }

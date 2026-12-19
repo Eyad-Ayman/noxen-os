@@ -64,6 +64,9 @@ pub mod ctl_sleep;
 #[cfg(feature = "native")]
 #[path = "system/face.rs"]
 pub mod face;
+#[cfg(feature = "native")]
+#[path = "system/bat_learn.rs"]
+pub mod bat_learn;
 #[path = "system/ctl_audio.rs"]
 pub mod ctl_audio;
 #[path = "system/sensorproxy.rs"]
@@ -157,6 +160,9 @@ pub mod apk;
 pub mod linux_apps;
 #[path = "apps/windows.rs"]
 pub mod windows;
+#[cfg(feature = "native")]
+#[path = "apps/cast.rs"]
+pub mod cast;
 #[path = "apps/media.rs"]
 pub mod media;
 #[path = "apps/player.rs"]

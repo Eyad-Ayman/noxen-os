@@ -117,6 +117,7 @@ fn has_update(a: &App, inst: &[String], codes: &HashMap<String, u64>) -> bool {
 
 /// One install at a time (1 GB of RAM): Install, Update and Update all queue here
 static QUEUE: std::sync::Mutex<std::collections::VecDeque<App>> = std::sync::Mutex::new(std::collections::VecDeque::new());
+static REPO_LOADING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static WORKER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn enqueue(app: App) {
@@ -265,7 +266,7 @@ pub fn push(ui: &AppWindow) {
                     glyph: glyph_for(c.pkg),
                     name: c.name.into(),
                     summary: c.summary.into(),
-                    category: c.category.into(),
+                    category: "Picked for touch".into(),
                     version: SharedString::default(),
                     size: SharedString::default(),
                     has_icon: icon.is_some(),
@@ -277,6 +278,48 @@ pub fn push(ui: &AppWindow) {
                 }
             })
             .collect();
+        // then every other graphical app the repositories offer, A to Z
+        let mut linux = linux;
+        let picked = linux.len();
+        if crate::linux_apps::repo_ready() {
+            let have = crate::linux_apps::installed_set();
+            let curated: Vec<&str> = crate::linux_apps::CURATED.iter().map(|c| c.pkg).collect();
+            for r in crate::linux_apps::repo_apps() {
+                if curated.contains(&r.pkg.as_str()) {
+                    continue;
+                }
+                let id = crate::linux_apps::repo_id(&r.pkg);
+                let inst = have.contains(&r.pkg);
+                let (action, busy, progress) = match st.busy.get(&id) {
+                    Some((t, p)) => (t.clone(), true, *p),
+                    None if inst => ("Open".to_string(), false, 0.0),
+                    None => ("Install".to_string(), false, 0.0),
+                };
+                linux.push(StoreItem {
+                    id: id.into(),
+                    glyph: match r.kind { "Game" => ic.get_star_f(), "Qt" => ic.get_apps_f(), _ => ic.get_code_f() },
+                    name: r.pkg.clone().into(),
+                    summary: r.desc.clone().into(),
+                    category: match r.kind { "Game" => "Games", "Qt" => "Qt and KDE apps", _ => "GTK and GNOME apps" }.into(),
+                    version: SharedString::default(),
+                    size: if r.size > 0 { size_text(r.size).into() } else { SharedString::default() },
+                    has_icon: false,
+                    icon: Image::default(),
+                    action: action.into(),
+                    busy,
+                    progress,
+                    fixed: false,
+                });
+            }
+            // one heading per kind: games, GTK, Qt, each A to Z
+            linux[picked..].sort_by(|a, b| a.category.cmp(&b.category).then_with(|| a.name.cmp(&b.name)));
+        } else if !REPO_LOADING.swap(true, std::sync::atomic::Ordering::Relaxed) {
+            std::thread::spawn(|| {
+                let _ = crate::linux_apps::repo_apps();
+                REPO_LOADING.store(false, std::sync::atomic::Ordering::Relaxed);
+                with_ui(push);
+            });
+        }
         g.set_linux(ModelRc::new(VecModel::from(linux.clone())));
         // the open app page follows its row (progress, Open after install)
         if g.get_detail_open() {
@@ -463,9 +506,14 @@ fn android_booted() -> bool {
 /// A Linux app from the Store: apk through the helper, progress from apk's
 /// own progress lines, the app on the home when it is done
 pub fn install_linux(pkg: &str) {
-    let Some(c) = crate::linux_apps::CURATED.iter().find(|c| c.pkg == pkg) else { return };
-    let id = crate::linux_apps::shell_id(c.pkg);
-    let (pkg, name) = (c.pkg.to_string(), c.name.to_string());
+    if !crate::linux_apps::valid_pkg(pkg) {
+        return;
+    }
+    let (id, name) = match crate::linux_apps::CURATED.iter().find(|c| c.pkg == pkg) {
+        Some(c) => (crate::linux_apps::shell_id(c.pkg), c.name.to_string()),
+        None => (crate::linux_apps::repo_id(pkg), pkg.to_string()),
+    };
+    let pkg = pkg.to_string();
     set_busy(&id, Some(("Downloading…".into(), 0.02)));
     controller::toast_any(&format!("Installing {name}"));
     controller::work_notif(&id, "store", &name, "Downloading…", Some(0.0));
@@ -496,7 +544,7 @@ pub fn install_linux(pkg: &str) {
     std::thread::spawn(move || {
         let ok = crate::system::helper(&["linux", "add", &pkg]);
         done.store(true, std::sync::atomic::Ordering::Relaxed);
-        let ok = ok && crate::linux_apps::CURATED.iter().any(|c| c.pkg == pkg && crate::linux_apps::installed(c));
+        let ok = ok && (crate::linux_apps::CURATED.iter().any(|c| c.pkg == pkg && crate::linux_apps::installed(c)) || crate::linux_apps::installed_set().contains(&pkg));
         set_busy(&id, None);
         if ok {
             controller::work_notif(&id, "store", &name, "Installed. Find it on the home screen", None);
@@ -515,15 +563,19 @@ pub fn install_linux(pkg: &str) {
 }
 
 pub fn uninstall_linux(id: &str) {
-    let Some(c) = crate::linux_apps::by_id(id) else { return };
-    let (id, pkg, name) = (id.to_string(), c.pkg.to_string(), c.name.to_string());
+    let (pkg, name) = match (crate::linux_apps::by_id(id), id.strip_prefix("linux.r.")) {
+        (Some(c), _) => (c.pkg.to_string(), c.name.to_string()),
+        (None, Some(p)) if crate::linux_apps::valid_pkg(p) => (p.to_string(), p.to_string()),
+        _ => return,
+    };
+    let id = id.to_string();
     set_busy(&id, Some(("Removing…".into(), 1.0)));
     controller::toast_any(&format!("Removing {name}"));
     #[cfg(feature = "native")]
     crate::ctl_wl::kill_app(&id);
     std::thread::spawn(move || {
         crate::system::helper(&["linux", "del", &pkg]);
-        let gone = !crate::linux_apps::CURATED.iter().any(|c| c.pkg == pkg && crate::linux_apps::installed(c));
+        let gone = !crate::linux_apps::CURATED.iter().any(|c| c.pkg == pkg && crate::linux_apps::installed(c)) && !crate::linux_apps::installed_set().contains(&pkg);
         // its private home goes with it (settings, logins, caches)
         if gone {
             if let Some(home) = std::env::var_os("HOME") {
@@ -770,6 +822,21 @@ pub fn open_detail(ui: &AppWindow, id: &str) {
         g.set_detail_open(true);
         return;
     }
+    if id.starts_with("linux.r.") {
+        push(ui);
+        let Some(item) = g.get_linux().iter().find(|a| a.id.as_str() == id) else { return };
+        let pkg = id.trim_start_matches("linux.r.");
+        g.set_detail_desc(format!("{}\n\nFrom the Alpine Linux repositories. Apps made for a computer may need a mouse or a keyboard; ones made for phones (GNOME, Plasma Mobile) work best by touch.", item.summary).into());
+        let size = if item.size.is_empty() { String::new() } else { format!("  ·  {}", item.size) };
+        g.set_detail_meta(format!("Linux app  ·  {pkg}{size}  ·  from the Alpine repositories, signed").into());
+        g.set_detail(item);
+        g.set_detail_perms(true);
+        g.set_perm_cam(crate::perms::allowed(id, "cam"));
+        g.set_perm_mic(crate::perms::allowed(id, "mic"));
+        g.set_detail_shots(ModelRc::default());
+        g.set_detail_open(true);
+        return;
+    }
     let app = ST.with(|st| st.borrow().cat.apps.iter().find(|a| a.id == id).cloned());
     let Some(app) = app else { return };
     push(ui);
@@ -964,6 +1031,21 @@ pub fn wire(ui: &AppWindow) {
                 ui.global::<crate::Shell>().invoke_open_app(id.clone(), w.width / 2.0 - 28.0, w.height / 2.0 - 28.0, 56.0);
             } else {
                 install_linux(c.pkg);
+            }
+            return;
+        }
+        if let Some(pkg) = id.strip_prefix("linux.r.") {
+            if crate::linux_apps::installed_set().contains(pkg) {
+                // its home screen entry (the desktop file it brought)
+                match crate::linux_apps::repo_desktop(pkg) {
+                    Some(stem) => {
+                        let w = ui.window().size().to_logical(ui.window().scale_factor());
+                        ui.global::<crate::Shell>().invoke_open_app(format!("linux.d.{stem}").into(), w.width / 2.0 - 28.0, w.height / 2.0 - 28.0, 56.0);
+                    }
+                    None => controller::toast(&ui, "This app has no window to open: find it in the Terminal"),
+                }
+            } else {
+                install_linux(pkg);
             }
             return;
         }

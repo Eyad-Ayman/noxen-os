@@ -1,6 +1,7 @@
 // Cheip Store: Android apps (search, app pages with screenshots), Linux apps
 // for touch, the Cheip apps (each with its page and version). Every size
 // follows the window width (any screen)
+import { ListView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { StoreG, StoreItem, Shell } from "data.slint";
 import { Icon, Icons, StatusBar, Title, PillButton, Segmented, EmptyState, Field, AppGear, CheipLoader, Switch } from "components.slint";
@@ -287,10 +288,10 @@ export component StoreApp inherits Rectangle {
         title: @tr("Nothing found");
         hint: @tr("Try another name or a category");
     }
-    if root.searching && StoreG.results.length > 0: Flickable {
+    // a list that makes only the rows on screen (a search can find a thousand)
+    if root.searching && StoreG.results.length > 0: ListView {
         x: root.lx; width: root.cw; y: root.top; height: root.height - root.top;
-        viewport-height: StoreG.results.length * 96px + 24px;
-        for it[i] in StoreG.results: AppRow { y: i * 96px; width: parent.width; item: it; }
+        for it[i] in StoreG.results: AppRow { item: it; }
     }
     // Apps: every app, with a heading per category
     // the three lists side by side: switching tab slides them
@@ -337,13 +338,20 @@ export component StoreApp inherits Rectangle {
             }
         }
     }
-    // Linux: light GTK apps from the system's own repositories
-    if !root.searching: Flickable {
+    // Linux: the picked touch apps, then every graphical app of the
+    // system's repositories (only the rows on screen are made)
+    if !root.searching: ListView {
         x: (1 - StoreG.tab) * root.cw; width: root.cw;
         animate x { duration: Shell.rotating ? 0ms : 340ms; easing: cubic-bezier(0.2, 0.9, 0.1, 1); }
         y: root.top; height: root.height - root.top;
-        viewport-height: 8px + StoreG.linux.length * 96px + 24px;
-        for it[i] in StoreG.linux: AppRow { y: 8px + i * 96px; width: parent.width; item: it; }
+        for it[i] in StoreG.linux: VerticalLayout {
+            if i == 0 || StoreG.linux[i - 1].category != it.category: Text {
+                height: 36px; x: 24px;
+                text: it.category; color: Theme.primary; font-family: Theme.body; font-size: 13px; font-weight: 700;
+                vertical-alignment: bottom;
+            }
+            AppRow { item: it; }
+        }
     }
     // System apps: made for this phone, updated with Cheip OS
     if !root.searching: Flickable {

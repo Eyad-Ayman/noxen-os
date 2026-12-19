@@ -1013,7 +1013,7 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
                 row(5, "speed:1", "Turbo", "Every core and the graphics at full speed, all the time. The fastest", "".into(), m == 1, 0.0),
                 row(5, "speed:0", "Balanced", "The speed follows what you do: fast when you need it, cooler at rest", "".into(), m == 0, 0.0),
                 row(5, "speed:2", "Battery Saver", "Lower clocks and 30 frames a second: the battery lasts much longer", "".into(), m == 2, 0.0),
-                row(5, "speed:3", "Ultra Lite", "Turbo speed and the lightest drawing: no blur, shadows or wallpaper picture", "".into(), m == 3, 0.0),
+                row(5, "speed:3", "Ultra Lite", "Turbo speed and the lightest drawing: no blur or shadows, your wallpaper stays", "".into(), m == 3, 0.0),
                 h("Tools"),
                 act("act:clean", "Free memory", if cleaned.is_empty() { "Close the apps in the background and clear the caches" } else { &cleaned }, i.get_restart()),
                 sw("p:nx_hud", "Performance meter", "Frames a second, processor clock, memory and temperature in a corner", p.get_hud()),
