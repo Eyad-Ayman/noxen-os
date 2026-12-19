@@ -251,7 +251,9 @@ pub fn save_custom(src: &std::path::Path, home: bool) -> Result<(), String> {
 pub fn find_pictures() -> Vec<std::path::PathBuf> {
     let home_dir = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
     let mut out: Vec<(std::time::SystemTime, std::path::PathBuf)> = Vec::new();
-    for d in ["Pictures", "Pictures/Screenshots", "Pictures/Camera", "Download", "Downloads", "DCIM", "DCIM/Camera", "Wallpapers"] {
+    for d in ["Pictures", "Pictures/Screenshots", "Pictures/Camera", "Download", "Downloads", "DCIM", "DCIM/Camera", "Wallpapers",
+        // the old Android storage (internal storage, ~/Storage)
+        "Storage/DCIM/Camera", "Storage/DCIM/Screenshots", "Storage/Pictures", "Storage/Pictures/Screenshots", "Storage/Download"] {
         let Ok(rd) = std::fs::read_dir(home_dir.join(d)) else { continue };
         for e in rd.flatten() {
             let p = e.path();

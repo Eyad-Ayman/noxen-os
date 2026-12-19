@@ -92,10 +92,27 @@ fn push_labels(ui: &AppWindow, s: &St) {
     c.set_has_flash(!cam.front && camera::torch_led().is_some());
 }
 
+/// A camera being opened on its own thread right now
+static STARTING: AtomicBool = AtomicBool::new(false);
+/// The last camera being closed on its own thread: the next one opens after it
+static CLOSING: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> = std::sync::Mutex::new(None);
+
+/// Opening and closing the sensor take up to a second each in libcamera:
+/// on the shell's own thread the screen froze while the camera opened and
+/// closed (14/12). Both run on threads of their own now
 fn stop_preview(s: &mut St) {
     af::cancel();
     if let Some(p) = s.preview.take() {
-        p.finish();
+        let prev = CLOSING.lock().ok().and_then(|mut c| c.take());
+        let h = std::thread::spawn(move || {
+            if let Some(h) = prev {
+                let _ = h.join();
+            }
+            p.finish();
+        });
+        if let Ok(mut c) = CLOSING.lock() {
+            *c = Some(h);
+        }
     }
 }
 
@@ -120,22 +137,57 @@ fn start_preview(ui: &AppWindow, s: &mut St) {
     s.ui_rot = crate::ctl_rotate::current();
     let rot = total_rot(&cam, s.ui_rot);
     ui.global::<Cam>().set_turn(rot as i32);
-    match Preview::start(&cam, rot, cam.front, None, on_frame) {
-        Ok(p) => {
-            s.preview = Some(p);
-            s.retry_at = None;
-            let c = ui.global::<Cam>();
-            c.set_message("".into());
-            if c.get_flash() == 2 && !cam.front {
-                camera::set_torch(true);
-            }
-        }
-        Err(e) => {
-            eprintln!("camera: {e}");
-            ui.global::<Cam>().set_message(format!("Camera not ready: {e}").into());
-            s.retry_at = Some(Instant::now() + Duration::from_secs(3));
-        }
+    if STARTING.swap(true, Ordering::AcqRel) {
+        return;
     }
+    std::thread::spawn(move || {
+        // the camera closed just before must be free first
+        if let Some(h) = CLOSING.lock().ok().and_then(|mut c| c.take()) {
+            let _ = h.join();
+        }
+        let r = Preview::start(&cam, rot, cam.front, None, on_frame);
+        let front = cam.front;
+        // a failed start's message only: the preview itself stays here when
+        // the app is gone (Preview is not handed across), it is let go below
+        let (p, err) = match r {
+            Ok(p) => (Some(p), None),
+            Err(e) => (None, Some(e)),
+        };
+        let keep = std::sync::Arc::new(std::sync::Mutex::new(p));
+        let k2 = keep.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            STARTING.store(false, Ordering::Release);
+            let Some(ui) = ui_handle() else { return };
+            let p = k2.lock().ok().and_then(|mut p| p.take());
+            ST.with(|st| {
+                let mut s = st.borrow_mut();
+                let c = ui.global::<Cam>();
+                match (p, err) {
+                    (Some(p), _) => {
+                        if let Some(old) = s.preview.replace(p) {
+                            s.preview = Some(old);
+                        } else {
+                            s.retry_at = None;
+                            c.set_message("".into());
+                            if c.get_flash() == 2 && !front {
+                                camera::set_torch(true);
+                            }
+                        }
+                        // the app may have closed meanwhile: the next tick
+                        // closes the camera again, on its thread
+                    }
+                    (None, Some(e)) => {
+                        eprintln!("camera: {e}");
+                        c.set_message(format!("Camera not ready: {e}").into());
+                        s.retry_at = Some(Instant::now() + Duration::from_secs(3));
+                    }
+                    _ => {}
+                }
+            });
+        });
+        // not taken by the interface (shell closing): closed here
+        drop(keep);
+    });
 }
 
 fn start_recording(ui: &AppWindow, s: &mut St) {
@@ -359,7 +411,7 @@ fn tick() {
             }
             return;
         }
-        if CAPTURING.load(Ordering::Acquire) || s.retry_at.is_some_and(|t| Instant::now() < t) {
+        if CAPTURING.load(Ordering::Acquire) || STARTING.load(Ordering::Acquire) || s.retry_at.is_some_and(|t| Instant::now() < t) {
             return;
         }
         start_preview(&ui, &mut s);
