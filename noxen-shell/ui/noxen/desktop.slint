@@ -55,8 +55,22 @@ component WinFrame inherits Rectangle {
     property <length> bw: root.win.max ? root.aw : root.win.w;
     property <length> bh: root.win.max ? root.ah : root.win.h;
     property <length> radius: root.win.max ? 0px : 14px;
+    // zoom and snap glide (only then: a window that is dragged follows the
+    // finger with no delay)
+    property <bool> glide: false;
+    animate bx, by, bw, bh { duration: root.glide ? (Theme.calm ? 160ms : 260ms) : 0ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1); }
+    glide-end := Timer { interval: 320ms; running: root.glide; triggered => { root.glide = false; } }
+    // opening: grows in from 92 %; minimising: shrinks and drops into the Dock
+    property <float> shown: 0;
+    init => { root.shown = 1; }
+    animate shown { duration: Theme.calm ? 140ms : 220ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1); }
+    property <float> mint: root.win.min ? 1 : 0;
+    animate mint { duration: Theme.calm ? 160ms : 280ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
+    visible: root.win.desk == Wm.desk && (!root.win.min || root.mint < 0.98);
+    opacity: root.shown * (1 - root.mint);
+    transform-scale: (0.92 + 0.08 * root.shown) * (1 - 0.75 * root.mint);
     x: root.bx + root.dx;
-    y: root.by + root.dy;
+    y: root.by + root.dy + root.mint * (root.sh - root.by - root.bh / 2);
     width: root.bw;
     height: root.bh;
     z: root.win.z;
@@ -83,9 +97,9 @@ component WinFrame inherits Rectangle {
                         // the screen's edges: left or right half, top maximises
                         let px = root.bx + root.dx + self.mouse-x + 72px;
                         let py = root.by + root.dy + self.mouse-y;
-                        if (Wm.snap-on && px < 8px) { Wm.snap-win(root.win.key, -1); }
-                        else if (Wm.snap-on && px > root.aw - 8px) { Wm.snap-win(root.win.key, 1); }
-                        else if (Wm.snap-on && py < 4px) { Wm.max-win(root.win.key); }
+                        if (Wm.snap-on && px < 8px) { root.glide = true; Wm.snap-win(root.win.key, -1); }
+                        else if (Wm.snap-on && px > root.aw - 8px) { root.glide = true; Wm.snap-win(root.win.key, 1); }
+                        else if (Wm.snap-on && py < 4px) { root.glide = true; Wm.max-win(root.win.key); }
                         else { Wm.move-win(root.win.key, Math.max(-root.bw + 120px, Math.min(root.aw - 120px, root.bx + root.dx)), Math.max(0px, Math.min(root.ah - 36px, root.by + root.dy))); }
                     }
                     root.dx = 0; root.dy = 0; root.moving = false;
@@ -97,7 +111,7 @@ component WinFrame inherits Rectangle {
                 root.dx = self.mouse-x - self.pressed-x;
                 root.dy = self.mouse-y - self.pressed-y;
             }
-            double-clicked => { Wm.max-win(root.win.key); }
+            double-clicked => { root.glide = true; Wm.max-win(root.win.key); }
         }
         // close, minimise, zoom: coloured on the window in front, the
         // symbols when the pointer is over them
@@ -107,7 +121,7 @@ component WinFrame inherits Rectangle {
                 x: 6px; spacing: 8px; alignment: start; padding-top: 11.5px; padding-bottom: 11.5px;
                 Light { tint: root.focused || lights.has-hover ? #ff5f57 : Theme.on-surface.with-alpha(0.22); show-glyph: lights.has-hover; glyph: "M2.5 2.5 L7.5 7.5 M7.5 2.5 L2.5 7.5"; tap => { Wm.close-win(root.win.key); } }
                 Light { tint: root.focused || lights.has-hover ? #febc2e : Theme.on-surface.with-alpha(0.22); show-glyph: lights.has-hover; glyph: "M2 5 L8 5"; tap => { Wm.min-win(root.win.key); } }
-                Light { tint: root.focused || lights.has-hover ? #28c840 : Theme.on-surface.with-alpha(0.22); show-glyph: lights.has-hover; glyph: root.win.max ? "M3 5 L7 5" : "M5 2 L5 8 M2 5 L8 5"; tap => { Wm.max-win(root.win.key); } }
+                Light { tint: root.focused || lights.has-hover ? #28c840 : Theme.on-surface.with-alpha(0.22); show-glyph: lights.has-hover; glyph: root.win.max ? "M3 5 L7 5" : "M5 2 L5 8 M2 5 L8 5"; tap => { root.glide = true; Wm.max-win(root.win.key); } }
             }
         }
     }
@@ -429,7 +443,6 @@ export component DesktopScreen inherits Rectangle {
     Rectangle {
         y: root.bar-h; height: root.ah;
         for w in Wm.wins: WinFrame {
-            visible: !w.min && w.desk == Wm.desk;
             win: w; sw: root.width; sh: root.height;
             aw: root.width; ah: root.ah;
         }

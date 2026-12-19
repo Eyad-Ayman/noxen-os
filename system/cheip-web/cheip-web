@@ -694,14 +694,14 @@ SEARCH_FULL = "https://duckduckgo.com/?q="
 # "browser not supported", 04/12)
 UA = (
     "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+    "(KHTML, like Gecko) Chrome/142.0.0.0 Mobile Safari/537.36"
 )
 # On a tablet (CHEIP_WEB_DESK=1, set by the shell, which then draws tabs on
 # top as a computer's browser does): Chrome on Linux, so sites send the
 # pages they make for computers
 UA_DESK = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    "(KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36"
 )
 DESK = os.environ.get("CHEIP_WEB_DESK") == "1"
 # YouTube on a tablet: its phone site even so. The computer site kept the
@@ -769,7 +769,8 @@ SOCK = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "cheip-web.sock")
 # back to them. Tabs survive a restart of the browser. On the Lumia (738 MB)
 # only the page on screen stays loaded: a second live page is a second web
 # process, around 100 MB, and swapping it made the whole phone slow
-LIVE_TABS = 1 if LOW_MEMORY else 2
+# NOXEN tablet (2 GB): three pages stay loaded
+LIVE_TABS = 1 if LOW_MEMORY else (2 if mem_total_mb() < 1700 else 3)
 TABS_FILE = os.path.join(DATA, "tabs.json")
 
 # Lite: the biggest ad and tracking networks. Each one is scripts,
@@ -995,10 +996,13 @@ class Engine(Gtk.ApplicationWindow):
         s.set_enable_smooth_scrolling(False)
         s.set_enable_back_forward_navigation_gestures(False)
         s.set_enable_webgl(False)
-        s.set_enable_webaudio(False)
+        # sound in web apps and games (Web Audio), not on the small phones
+        s.set_enable_webaudio(not LOW_MEMORY)
         s.set_enable_media_stream(False)
         s.set_enable_developer_extras(False)
-        s.set_enable_page_cache(False)
+        # Back and Forward show the page at once (kept in memory) when
+        # there is the room: on the 2 GB tablet
+        s.set_enable_page_cache(not LOW_MEMORY)
         s.set_media_playback_requires_user_gesture(self.lite)
         s.set_hardware_acceleration_policy(WebKit.HardwareAccelerationPolicy.ALWAYS if GPU else WebKit.HardwareAccelerationPolicy.NEVER)
         v.set_vexpand(True)
@@ -1491,6 +1495,17 @@ class Engine(Gtk.ApplicationWindow):
             v.evaluate_javascript("window.webkit.messageHandlers.cheip.postMessage(JSON.stringify({sel: String(window.getSelection())}))", -1, None, None, None, None, None)
         elif "unselect" in m:
             v.evaluate_javascript("window.getSelection().removeAllRanges()", -1, None, None, None, None, None)
+        elif "zoom" in m:
+            # text and page size: -1 smaller, 1 bigger, 0 back to 100 %
+            d = int(m["zoom"])
+            z = 1.0 if d == 0 else max(0.5, min(2.0, round(v.get_zoom_level() + 0.1 * d, 2)))
+            v.set_zoom_level(z)
+            self.send({"zoom": int(round(z * 100))})
+        elif "desktop_site" in m:
+            # the page asked again as a computer's (or a phone's) browser
+            s = v.get_settings()
+            s.set_user_agent(UA if s.get_user_agent() == UA_DESK else UA_DESK)
+            v.reload()
         elif "reload" in m:
             v.reload()
         elif "stop" in m:

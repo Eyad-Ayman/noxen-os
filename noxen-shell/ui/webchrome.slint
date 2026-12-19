@@ -274,6 +274,18 @@ export component WebMenu inherits Rectangle {
             MenuRow { icon: Icons.plus; label: @tr("Add to home screen"); enabled: WebG.url != ""; clicked => { WebG.menu-open = false; WebG.home-sheet = true; } }
             MenuRow { icon: Icons.home; label: @tr("Start page"); clicked => { WebG.menu-open = false; WebG.copy-link(); } }
             MenuRow { icon: Icons.tabs; label: @tr("Tabs"); clicked => { WebG.menu-open = false; WebG.tabs-open = true; } }
+            MenuRow { icon: Icons.devices; label: @tr("Request desktop or mobile site"); enabled: WebG.url != ""; clicked => { WebG.menu-open = false; WebG.desktop-site(); } }
+            // page zoom: smaller, the size (tap: back to 100 %), bigger
+            HorizontalLayout {
+                padding-left: 16px; padding-right: 16px; spacing: 8px; height: 64px;
+                BarRound { icon: Icons.expand-more; enabled: WebG.zoom-pct > 50; clicked => { WebG.zoom(-1); } }
+                Rectangle {
+                    height: 56px; border-radius: 28px; background: zt.pressed ? Theme.container-highest : Theme.container-high;
+                    Text { text: WebG.zoom-pct + " %"; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 600; }
+                    zt := TouchArea { clicked => { WebG.zoom(0); } }
+                }
+                BarRound { icon: Icons.expand-less; enabled: WebG.zoom-pct < 200; clicked => { WebG.zoom(1); } }
+            }
             MenuRow { icon: Icons.gear; label: @tr("Settings"); clicked => { WebG.menu-open = false; AppOpts.show("browser"); } }
         }
     }

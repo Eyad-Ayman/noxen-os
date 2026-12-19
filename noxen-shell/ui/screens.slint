@@ -6,14 +6,17 @@ import { Icon, Icons, StatusBar, Badge, AppIcon, Dot, RoundButton, PillButton, C
 // Sfondo con velo leggero per la leggibilita
 export component Wallpaper inherits Rectangle {
     in property <float> dim: 0;
+    in property <float> zoom: 1;
     clip: true;
     background: Style.amoled ? #000000 : transparent;
     if !Style.amoled && !Sys.no-wallpaper: Image {
         width: root.width; height: root.height;
         source: Style.wp-image;
         image-fit: cover;
+        transform-scale: Theme.depth ? root.zoom : 1;
+        animate transform-scale { duration: Theme.calm ? 200ms : 520ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1); }
     }
-    Rectangle { background: #000000.with-alpha(root.dim); animate background { duration: Theme.slow; } }
+    Rectangle { background: #000000.with-alpha(min(0.9, root.dim + Theme.wp-dim)); animate background { duration: Theme.slow; } }
 }
 
 // ---------- A notification: tap to open, the arrow to expand, drag sideways to remove ----------
@@ -459,6 +462,10 @@ export component LockScreen inherits Rectangle {
         root.pending = id; root.asking = true;
     }
     changed asking => { if (!root.asking) { root.peek = -1; } }
+    // the clock's colour (Settings > Themes & effects)
+    pure function ink(def: color) -> color {
+        return Theme.clock-tint == 1 ? Theme.primary : Theme.clock-tint == 2 ? #e5e7eb : Theme.clock-tint == 3 ? #818cf8 : def;
+    }
     // landscape (a turned phone, a tablet): the clock on the left half,
     // the media card, notifications and the lock on the right half
     property <bool> land: root.width > root.height;
@@ -484,7 +491,7 @@ export component LockScreen inherits Rectangle {
     property <length> px: (root.width - root.pw) / 2;
     property <length> iy: root.ny + (Audio.active && root.wl == 0px ? 120px : 0px);
 
-    Wallpaper { dim: (Style.wp-light ? 0 : 0.18) + 0.4 * root.p; }
+    Wallpaper { dim: (Style.wp-light ? 0 : 0.18) + 0.4 * root.p; zoom: 1.08 - 0.06 * root.p; }
 
     ta := TouchArea {
         clicked => { root.peek = -1; }
@@ -509,15 +516,15 @@ export component LockScreen inherits Rectangle {
             Text { opacity: root.fade;
                 x: 0; y: root.cy; width: root.lw; height: root.fs;
                 text: Sys.hours;
-                color: Style.wp-accent;
-                font-family: Theme.display; font-weight: 500; font-size: root.fs;
+                color: root.ink(Style.wp-accent);
+                font-family: Theme.clock-font; font-weight: Theme.clock-weight; font-size: root.fs;
                 horizontal-alignment: center; vertical-alignment: center;
             }
             Text { opacity: root.fade;
                 x: 0; y: root.cy + root.fs * 0.83; width: root.lw; height: root.fs;
                 text: Sys.minutes;
-                color: Style.wp-accent;
-                font-family: Theme.display; font-weight: 500; font-size: root.fs;
+                color: root.ink(Style.wp-accent);
+                font-family: Theme.clock-font; font-weight: Theme.clock-weight; font-size: root.fs;
                 horizontal-alignment: center; vertical-alignment: center;
             }
             // date, then weather and the next alarm
@@ -549,13 +556,13 @@ export component LockScreen inherits Rectangle {
             if !Style.wp-light: Text { opacity: root.fade * 0.35;
                 x: 0; y: root.gy + 34px + 4px; width: root.width; height: root.gfs * 1.1;
                 text: Sys.time; color: #000000;
-                font-family: Theme.display; font-weight: 500; font-size: root.gfs;
+                font-family: Theme.clock-font; font-weight: Theme.clock-weight; font-size: root.gfs;
                 horizontal-alignment: center; vertical-alignment: center;
             }
             Text { opacity: root.fade;
                 x: 0; y: root.gy + 34px; width: root.width; height: root.gfs * 1.1;
-                text: Sys.time; color: Style.wp-ink.with-alpha(0.86);
-                font-family: Theme.display; font-weight: 500; font-size: root.gfs;
+                text: Sys.time; color: root.ink(Style.wp-ink.with-alpha(0.86));
+                font-family: Theme.clock-font; font-weight: Theme.clock-weight; font-size: root.gfs;
                 horizontal-alignment: center; vertical-alignment: center;
             }
             if Clock.next-alarm != "" && root.wl == 0px && !root.wrow: HorizontalLayout {
@@ -1085,7 +1092,7 @@ export component HomeScreen inherits Rectangle {
     property <bool> covered: Shell.edit-mode || Shell.widget-picker || Sys.hero-sheet || Sys.w-style-sheet;
     changed covered => { if (root.covered) { root.close-menu(); } }
 
-    Wallpaper { dim: Shell.edit-mode || root.menu-index >= 0 ? 0.35 : (Theme.dark ? 0.12 : 0); }
+    Wallpaper { dim: Shell.edit-mode || root.menu-index >= 0 ? 0.35 : (Theme.dark ? 0.12 : 0); zoom: Shell.screen == ScreenId.lock ? 1.08 : 1; }
     // (the status bar is the shell's fixed one, drawn over the home and apps)
 
     // Colpo d'occhio: data e prossima sveglia

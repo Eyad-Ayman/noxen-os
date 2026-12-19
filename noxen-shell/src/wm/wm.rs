@@ -480,7 +480,14 @@ fn set_mode(ui: &AppWindow, mode: i32) {
         wm.set_focus_key(-1);
         g.set_screen(crate::ScreenId::Home);
         if let Some(a) = front {
-            g.invoke_open_app(a.into(), 0.0, 0.0, 60.0);
+            // after this call: whoever asked for tablet mode may still hold
+            // the shell state, and opening the app takes it too
+            let w = ui.as_weak();
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                if let Some(ui) = w.upgrade() {
+                    ui.global::<crate::Shell>().invoke_open_app(a.into(), 0.0, 0.0, 60.0);
+                }
+            });
         }
     }
     sync_extras(ui);
@@ -837,6 +844,26 @@ pub fn apply_prefs(ui: &AppWindow, prefs: &std::collections::BTreeMap<String, St
     let th = ui.global::<crate::Theme>();
     th.set_flat(!b("nx_shadows", false));
     th.set_calm(b("nx_motion", false));
+    th.set_depth(b("nx_depth", true));
+    let o = |k: &str| prefs.get(k).map(String::as_str).unwrap_or("");
+    let (body, display) = match o("nx_font") {
+        "Google Sans Rounded" => ("Google Sans Rounded", "Google Sans Rounded"),
+        "Droid Sans" => ("Droid Sans", "Droid Sans"),
+        "Droid Serif" => ("Droid Serif", "Droid Serif"),
+        _ => ("Google Sans Flex", "Google Sans Rounded"),
+    };
+    th.set_body(body.into());
+    th.set_display(display.into());
+    th.set_clock_font(match o("nx_clockfont") {
+        "Google Sans" => "Google Sans Flex",
+        "Serif" => "Droid Serif",
+        "Mono" => "JetBrains Mono",
+        "Droid Sans" => "Droid Sans",
+        _ => "Google Sans Rounded",
+    }.into());
+    th.set_clock_weight(match o("nx_clockweight") { "Regular" => 400, "Bold" => 700, _ => 500 });
+    th.set_clock_tint(match o("nx_clocktint") { "Accent" => 1, "Silver" => 2, "Indigo" => 3, _ => 0 });
+    th.set_wp_dim(match o("nx_dim") { "Light" => 0.15, "Strong" => 0.35, _ => 0.0 });
     let wm = ui.global::<Wm>();
     wm.set_multitask_on(b("nx_multitask", true));
     wm.set_show_recent(b("nx_recent", true));
@@ -869,7 +896,13 @@ pub fn pref_changed(ui: &AppWindow, k: &str, on: bool) {
     match k {
         "nx_desktop" => {
             AUTO.with(|a| a.set(false));
-            set_mode(ui, on as i32);
+            // Settings may hold the shell state here: switch right after
+            let w = ui.as_weak();
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                if let Some(ui) = w.upgrade() {
+                    set_mode(&ui, on as i32);
+                }
+            });
         }
         "nx_hud" => ui.global::<crate::Perf>().set_hud(on),
         _ => {}

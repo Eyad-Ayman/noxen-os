@@ -1616,19 +1616,78 @@ pub fn bt_scan(secs: u32) {
     let _ = btctl(&["--timeout", &t, "scan", "on"]);
 }
 
+/// One bluetoothctl session fed line by line: the scan stays on while the
+/// device is paired. A scan in its own bluetoothctl ends with it, and BlueZ
+/// forgets a found device 30 s later: tapping it after that failed with
+/// "Device not available"
+fn btctl_session(steps: &[(&str, u64)], total: u64) -> String {
+    use std::io::Write;
+    let mut cmd = Command::new("doas");
+    cmd.args(["-n", "/usr/libexec/cheip/cheip-helper", "btctl", "--agent", "NoInputNoOutput"]);
+    let Ok(mut child) = cmd.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn() else {
+        return String::new();
+    };
+    let mut stdin = child.stdin.take();
+    let mut out = child.stdout.take();
+    let reader = std::thread::spawn(move || {
+        let mut s = String::new();
+        if let Some(o) = out.as_mut() {
+            let _ = std::io::Read::read_to_string(o, &mut s);
+        }
+        s
+    });
+    let start = std::time::Instant::now();
+    for (line, wait) in steps {
+        if let Some(i) = stdin.as_mut() {
+            let _ = writeln!(i, "{line}");
+            let _ = i.flush();
+        }
+        std::thread::sleep(std::time::Duration::from_secs(*wait));
+        if start.elapsed().as_secs() > total {
+            break;
+        }
+    }
+    if let Some(i) = stdin.as_mut() {
+        let _ = writeln!(i, "quit");
+    }
+    drop(stdin);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while std::time::Instant::now() < deadline {
+        if let Ok(Some(_)) = child.try_wait() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    reader.join().unwrap_or_default()
+}
+
 /// Pair (no PIN, like headphones and speakers), trust and connect
 pub fn bt_pair(mac: &str) -> Result<(), String> {
-    let _ = btctl(&["pairable", "on"]);
-    let out = btctl(&["--agent", "NoInputNoOutput", "--timeout", "25", "pair", mac]);
-    if !out.contains("Pairing successful") && !out.contains("AlreadyExists") && !btctl(&["info", mac]).contains("Paired: yes") {
+    let pair = format!("pair {mac}");
+    let trust = format!("trust {mac}");
+    let connect = format!("connect {mac}");
+    let out = btctl_session(&[("power on", 1), ("pairable on", 0), ("scan on", 6), (&pair, 12), (&trust, 1), ("scan off", 1), (&connect, 10)], 40);
+    let info = btctl(&["info", mac]);
+    if !out.contains("Pairing successful") && !out.contains("AlreadyExists") && !info.contains("Paired: yes") {
         return Err("Pairing failed: put the device in pairing mode".into());
     }
-    let _ = btctl(&["trust", mac]);
+    if info.contains("Connected: yes") || out.contains("Connection successful") {
+        audio_route();
+        return Ok(());
+    }
     bt_connect(mac)
 }
 
 pub fn bt_connect(mac: &str) -> Result<(), String> {
-    let out = btctl(&["--timeout", "20", "connect", mac]);
+    let mut out = btctl(&["--timeout", "15", "connect", mac]);
+    if !out.contains("Connection successful") && !btctl(&["info", mac]).contains("Connected: yes") {
+        // a device that sleeps (headphones put back in the case) answers to
+        // a page only while it is seen: once more with the scan on
+        let c = format!("connect {mac}");
+        out = btctl_session(&[("power on", 1), ("scan on", 5), (&c, 10), ("scan off", 0)], 20);
+    }
     if out.contains("Connection successful") || btctl(&["info", mac]).contains("Connected: yes") {
         audio_route();
         Ok(())

@@ -397,7 +397,12 @@ fn note(t: &str) -> SRow {
 /// Valori a scelta: la riga mostra il valore e un tocco passa al successivo
 // (no lists without a row: Performance, USB mode, Private DNS, animation
 // scale and the old screen timeout list did nothing and are gone)
-const OPTIONS: [(&str, &[&str]); 12] = [
+const OPTIONS: [(&str, &[&str]); 17] = [
+    ("nx_font", &["Google Sans", "Google Sans Rounded", "Droid Sans", "Droid Serif"]),
+    ("nx_clockfont", &["Rounded", "Google Sans", "Serif", "Mono", "Droid Sans"]),
+    ("nx_clockweight", &["Medium", "Regular", "Bold"]),
+    ("nx_clocktint", &["Wallpaper", "Accent", "Silver", "Indigo"]),
+    ("nx_dim", &["Off", "Light", "Strong"]),
     ("nx_theme", &["NOXEN Obsidian", "Midnight", "Indigo Depth", "Graphite", "Paper"]),
     ("nx_accent", &["Indigo", "Wallpaper", "Blue", "Purple", "Pink", "Red", "Orange", "Yellow", "Green", "Teal", "Silver"]),
     ("nx_lockstyle", &["Glass", "Classic"]),
@@ -466,6 +471,11 @@ fn opt_title(k: &str) -> &'static str {
         "nx_lockstyle" => "Lock screen style",
         "nx_theme" => "Theme",
         "nx_accent" => "Accent colour",
+        "nx_font" => "Font",
+        "nx_clockfont" => "Clock font",
+        "nx_clockweight" => "Clock weight",
+        "nx_clocktint" => "Clock colour",
+        "nx_dim" => "Dim the wallpaper",
         "nx_desks" => "Desktops",
         _ => "Choose",
     }
@@ -914,6 +924,16 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
             val("opt:nx_theme", "Theme", &opt(st, "nx_theme")),
             val("opt:nx_accent", "Accent colour", &opt(st, "nx_accent")),
             note("A theme only swaps colours: none of them makes the tablet slower. Dark or light comes from the Dark theme switch in Control Center"),
+            h("Text"),
+            val("opt:nx_font", "Font", &opt(st, "nx_font")),
+            h("Lock screen clock"),
+            val("opt:nx_clockfont", "Clock font", &opt(st, "nx_clockfont")),
+            val("opt:nx_clockweight", "Clock weight", &opt(st, "nx_clockweight")),
+            val("opt:nx_clocktint", "Clock colour", &opt(st, "nx_clocktint")),
+            h("Wallpaper"),
+            nav("nav:style", "Choose wallpaper", "Obsidian Flow and Indigo Depth are new", i.get_palette_f()),
+            sw("p:nx_depth", "Wallpaper depth", "The wallpaper sits closer on the lock screen and settles back as you unlock", pb(st, "nx_depth", true)),
+            val("opt:nx_dim", "Dim the wallpaper", &opt(st, "nx_dim")),
             h("Effects"),
             sw("p:nx_shadows", "Shadows", "Soft shadows under panels, menus and windows. Off: flat, less work for the graphics", pb(st, "nx_shadows", false)),
             sw("p:nx_glass", "Transparency", "Panels, widgets and the Dock show a little of the wallpaper. Off: solid", pb(st, "nx_glass", true)),

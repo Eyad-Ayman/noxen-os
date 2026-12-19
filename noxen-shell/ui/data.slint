@@ -881,6 +881,10 @@ export global WebG {
     callback select(int);
     callback close(int);
     callback set-lite(bool);
+    // page zoom (percent) and the desktop / phone version of the site
+    in-out property <int> zoom-pct: 100;
+    callback zoom(int);
+    callback desktop-site();
     callback typed(string);
     callback copy-link();
     // bookmarks (a row under the address field) and the star in the menu
@@ -1091,12 +1095,12 @@ export global Style {
     // small copies for the picker: the eleven full ones decoded were 40 MB of
     // RAM; the chosen one alone comes from Rust (wp-image)
     in property <[image]> wallpapers: [
-        @image-url("wallpapers/thumbs/nebula.jpg"), @image-url("wallpapers/thumbs/aurora.jpg"), @image-url("wallpapers/thumbs/ember.jpg"), @image-url("wallpapers/thumbs/glacier.jpg"), @image-url("wallpapers/thumbs/graphite.jpg"), @image-url("wallpapers/thumbs/prism.jpg"), @image-url("wallpapers/thumbs/lagoon.jpg"), @image-url("wallpapers/thumbs/sunrise.jpg"), @image-url("wallpapers/thumbs/forest.jpg"), @image-url("wallpapers/thumbs/rose.jpg"), @image-url("wallpapers/thumbs/midnight.jpg")];
+        @image-url("wallpapers/thumbs/nebula.jpg"), @image-url("wallpapers/thumbs/aurora.jpg"), @image-url("wallpapers/thumbs/ember.jpg"), @image-url("wallpapers/thumbs/glacier.jpg"), @image-url("wallpapers/thumbs/graphite.jpg"), @image-url("wallpapers/thumbs/prism.jpg"), @image-url("wallpapers/thumbs/lagoon.jpg"), @image-url("wallpapers/thumbs/sunrise.jpg"), @image-url("wallpapers/thumbs/forest.jpg"), @image-url("wallpapers/thumbs/rose.jpg"), @image-url("wallpapers/thumbs/midnight.jpg"), @image-url("wallpapers/thumbs/obsidian.png"), @image-url("wallpapers/thumbs/depth.png")];
     // the chosen wallpaper, full size
     in property <image> wp-image;
     // the wallpaper blurred (glass behind the PIN pad and sheets)
     in property <image> wp-blur;
-    in property <[string]> wallpaper-names: ["Nebula", "Aurora", "Ember", "Glacier", "Graphite", "Prism", "Lagoon", "Sunrise", "Forest", "Rosé", "Midnight"];
+    in property <[string]> wallpaper-names: ["Nebula", "Aurora", "Ember", "Glacier", "Graphite", "Prism", "Lagoon", "Sunrise", "Forest", "Rosé", "Midnight", "Obsidian Flow", "Indigo Depth"];
     // 0 cerchio, 1 squircle, 2 cookie, 3 trifoglio, 4 sole
     in-out property <int> icon-shape: 2;
     // 0 a tema, 1 colori, 2 mono, 3 contorno

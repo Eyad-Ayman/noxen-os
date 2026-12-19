@@ -128,7 +128,7 @@ thread_local! {
 }
 
 /// The built-in wallpapers, full size, decoded only when chosen
-const WP_FILES: [&[u8]; 11] = [
+const WP_FILES: [&[u8]; 13] = [
     include_bytes!("../../ui/wallpapers/nebula.jpg"),
     include_bytes!("../../ui/wallpapers/aurora.jpg"),
     include_bytes!("../../ui/wallpapers/ember.jpg"),
@@ -140,6 +140,8 @@ const WP_FILES: [&[u8]; 11] = [
     include_bytes!("../../ui/wallpapers/forest.jpg"),
     include_bytes!("../../ui/wallpapers/rose.jpg"),
     include_bytes!("../../ui/wallpapers/midnight.jpg"),
+    include_bytes!("../../ui/wallpapers/obsidian.png"),
+    include_bytes!("../../ui/wallpapers/depth.png"),
 ];
 
 thread_local! {
@@ -153,7 +155,7 @@ fn full_wallpaper(wp: i32) -> slint::Image {
     if let Some(img) = FULL.with(|c| (c.borrow().0 == wp).then(|| c.borrow().1.clone())) {
         return img;
     }
-    let img = image::load_from_memory_with_format(WP_FILES[wp as usize], image::ImageFormat::Jpeg)
+    let img = image::load_from_memory(WP_FILES[wp as usize])
         .map(|i| {
             let i = i.to_rgba8();
             let (w, h) = i.dimensions();
@@ -285,7 +287,7 @@ fn ensure_seeds(ui: &AppWindow) {
 
 /// Colori e luminosita degli sfondi inclusi, calcolati in anticipo con lo
 /// stesso algoritmo (test print_wallpaper_seeds): niente lavoro all'avvio.
-const BUILTIN: [(&[u32], bool); 11] = [
+const BUILTIN: [(&[u32], bool); 13] = [
     // NOXEN OS wallpapers: their colours (accent first) and whether the top is light
     (&[0x6c3bff, 0xd43bff, 0x1a0b3d], false),
     (&[0x18e0a8, 0x2fb6ff, 0x041a1f], false),
@@ -298,6 +300,9 @@ const BUILTIN: [(&[u32], bool); 11] = [
     (&[0x3ec46d, 0x1f8a5b, 0x0f2a1a], false),
     (&[0xb79cff, 0xffa8d2, 0xfbe4f0], true),
     (&[0x5b6bff, 0x1a2350, 0x000000], false),
+    // NOXEN Obsidian Flow and Indigo Depth (the brand's own)
+    (&[0x6366f1, 0x818cf8, 0x08090d], false),
+    (&[0x6366f1, 0x2a2d6e, 0x11131a], false),
 ];
 
 fn wallpaper_seeds(ui: &AppWindow, wp: i32) -> Vec<Rgb> {

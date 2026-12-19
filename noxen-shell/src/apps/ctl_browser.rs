@@ -311,6 +311,21 @@ pub fn wire(ui: &AppWindow) {
     g.on_back(|| send(json!({ "back": 1 })));
     g.on_forward(|| send(json!({ "forward": 1 })));
     g.on_reload(|| send(json!({ "reload": 1 })));
+    g.on_zoom(|d| {
+        send(json!({ "zoom": d }));
+        // shown at once; the engine's answer has the same number
+        if let Some(ui) = controller::ui_handle() {
+            let w = ui.global::<WebG>();
+            let z = if d == 0 { 100 } else { (w.get_zoom_pct() + 10 * d).clamp(50, 200) };
+            w.set_zoom_pct(z);
+        }
+    });
+    g.on_desktop_site(|| {
+        send(json!({ "desktop_site": 1 }));
+        if let Some(ui) = controller::ui_handle() {
+            controller::toast(&ui, "Asking for the other version of the site");
+        }
+    });
     g.on_stop(|| send(json!({ "stop": 1 })));
     g.on_new_tab(|| {
         send(json!({ "new_tab": "" }));
