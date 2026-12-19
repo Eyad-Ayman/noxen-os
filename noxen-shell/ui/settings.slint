@@ -1124,7 +1124,7 @@ export component SettingsApp inherits Rectangle {
         if !Sys.tablet: ChoiceItem { label: @tr("Home grid"); value: Style.grid-rows > 0 ? Style.grid-cols + " x " + Style.grid-rows + " (columns x rows)" : Style.grid-cols + " columns"; clicked => { Settings.row-clicked("opt:gridcols"); } }
         if Sys.tablet: ChoiceItem { label: @tr("Home grid"); value: (Style.grid-land > 0 ? Style.grid-land + " columns" : "As many columns as fit") + (Sys.w-hero ? ", next to the big clock" : ""); clicked => { Settings.row-clicked("opt:gridtab"); } }
         ChoiceItem { last: true; label: @tr("Icon size"); value: Style.icon-size == 0 ? "Small" : Style.icon-size == 2 ? "Large" : "Normal"; clicked => { Settings.row-clicked("opt:iconsize"); } }
-        Header { text: @tr("   Wallpaper"); }
+        Header { text: @tr("   Lock screen wallpaper"); }
         Flickable {
             property <length> tw: Sys.tablet ? 132px : 84px;
             height: (Sys.tablet ? 84px : 124px) + 8px; content-width: Style.wallpapers.length * (self.tw + 8px) + 8px;
@@ -1135,6 +1135,31 @@ export component SettingsApp inherits Rectangle {
                 animate border-radius { duration: 380ms; easing: spring(0.3); }
                 Image { width: parent.width; height: parent.height; source: w; image-fit: cover; }
                 TouchArea { clicked => { Style.set-wallpaper(i); } }
+            }
+        }
+        // the home screen: the same picture, or one of its own
+        Header { text: @tr("   Home screen wallpaper"); }
+        Flickable {
+            property <length> tw: Sys.tablet ? 132px : 84px;
+            property <length> th: Sys.tablet ? 84px : 124px;
+            height: self.th + 8px; content-width: (Style.wallpapers.length + 1) * (self.tw + 8px) + 8px;
+            Rectangle {
+                x: 4px; y: 4px; width: parent.tw; height: parent.th;
+                border-radius: Style.home-wallpaper < 0 ? 28px : 16px; clip: true;
+                border-width: Style.home-wallpaper < 0 ? 3px : 0px; border-color: Theme.primary;
+                background: Theme.container-high;
+                animate border-radius { duration: 380ms; easing: spring(0.3); }
+                Image { width: parent.width; height: parent.height; source: Style.wallpapers[Style.wallpaper]; image-fit: cover; opacity: 0.45; }
+                Text { text: @tr("Same as lock"); color: Theme.on-surface; font-family: Theme.body; font-size: 13px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; width: parent.width - 12px; }
+                TouchArea { clicked => { Style.set-home-wallpaper(-1); } }
+            }
+            for w[i] in Style.wallpapers: Rectangle {
+                x: 4px + (i + 1) * (parent.tw + 8px); y: 4px; width: parent.tw; height: parent.th;
+                border-radius: i == Style.home-wallpaper ? 28px : 16px; clip: true;
+                border-width: i == Style.home-wallpaper ? 3px : 0px; border-color: Theme.primary;
+                animate border-radius { duration: 380ms; easing: spring(0.3); }
+                Image { width: parent.width; height: parent.height; source: w; image-fit: cover; }
+                TouchArea { clicked => { Style.set-home-wallpaper(i); } }
             }
         }
         Header { text: @tr("   Color palette"); }

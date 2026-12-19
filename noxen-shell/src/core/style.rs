@@ -150,6 +150,45 @@ thread_local! {
     static FULL_BLUR: RefCell<(i32, slint::Image)> = RefCell::new((-1, slint::Image::default()));
 }
 
+thread_local! {
+    /// the home screen's own wallpaper (-1: the lock screen's), and its picture
+    static HOME_WP: std::cell::Cell<i32> = const { std::cell::Cell::new(-1) };
+    static HOME_FULL: RefCell<(i32, slint::Image)> = RefCell::new((-1, slint::Image::default()));
+}
+
+/// The home screen wallpaper: the lock screen's picture (no second copy in
+/// memory) or one of its own, decoded once
+fn push_home(ui: &AppWindow) {
+    let g = ui.global::<Style>();
+    let hw = HOME_WP.with(|h| h.get());
+    g.set_home_wallpaper(hw);
+    if hw < 0 || hw == g.get_wallpaper() {
+        HOME_FULL.with(|c| *c.borrow_mut() = (-1, slint::Image::default()));
+        g.set_home_image(g.get_wp_image());
+        return;
+    }
+    let hw = hw.clamp(0, WP_FILES.len() as i32 - 1);
+    if let Some(img) = HOME_FULL.with(|c| (c.borrow().0 == hw).then(|| c.borrow().1.clone())) {
+        g.set_home_image(img);
+        return;
+    }
+    let img = image::load_from_memory(WP_FILES[hw as usize])
+        .map(|i| {
+            let i = i.to_rgba8();
+            let (w, h) = i.dimensions();
+            slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(i.as_raw(), w, h))
+        })
+        .unwrap_or_default();
+    HOME_FULL.with(|c| *c.borrow_mut() = (hw, img.clone()));
+    g.set_home_image(img);
+}
+
+/// Settings: the home screen's wallpaper (-1 the same as the lock screen)
+pub fn set_home_wp(ui: &AppWindow, hw: i32) {
+    HOME_WP.with(|h| h.set(hw));
+    push_home(ui);
+}
+
 fn full_wallpaper(wp: i32) -> slint::Image {
     let wp = wp.clamp(0, WP_FILES.len() as i32 - 1);
     if let Some(img) = FULL.with(|c| (c.borrow().0 == wp).then(|| c.borrow().1.clone())) {
@@ -436,6 +475,7 @@ pub fn apply(ui: &AppWindow, dark: bool, wp: i32, palette: i32, kind: i32) {
         }
     }
     g.set_wp_image(full);
+    push_home(ui);
     g.set_wp_blur(FULL_BLUR.with(|c| c.borrow().1.clone()));
     g.set_wp_ink(if light { Color::from_rgb_u8(0x1b, 0x1b, 0x1f) } else { Color::from_rgb_u8(255, 255, 255) });
     g.set_wp_accent(if amoled { hex(lumia(palette)) } else { col(if light { on_wp.on_primary_fixed_variant() } else { on_wp.primary_fixed() }) });

@@ -71,8 +71,9 @@ component WinFrame inherits Rectangle {
     transform-scale: (0.92 + 0.08 * root.shown) * (1 - 0.75 * root.mint);
     x: root.bx + root.dx;
     y: root.by + root.dy + root.mint * (root.sh - root.by - root.bh / 2);
-    width: root.bw;
-    height: root.bh;
+    // live size: the window follows the corner while it is dragged
+    width: root.bw + root.dw;
+    height: root.bh + root.dh;
     z: root.win.z;
     border-radius: root.radius;
     drop-shadow-blur: Theme.flat || root.win.max ? 0px : (root.focused ? 28px : 12px);
@@ -82,7 +83,7 @@ component WinFrame inherits Rectangle {
     clip: true;
     // the title bar
     Rectangle {
-        y: 0; height: 36px;
+        y: 0; height: 36px; width: root.width;
         background: root.focused ? Theme.container-high : Theme.container;
         Text {
             x: 80px; width: parent.width - 160px; text: root.win.name; vertical-alignment: center; horizontal-alignment: center; overflow: elide;
@@ -127,7 +128,7 @@ component WinFrame inherits Rectangle {
     }
     // the app (top room 0: the title bar is above it, no status bar)
     AppBody {
-        y: 36px; width: root.bw; height: root.bh - 36px;
+        y: 36px; width: root.bw + root.dw; height: root.bh + root.dh - 36px;
         win: root.win;
         wl-top: 0px;
     }
@@ -136,29 +137,37 @@ component WinFrame inherits Rectangle {
         y: 36px; height: root.bh - 36px;
         clicked => { Wm.focus(root.win.key); }
     }
-    // the corner: resize
+    // resize: the right edge, the bottom edge and the corner (bigger for
+    // a finger). The window grows live; the app gets its size on release
+    function size-to(w: length, h: length) {
+        root.sizing = true;
+        root.dw = Math.max(320px - root.bw, Math.min(root.aw - root.bx - root.bw, w));
+        root.dh = Math.max(240px - root.bh, Math.min(root.ah - root.by - root.bh, h));
+    }
+    function size-done() {
+        if (!root.sizing) { return; }
+        Wm.resize-win(root.win.key, root.bw + root.dw, root.bh + root.dh);
+        root.dw = 0; root.dh = 0; root.sizing = false;
+    }
     if !root.win.max: TouchArea {
-        x: root.bw - 24px; y: root.bh - 24px; width: 24px; height: 24px;
+        x: root.bw - 10px; y: 36px; width: 20px; height: root.bh - 36px - 28px;
+        mouse-cursor: ew-resize;
+        moved => { root.size-to(self.mouse-x - self.pressed-x, 0px); }
+        pointer-event(e) => { if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { root.size-done(); } }
+    }
+    if !root.win.max: TouchArea {
+        x: 0; y: root.bh - 10px; width: root.bw - 28px; height: 20px;
+        mouse-cursor: ns-resize;
+        moved => { root.size-to(0px, self.mouse-y - self.pressed-y); }
+        pointer-event(e) => { if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { root.size-done(); } }
+    }
+    if !root.win.max: TouchArea {
+        x: root.bw - 32px; y: root.bh - 32px; width: 40px; height: 40px;
         mouse-cursor: nwse-resize;
-        moved => {
-            root.sizing = true;
-            root.dw = Math.max(320px - root.bw, self.mouse-x - self.pressed-x);
-            root.dh = Math.max(240px - root.bh, self.mouse-y - self.pressed-y);
-        }
-        pointer-event(e) => {
-            if ((e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) && root.sizing) {
-                Wm.resize-win(root.win.key, root.bw + root.dw, root.bh + root.dh);
-                root.dw = 0; root.dh = 0; root.sizing = false;
-            }
-        }
+        moved => { root.size-to(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y); }
+        pointer-event(e) => { if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { root.size-done(); } }
     }
-    // the new size while resizing: an outline only
-    if root.sizing: Rectangle {
-        x: 0; y: 0; width: root.bw + root.dw; height: root.bh + root.dh;
-        border-width: 2px; border-color: Theme.primary; border-radius: 14px;
-        background: Theme.primary.with-alpha(0.08);
-    }
-    if !root.win.max && !root.sizing: Rectangle {
+    if !root.win.max: Rectangle {
         border-width: 1px; border-radius: 14px; border-color: root.focused ? Theme.outline-variant : Theme.outline-variant.with-alpha(0.5);
     }
 }
@@ -437,7 +446,7 @@ export component DesktopScreen inherits Rectangle {
     // TASKBAR in wm.rs: 28 + 64 + 10 + 10)
     property <length> ah: root.height - root.bar-h - root.dock-h - 2 * root.dock-gap;
     property <int> menu: 0;
-    Wallpaper { width: root.width; height: root.height; }
+    Wallpaper { home: true; width: root.width; height: root.height; }
     // a tap on the empty desktop closes the menus
     TouchArea { clicked => { Wm.start-open = false; Shell.controls-open = false; root.menu = 0; } }
     Rectangle {

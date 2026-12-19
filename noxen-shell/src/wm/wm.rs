@@ -845,6 +845,10 @@ pub fn apply_prefs(ui: &AppWindow, prefs: &std::collections::BTreeMap<String, St
     th.set_flat(!b("nx_shadows", false));
     th.set_calm(b("nx_motion", false));
     th.set_depth(b("nx_depth", true));
+    let hw = prefs.get("nx_homewp").and_then(|v| v.parse::<i32>().ok()).unwrap_or(-1);
+    if hw != ui.global::<crate::Style>().get_home_wallpaper() || ui.global::<crate::Style>().get_home_image().size().width == 0 {
+        crate::style::set_home_wp(ui, hw);
+    }
     let o = |k: &str| prefs.get(k).map(String::as_str).unwrap_or("");
     let (body, display) = match o("nx_font") {
         "Google Sans Rounded" => ("Google Sans Rounded", "Google Sans Rounded"),

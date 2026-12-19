@@ -10,6 +10,11 @@
 # Wakes: power button (gpio-keys), cable plugged or pulled (sm5703-charger),
 # the alarm clock chip (s2mps15 RTC).
 # Not volume keys, not touch, and NOT the modem (no calls on this port yet).
+# NOXEN: not the Home key either (it woke the tablet in a bag or a hand:
+# 136 presses counted in one hour, 14/12), and Wi-Fi and Bluetooth are off
+# while asleep (s2idle keeps both chips on: 3-5 % an hour), back on at wake
+# up unless they were off before.
+#   /var/lib/cheip/sleep-keep-radios  Wi-Fi and Bluetooth stay on asleep
 #
 # /var/lib/cheip/no-sleep       never sleep
 # /var/lib/cheip/no-deep-sleep  sleep with the cores in WFI, not powered down
@@ -90,10 +95,25 @@ deep() {
 		[ "$(cat "$s/name" 2>/dev/null)" = cpu-sleep ] && echo "$1" > "$s/disable"
 	done
 }
+# the Home key: no wake-up while asleep (its interrupt off), back after
+KEYS=/sys/devices/platform/gpio-keys/disabled_keys
+home_off() { [ -w "$KEYS" ] && echo "$1" > "$KEYS" 2>/dev/null; }
+# radios that were on go off for the sleep, and only those come back
+radios=
+if [ ! -e /var/lib/cheip/sleep-keep-radios ]; then
+	for r in /sys/class/rfkill/rfkill*; do
+		case "$(cat "$r/type" 2>/dev/null)" in wlan|bluetooth) ;; *) continue ;; esac
+		[ "$(cat "$r/soft" 2>/dev/null)" = 0 ] || continue
+		echo 1 > "$r/soft" 2>/dev/null && radios="$radios $r"
+	done
+fi
+home_off 172
 [ -e /var/lib/cheip/no-deep-sleep ] || deep 0
 echo freeze > /sys/power/state
 status=$?
 deep 1
+home_off ""
+for r in $radios; do echo 0 > "$r/soft" 2>/dev/null; done
 slept=$(($(cat "$RTC/since_epoch") - before))
 echo 0 > "$RTC/wakealarm" 2>/dev/null
 note "awake after ${slept} s (status $status), battery $(cat /sys/class/power_supply/*/capacity 2>/dev/null | head -n 1)%"

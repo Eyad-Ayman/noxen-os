@@ -85,6 +85,11 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
             }));
         };
     }
+    g.on_set_home_wallpaper(with!(ui, st, |ui, s, i| {
+        s.store.data.prefs.insert("nx_homewp".into(), i.to_string());
+        s.store.save();
+        crate::style::set_home_wp(&ui, i);
+    }));
     setter!(on_set_theme, theme_mode, false);
     setter!(on_set_wallpaper, wallpaper, false);
     setter!(on_set_palette, palette, false);

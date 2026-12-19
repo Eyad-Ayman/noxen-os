@@ -1092,6 +1092,10 @@ export global Style {
     // 0 scuro, 1 chiaro, 2 automatico
     in-out property <int> theme-mode: 0;
     in-out property <int> wallpaper: 0;
+    // the home screen's own wallpaper: -1 the same as the lock screen
+    in-out property <int> home-wallpaper: -1;
+    in property <image> home-image;
+    callback set-home-wallpaper(int);
     // small copies for the picker: the eleven full ones decoded were 40 MB of
     // RAM; the chosen one alone comes from Rust (wp-image)
     in property <[image]> wallpapers: [

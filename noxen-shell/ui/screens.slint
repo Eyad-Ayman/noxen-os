@@ -7,11 +7,14 @@ import { Icon, Icons, StatusBar, Badge, AppIcon, Dot, RoundButton, PillButton, C
 export component Wallpaper inherits Rectangle {
     in property <float> dim: 0;
     in property <float> zoom: 1;
+    // home, desktop, recent apps: the home wallpaper (Settings can make it
+    // differ from the lock screen's)
+    in property <bool> home: false;
     clip: true;
     background: Style.amoled ? #000000 : transparent;
     if !Style.amoled && !Sys.no-wallpaper: Image {
         width: root.width; height: root.height;
-        source: Style.wp-image;
+        source: root.home ? Style.home-image : Style.wp-image;
         image-fit: cover;
         transform-scale: Theme.depth ? root.zoom : 1;
         animate transform-scale { duration: Theme.calm ? 200ms : 520ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1); }
@@ -1092,7 +1095,7 @@ export component HomeScreen inherits Rectangle {
     property <bool> covered: Shell.edit-mode || Shell.widget-picker || Sys.hero-sheet || Sys.w-style-sheet;
     changed covered => { if (root.covered) { root.close-menu(); } }
 
-    Wallpaper { dim: Shell.edit-mode || root.menu-index >= 0 ? 0.35 : (Theme.dark ? 0.12 : 0); zoom: Shell.screen == ScreenId.lock ? 1.08 : 1; }
+    Wallpaper { home: true; dim: Shell.edit-mode || root.menu-index >= 0 ? 0.35 : (Theme.dark ? 0.12 : 0); zoom: Shell.screen == ScreenId.lock ? 1.08 : 1; }
     // (the status bar is the shell's fixed one, drawn over the home and apps)
 
     // Colpo d'occhio: data e prossima sveglia
@@ -2660,7 +2663,7 @@ export component SwitcherScreen inherits Rectangle {
         return c - 1 >= 0 ? c - 1 : -1;
     }
 
-    Wallpaper { dim: 0.74; }
+    Wallpaper { home: true; dim: 0.74; }
     StatusBar { system: true; y: 0; width: parent.width; fg: #ffffff; }
 
     // cards back to front: the one in the centre is drawn last (on top)

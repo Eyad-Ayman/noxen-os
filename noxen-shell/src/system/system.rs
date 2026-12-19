@@ -1691,8 +1691,12 @@ pub fn bt_connect(mac: &str) -> Result<(), String> {
     if out.contains("Connection successful") || btctl(&["info", mac]).contains("Connected: yes") {
         audio_route();
         Ok(())
+    } else if btctl(&["info", mac]).contains("Icon: input-") {
+        // a mouse or keyboard asleep sends nothing: it connects by itself
+        // (paired and trusted) as soon as it wakes
+        Err("Move the mouse or press a key on it: it connects by itself when it wakes".into())
     } else {
-        Err("Could not connect".into())
+        Err("Could not connect: turn the device on, near the tablet".into())
     }
 }
 

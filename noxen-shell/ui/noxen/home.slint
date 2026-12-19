@@ -8,7 +8,7 @@
 // while the home is still
 
 import { Theme } from "../theme.slint";
-import { Sys, Shell, Style, AppEntry, Weather, Audio, Cal, Clock } from "../data.slint";
+import { Sys, Shell, Style, AppEntry, Weather, Audio, Cal, Clock, ScreenId } from "../data.slint";
 import { Icon, Icons, AppIcon, Dot } from "../components.slint";
 import { Wallpaper } from "../screens.slint";
 import { Wm, NoxIcons, LibCat, Perf } from "wm.slint";
@@ -377,7 +377,7 @@ export component NoxHome inherits Rectangle {
         return Math.min(root.n - 1, root.page * root.per + r * root.cols + c);
     }
 
-    Wallpaper { width: root.width; height: root.height; }
+    Wallpaper { home: true; width: root.width; height: root.height; zoom: Shell.screen == ScreenId.lock ? 1.08 : 1; }
 
     if root.wcol > 0px || root.wrow > 0px: Widgets {
         x: 24px; y: 28px + 24px;
