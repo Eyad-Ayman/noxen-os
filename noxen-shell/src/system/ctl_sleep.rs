@@ -34,6 +34,8 @@ const MAX_SECS: i64 = 3600;
 static ASLEEP: AtomicBool = AtomicBool::new(false);
 /// The helper came back: count the quiet time again from now
 static CAME_BACK: AtomicBool = AtomicBool::new(false);
+/// Sleeps refused in a row for a wake-up event being handled
+static BLOCKED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 /// Something of the shell's that sleep would stop
 fn busy(ui: &AppWindow, st: &Shared) -> bool {
@@ -62,6 +64,14 @@ fn due_in(st: &Shared) -> Option<i64> {
     let alarm = crate::ctl_clock::next_due(&s.store.data.alarms);
     let reminder = crate::controller::next_reminder(&s.store.data.events);
     alarm.into_iter().chain(reminder).min().map(|t| t - now)
+}
+
+/// After a sleep: the backlight off again if the screen is still meant off
+fn backlight_back() {
+    let Some(ui) = ui_handle() else { return };
+    if ui.global::<Shell>().get_screen_off() {
+        crate::system::set_screen(false);
+    }
 }
 
 pub fn timer(ui: &AppWindow, st: &Shared) -> slint::Timer {
@@ -97,9 +107,30 @@ pub fn timer(ui: &AppWindow, st: &Shared) -> slint::Timer {
         };
         ASLEEP.store(true, Ordering::SeqCst);
         std::thread::spawn(move || {
-            crate::system::helper(&["sleep", &secs.to_string()]);
+            let slept = crate::system::helper(&["sleep", &secs.to_string()]);
+            // refused for a wake-up event twice in a row: frozen Android
+            // holding one, shut down (see android_stop_for_sleep)
+            let why = std::fs::read_to_string("/run/cheip-sleep-why").unwrap_or_default();
+            if !slept && why.contains("wake-up event") {
+                if BLOCKED.fetch_add(1, Ordering::SeqCst) >= 1 {
+                    #[cfg(feature = "native")]
+                    if crate::ctl_wl::android_stop_for_sleep() {
+                        BLOCKED.store(0, Ordering::SeqCst);
+                    }
+                }
+            } else {
+                BLOCKED.store(0, Ordering::SeqCst);
+            }
             CAME_BACK.store(true, Ordering::SeqCst);
             ASLEEP.store(false, Ordering::SeqCst);
+            // Waking up (the hourly alarm, the cable) sets the panel up
+            // again and the kernel turns its backlight on with it: a lit
+            // black screen that also kept the tablet from sleeping again.
+            // Off once more unless the power key turned the screen on
+            let _ = slint::invoke_from_event_loop(|| {
+                backlight_back();
+                slint::Timer::single_shot(Duration::from_secs(2), backlight_back);
+            });
         });
     });
     t

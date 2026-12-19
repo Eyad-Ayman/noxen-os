@@ -926,6 +926,25 @@ fn android_sleep_empty() {
 
 static SLEEP_EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+/// The tablet cannot sleep while frozen Android holds a wake-up event (its
+/// processes stopped mid-event never let it go): with the screen off it was
+/// awake up to 15 minutes, the battery's worst drain (19/12). Shut down now,
+/// the next Android app starts it again. Run off the main thread
+pub fn android_stop_for_sleep() -> bool {
+    if !ANDROID_FROZEN.load(Ordering::Relaxed)
+        || ANDROID_SHOWN.load(Ordering::Relaxed)
+        || android_pending()
+        || !android_session()
+    {
+        return false;
+    }
+    SLEEP_EPOCH.fetch_add(1, Ordering::Relaxed);
+    eprintln!("android: frozen and keeping the tablet awake, shut down so it can sleep");
+    crate::system::helper(&["android", "stop"]);
+    ANDROID_FROZEN.store(false, Ordering::Relaxed);
+    true
+}
+
 /// The screen is off (locked): nothing new starts
 static SCREEN_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// What the screen going off paused, given back when it comes on
