@@ -509,6 +509,9 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
                     .find(|(_, _, a)| lower.contains(a))
                     .map(|(s, _, _)| s.to_string())
                     .or_else(|| lower.strip_prefix("waydroid.").map(|p| p.to_string()))
+                    // NOXEN Screen Cast: scrcpy's window, UxPlay's picture
+                    .or_else(|| if lower.contains("scrcpy") { w.pending_extra.iter().find(|p| *p == "cast:phone").cloned() } else { None })
+                    .or_else(|| if lower.contains("uxplay") || lower.contains("gstreamer") || lower.is_empty() { w.pending_extra.iter().find(|p| *p == "cast:airplay").cloned() } else { None })
                     .or_else(|| crate::linux_apps::matches_app_id(&lower))
                     // a window with no app_id while the browser was started
                     // in the background is the browser, not the app being
@@ -516,9 +519,6 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
                     .or_else(|| if lower.is_empty() { PRELOAD.lock().ok().and_then(|mut p| p.take()).map(|a| a.to_string()) } else { None })
                     // NOXEN: a Windows program (Wine names its windows after the .exe)
                     .or_else(|| if lower.ends_with(".exe") || lower.contains("wine") { w.pending_extra.iter().find(|p| p.starts_with("wine:")).cloned() } else { None })
-                    // NOXEN Screen Cast: scrcpy's window, UxPlay's picture
-                    .or_else(|| if lower.contains("scrcpy") { w.pending_extra.iter().find(|p| *p == "cast:phone").cloned() } else { None })
-                    .or_else(|| if lower.contains("uxplay") || lower.contains("gstreamer") || lower.is_empty() { w.pending_extra.iter().find(|p| *p == "cast:airplay").cloned() } else { None })
                     .or_else(|| w.pending.clone().filter(|p| lower.is_empty() || !p.contains('.') || lower.contains(&p.to_lowercase())));
                 if let Some(app) = app {
                     if !w.windows.contains_key(&app) {

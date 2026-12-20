@@ -177,6 +177,11 @@ fn others() -> Vec<Other> {
             }
             let stem = p.file_stem().and_then(|x| x.to_str()).unwrap_or_default().to_string();
             let low = stem.to_lowercase();
+            // NOXEN: the Screen Cast receivers and avahi's tools are run by
+            // Screen Cast, not from the home
+            if ["scrcpy", "uxplay", "avahi-discover", "bssh", "bvnc", "miracle"].iter().any(|x| low.starts_with(x)) {
+                continue;
+            }
             if low.starts_with("waydroid") || low.starts_with("cheip") || low.starts_with("noxen") || curated.contains(&low) || v.iter().any(|o: &Other| o.stem == stem) {
                 continue;
             }
