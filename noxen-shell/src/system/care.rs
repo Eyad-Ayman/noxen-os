@@ -119,6 +119,7 @@ pub struct Snap {
 
 thread_local! {
     static LAST_CPU: std::cell::Cell<Option<(u64, u64)>> = const { std::cell::Cell::new(None) };
+    static LAST_PCT: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
 }
 
 fn read(p: impl AsRef<Path>) -> String {
@@ -166,12 +167,22 @@ fn battery_dir() -> Option<PathBuf> {
 }
 
 pub fn sample() -> Snap {
+    // two readings a moment apart (a page built twice) say nothing: the
+    // load is taken over at least half a second of all cores
     let now = cpu_times();
     let cpu = match (LAST_CPU.with(|c| c.get()), now) {
-        (Some((t0, i0)), Some((t1, i1))) if t1 > t0 => Some(100.0 * (1.0 - (i1.saturating_sub(i0)) as f32 / (t1 - t0) as f32)),
-        _ => None,
+        (Some((t0, i0)), Some((t1, i1))) if t1 >= t0 + 200 => {
+            let p = (100.0 * (1.0 - (i1.saturating_sub(i0)) as f32 / (t1 - t0) as f32)).clamp(0.0, 100.0);
+            LAST_CPU.with(|c| c.set(now));
+            LAST_PCT.with(|c| c.set(Some(p)));
+            Some(p)
+        }
+        (None, _) => {
+            LAST_CPU.with(|c| c.set(now));
+            None
+        }
+        _ => LAST_PCT.with(|c| c.get()),
     };
-    LAST_CPU.with(|c| c.set(now));
     let m = meminfo();
     let kb = |k: &str| m.get(k).copied().unwrap_or(0);
     let (df, dt) = disk("/");
