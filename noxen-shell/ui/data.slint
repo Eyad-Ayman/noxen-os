@@ -78,8 +78,8 @@ export global Sys {
     in property <bool> tablet-off: false;
     in property <string> dev: "phone";
     // Test switches for frame timing runs, read once at start:
-    // CHEIP_ICON_CACHE=0 draws icons straight instead of from a cached
-    // texture each, CHEIP_NO_WALLPAPER=1 leaves the wallpaper picture out
+    // NOXEN_ICON_CACHE=0 draws icons straight instead of from a cached
+    // texture each, NOXEN_NO_WALLPAPER=1 leaves the wallpaper picture out
     in property <bool> icon-cache: true;
     in property <bool> no-wallpaper: false;
     // Display & touch
@@ -288,7 +288,7 @@ export global Sys {
 export struct WlLayer { x: length, y: length, w: length, h: length, img: image }
 
 export global Shell {
-    // test switches for frame timing (CHEIP_ANIM_EXP, bits): 1 square window,
+    // test switches for frame timing (NOXEN_ANIM_EXP, bits): 1 square window,
     // 2 no clip, 4 no dim layer, 8 no home under a moving window, 16 no window content,
     // 32 dim layer instead of the home's opacity
     in property <int> anim-exp: 0;
@@ -400,7 +400,7 @@ export global Shell {
     callback demo-message();
     in-out property <length> close-drag: 0px;
     in-out property <length> controls-drag: 0px;
-    // CHEIP_BENCH=1 (a test run, src/main.rs): moves the lock screen as a
+    // NOXEN_BENCH=1 (a test run, src/main.rs): moves the lock screen as a
     // finger would, with no touch at all
     in-out property <length> bench-drag: 0px;
     in property <bool> dock-full: false;
@@ -862,7 +862,7 @@ export global Radio {
 }
 
 export struct WebTab { title: string, url: string, host: string }
-// Cheip Web: the native bar, tabs and menu over the page engine
+// NOXEN Web: the native bar, tabs and menu over the page engine
 export global WebG {
     // a page (a video) asked for the whole screen: no bars
     in property <bool> full: false;
@@ -1216,7 +1216,7 @@ export global Setup {
 }
 
 
-// Cheip Store: Android apps (F-Droid, curated), Linux apps, Cheip apps
+// NOXEN Store: Android apps (F-Droid, curated), Linux apps, NOXEN apps
 export struct StoreItem { id: string, glyph: string, name: string, summary: string, category: string, version: string, size: string, icon: image, has-icon: bool, action: string, busy: bool, progress: float, fixed: bool }
 // Detox: a quiet phone. A big clock, two or three apps, nothing else
 export global DetoxG {
@@ -1286,7 +1286,7 @@ export global StoreG {
     callback act(string);
     callback remove(string);
 }
-// The options and info page of a Cheip app (gear at the top right of each app)
+// The options and info page of a NOXEN app (gear at the top right of each app)
 // kind: 0 switch, 1 choice (Segmented), 2 action (a row to tap)
 export global AppOpts {
     in-out property <bool> open: false;
@@ -1313,7 +1313,7 @@ export global AppOpts {
     callback update();
 }
 
-// The Cheip OS file picker: uploads to a site and where a download goes.
+// The NOXEN OS file picker: uploads to a site and where a download goes.
 // One sheet over any app; Rust says what it is for and gets the answer
 export global Pick {
     in-out property <bool> open: false;

@@ -1,5 +1,5 @@
 //! Windows programs (NOXEN): Wine with Hangover in a small Debian box on
-//! the data partition (cheip-helper winbox). The box is made once, from the
+//! the data partition (noxen-helper winbox). The box is made once, from the
 //! app, after the user agrees to the download; programs then open in
 //! desktop windows like any other app.
 
@@ -24,7 +24,7 @@ fn ready() -> bool {
 /// The programs opened before: one "name|path" a line
 fn list_path() -> PathBuf {
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| "/tmp".into());
-    home.join(".config/cheip/windows-programs")
+    home.join(".config/noxen/windows-programs")
 }
 
 fn programs() -> Vec<(String, String)> {

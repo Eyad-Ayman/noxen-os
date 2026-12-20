@@ -171,7 +171,7 @@ pub fn fetch(url: &str) -> Result<Page, String> {
 mod tests {
     use super::*;
 
-    const HTML: &str = r#"<html><head><title> Cheip   News </title></head><body>
+    const HTML: &str = r#"<html><head><title> NOXEN   News </title></head><body>
 <nav><a href="/menu">Menu</a></nav>
 <h1>Titolo</h1>
 <p>Primo paragrafo con <a href="/art/2">un link</a> dentro.</p>
@@ -185,11 +185,11 @@ let y = 2;</pre>
 
     #[test]
     fn parse_blocks() {
-        let p = parse(HTML, "https://cheipstudio.org/blog/");
-        assert_eq!(p.title, "Cheip News");
+        let p = parse(HTML, "https://eyad-ayman.github.io/noxen-os/blog/");
+        assert_eq!(p.title, "NOXEN News");
         assert_eq!(p.blocks[0], Block::Heading("Titolo".into(), 1));
         assert_eq!(p.blocks[1], Block::Para("Primo paragrafo con un link dentro.".into()));
-        assert_eq!(p.blocks[2], Block::Link("un link".into(), "https://cheipstudio.org/art/2".into()));
+        assert_eq!(p.blocks[2], Block::Link("un link".into(), "https://eyad-ayman.github.io/noxen-os/art/2".into()));
         assert_eq!(p.blocks[3], Block::Link("Solo link".into(), "https://esempio.it/x".into()));
         assert_eq!(p.blocks[4], Block::Item("Voce uno".into()));
         assert_eq!(p.blocks[5], Block::Quote("Citazione".into()));
@@ -200,7 +200,7 @@ let y = 2;</pre>
 
     #[test]
     fn input_resolution() {
-        assert_eq!(resolve_input("cheipstudio.org"), "https://cheipstudio.org");
+        assert_eq!(resolve_input("eyad-ayman.github.io/noxen-os"), "https://eyad-ayman.github.io/noxen-os");
         assert_eq!(resolve_input("http://a.b/c"), "http://a.b/c");
         assert_eq!(resolve_input("meteo sesto calende"), "https://html.duckduckgo.com/html/?q=meteo%20sesto%20calende");
     }

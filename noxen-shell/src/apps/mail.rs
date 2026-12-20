@@ -1,7 +1,7 @@
 //! Mail: IMAP to read and SMTP to send, straight to the mail server over
 //! TLS (rustls, the same one the rest of the shell uses). No other service
 //! in between, no background checks: the app talks to the server only while
-//! it is open. The account lives in ~/.local/share/cheip-mail/account.json
+//! it is open. The account lives in ~/.local/share/noxen-mail/account.json
 //! (readable by the owner only)
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -55,12 +55,12 @@ pub fn is_gmail(acc: &Account) -> bool {
 
 fn dir() -> Option<std::path::PathBuf> {
     let home = std::env::var_os("HOME")?;
-    Some(std::path::PathBuf::from(home).join(".local/share/cheip-mail"))
+    Some(std::path::PathBuf::from(home).join(".local/share/noxen-mail"))
 }
 
 pub fn cache_dir() -> Option<std::path::PathBuf> {
     let home = std::env::var_os("HOME")?;
-    Some(std::path::PathBuf::from(home).join(".cache/cheip-mail"))
+    Some(std::path::PathBuf::from(home).join(".cache/noxen-mail"))
 }
 
 /// The account, with its password out of the vault. None while the vault
@@ -961,7 +961,7 @@ pub fn parse_recipients(s: &str) -> Vec<String> {
 
 pub fn build(acc: &Account, o: &Outgoing) -> Vec<u8> {
     let now = chrono::Local::now();
-    let host = acc.email.rsplit('@').next().unwrap_or("cheipos.local");
+    let host = acc.email.rsplit('@').next().unwrap_or("noxenos.local");
     let from = if acc.name.is_empty() { acc.email.clone() } else { format!("{} <{}>", enc_header(&acc.name), acc.email) };
     let mut m = String::new();
     m.push_str(&format!("From: {from}\r\n"));
@@ -1042,7 +1042,7 @@ pub fn send(acc: &Account, to: &[String], msg: &[u8]) -> io::Result<()> {
     if c != 220 {
         return Err(io::Error::other(t));
     }
-    smtp_cmd(&mut plain, "EHLO cheipos", &[250])?;
+    smtp_cmd(&mut plain, "EHLO noxenos", &[250])?;
     smtp_cmd(&mut plain, "STARTTLS", &[220])?;
     smtp_session(Box::new(wrap(&acc.smtp_host, plain)?), false, acc, to, msg)
 }
@@ -1056,7 +1056,7 @@ fn smtp_session(mut s: Box<dyn Rw>, greet: bool, acc: &Account, to: &[String], m
             return Err(io::Error::other(t));
         }
     }
-    let caps = smtp_cmd(&mut s, "EHLO cheipos", &[250])?.to_uppercase();
+    let caps = smtp_cmd(&mut s, "EHLO noxenos", &[250])?.to_uppercase();
     let user = if acc.user.is_empty() { &acc.email } else { &acc.user };
     let auth_line = caps.lines().find(|l| l.contains("AUTH")).unwrap_or("").to_string();
     let auth = if auth_line.contains("PLAIN") || !auth_line.contains("LOGIN") {

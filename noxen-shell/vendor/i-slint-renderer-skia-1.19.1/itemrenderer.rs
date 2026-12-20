@@ -44,9 +44,9 @@ pub struct SkiaItemRenderer<'a> {
     path_cache: &'a ItemCache<Option<(Vector2D<f32, PhysicalPx>, skia_safe::Path)>>,
     text_layout_cache: &'a sharedparley::TextLayoutCache,
     box_shadow_cache: &'a SkiaBoxShadowCache,
-    /// Cheip OS (Glide): the area a layer drawn by this renderer just took
+    /// NOXEN OS (Glide): the area a layer drawn by this renderer just took
     glide_held: Option<LogicalRect>,
-    /// Cheip OS (Glide): while set, the clip a layer is drawn with (all of a
+    /// NOXEN OS (Glide): while set, the clip a layer is drawn with (all of a
     /// group's content, also the part outside the screen now)
     glide_clip: Option<LogicalRect>,
 }
@@ -580,7 +580,7 @@ impl<'a> SkiaItemRenderer<'a> {
         }
     }
 
-    /// Cheip OS: Glide (see [`glide`]): the group's texture, drawn again
+    /// NOXEN OS: Glide (see [`glide`]): the group's texture, drawn again
     /// only when something in it changed, blended with `alpha`
     fn glide(&mut self, item_rc: &ItemRc, alpha: f32) -> RenderingResult {
         if alpha <= 0.002 {
@@ -628,7 +628,7 @@ impl<'a> SkiaItemRenderer<'a> {
         RenderingResult::ContinueRenderingWithoutChildren
     }
 
-    /// Cheip OS: Glide keeps groups up to twice the window's area as a
+    /// NOXEN OS: Glide keeps groups up to twice the window's area as a
     /// texture; a bigger one (a row of pages wider than the screen) is drawn
     /// the usual way. So is a group drawn zoomed or turned at an angle: its
     /// texture would be resampled and its text lose sharpness. Moved, or
@@ -1184,7 +1184,7 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
             if glide::enabled() && !opacity_item.wraps_backdrop_blur() && self.glide_fits(item_rc) {
                 return self.glide(item_rc, opacity * self.current_state.alpha);
             }
-            // Cheip OS: the layer only as big as the group's content. Without
+            // NOXEN OS: the layer only as big as the group's content. Without
             // bounds Skia sized every layer to the whole clip (the screen): a
             // faded 44 px icon cost a full-screen texture cleared, drawn and
             // blended each frame
@@ -1495,7 +1495,7 @@ pub fn to_skia_color4f(col: &Color) -> skia_safe::Color4f {
     to_skia_color(col).into()
 }
 
-/// Cheip OS: Glide.
+/// NOXEN OS: Glide.
 ///
 /// A group drawn with an opacity under 1 (a page or a panel fading, a card
 /// sliding away, a sheet coming up) went through Skia's save_layer: an
@@ -1505,7 +1505,7 @@ pub fn to_skia_color4f(col: &Color) -> skia_safe::Color4f {
 /// uses): while only the group's opacity or place changes, a frame draws that
 /// texture once; anything inside that changes draws it again, because the
 /// cache tracks every property the group's drawing read. Textures of groups
-/// not drawn in a frame are let go when it ends. CHEIP_GLIDE=1 turns it on.
+/// not drawn in a frame are let go when it ends. NOXEN_GLIDE=1 turns it on.
 pub(crate) mod glide {
     use super::{ItemCache, ItemRc, LogicalRect, PhysicalPoint};
     use i_slint_core::item_tree::ItemWeak;
@@ -1516,7 +1516,7 @@ pub(crate) mod glide {
 
     pub(crate) fn enabled() -> bool {
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *ON.get_or_init(|| std::env::var("CHEIP_GLIDE").is_ok_and(|v| v == "1"))
+        *ON.get_or_init(|| std::env::var("NOXEN_GLIDE").is_ok_and(|v| v == "1"))
     }
 
     /// Per layer cache (one per window): the frame count and the groups kept
@@ -1534,11 +1534,11 @@ pub(crate) mod glide {
         static STATS: RefCell<(u64, u64, Option<std::time::Instant>)> = const { RefCell::new((0, 0, None)) };
     }
 
-    /// CHEIP_FRAME_STATS=1: once a second, how often groups came from their
+    /// NOXEN_FRAME_STATS=1: once a second, how often groups came from their
     /// texture and how often they had to be drawn again
     fn report() {
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if !*ON.get_or_init(|| std::env::var_os("CHEIP_FRAME_STATS").is_some()) {
+        if !*ON.get_or_init(|| std::env::var_os("NOXEN_FRAME_STATS").is_some()) {
             return;
         }
         STATS.with(|s| {

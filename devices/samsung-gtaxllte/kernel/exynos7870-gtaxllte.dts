@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * Samsung Galaxy Tab A 10.1 (2016) LTE, SM-T585 (gtaxllte), for Cheip OS
+ * Samsung Galaxy Tab A 10.1 (2016) LTE, SM-T585 (gtaxllte), for NOXEN OS
  *
  * The SM-T585 is the SM-T580 (gtaxlwifi) with an LTE modem, which Linux
  * does not drive: same board, panel, touch, Wi-Fi (QCA9377 on SDIO, same
@@ -9,8 +9,8 @@
  * github.com/alessandro-fontana/linux-exynos7870 (gtaxlwifi/7.3), with:
  *
  *  - the names and the model_info properties the Samsung bootloader picks a
- *    DTB by (dtbTool-exynos), as Cheip OS boots it from S-BOOT directly;
- *  - the CPU voltages Cheip OS has run on this tablet since Linux 7.1: the
+ *    DTB by (dtbTool-exynos), as NOXEN OS boots it from S-BOOT directly;
+ *  - the CPU voltages NOXEN OS has run on this tablet since Linux 7.1: the
  *    highest of every ASV table and group, not the lower ones of one fused
  *    group, which the LineageOS tree uses for its own tablet's chip;
  *  - 1690 MHz as a boost level, tested on this tablet (1794 MHz froze).
@@ -170,7 +170,7 @@
 };
 
 /*
- * LTE modem (Shannon SS310AP), for the Cheip OS modem driver (a module,
+ * LTE modem (Shannon SS310AP), for the NOXEN OS modem driver (a module,
  * work in progress). From the stock device tree: the CP runs out of 120 MiB
  * at 0xb0000000 (exynos7870-rmem-2000MB.dtsi, modem_if), the AP leaves the
  * DRAM parameters for it in the page below (deliver_cp), and AP and CP
@@ -195,7 +195,7 @@
 	};
 
 	modem {
-		compatible = "cheip,exynos7870-ss310ap";
+		compatible = "noxen,exynos7870-ss310ap";
 		reg = <0x0 0x10500000 0x200>,
 		      <0x0 0xaffff000 0x1000>;
 		reg-names = "mailbox", "dram-info";
@@ -240,5 +240,5 @@
  */
 &cpu_sleep {
 	status = "okay";
-	cheip,off-at-boot;
+	noxen,off-at-boot;
 };

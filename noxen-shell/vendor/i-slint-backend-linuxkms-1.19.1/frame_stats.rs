@@ -1,5 +1,5 @@
-// Cheip OS: frame timing, one line a second while frames are drawn
-// (CHEIP_FRAME_STATS=1). It answers where a slow frame loses its time:
+// NOXEN OS: frame timing, one line a second while frames are drawn
+// (NOXEN_FRAME_STATS=1). It answers where a slow frame loses its time:
 //   flips   how many frames reached the screen 1, 2, 3 or more refreshes
 //           after the one before (1 = full rate, 2 = a refresh missed)
 //   draw    CPU: the item tree walked, Skia recorded and sent to GL
@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 pub(crate) fn enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
-        let on = std::env::var_os("CHEIP_FRAME_STATS").is_some();
+        let on = std::env::var_os("NOXEN_FRAME_STATS").is_some();
         if on {
             // engine times in fdinfo count only while profiling is on
             let _ = std::fs::write("/sys/class/drm/renderD128/device/profiling", "1");
@@ -167,7 +167,7 @@ pub(crate) fn presented() {
     let d = lap();
     let now = Instant::now();
     let total = T0.with(|t| t.take()).map(|t| now - t).unwrap_or_default();
-    // Cheip OS: each frame over 20 ms on its own line, to find what stalls
+    // NOXEN OS: each frame over 20 ms on its own line, to find what stalls
     if total > Duration::from_millis(20) {
         eprintln!("slow-frame: {:.1} ms, draw {:.1} ms", ms(total), ms(LAST_DRAW.with(|l| l.get())));
     }

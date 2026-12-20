@@ -16,7 +16,7 @@ import { CalculatorApp } from "../calculator.slint";
 import { WebTop } from "../webchrome.slint";
 import { MapsApp } from "../apps/maps/app.slint";
 import { CodeApp } from "../apps/code/app.slint";
-import { StatusBar, CheipLoader, Icon } from "../components.slint";
+import { StatusBar, NOXENLoader, Icon } from "../components.slint";
 import { Wm, WinItem } from "wm.slint";
 import { WindowsApp } from "windows.slint";
 import { CastApp } from "cast.slint";
@@ -50,7 +50,7 @@ export component WlSurface inherits Rectangle {
     }
     if !root.win.ready: Rectangle {
         y: root.top; height: root.ah;
-        CheipLoader { size: 64px; }
+        NOXENLoader { size: 64px; }
         if root.win.status != "": Text {
             y: parent.height / 2 + 60px;
             x: 24px; width: parent.width - 48px;

@@ -1,5 +1,5 @@
 //! Telegram calls: the keys (Diffie-Hellman over Telegram's prime), the
-//! numbers Telegram wants at each step, and the call engine (cheip-calls,
+//! numbers Telegram wants at each step, and the call engine (noxen-calls,
 //! Telegram's tgcalls) that carries the voice, run as a process of its own.
 use num_bigint::BigUint;
 use sha2::Digest;
@@ -13,12 +13,12 @@ use grammers_client::tl;
 /// folder while testing
 pub fn engine_path() -> Option<PathBuf> {
     let mut list: Vec<PathBuf> = Vec::new();
-    if let Some(p) = std::env::var_os("CHEIP_CALLS") {
+    if let Some(p) = std::env::var_os("NOXEN_CALLS") {
         list.push(p.into());
     }
-    list.push("/usr/libexec/cheip-calls".into());
-    list.push("/usr/bin/cheip-calls".into());
-    list.push(super::tg::data_dir().join("cheip-calls"));
+    list.push("/usr/libexec/noxen-calls".into());
+    list.push("/usr/bin/noxen-calls".into());
+    list.push(super::tg::data_dir().join("noxen-calls"));
     list.into_iter().find(|p| p.exists())
 }
 

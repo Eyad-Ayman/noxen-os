@@ -2,7 +2,7 @@
 // straight to the mail server (src/mail.rs), only while the app is open
 import { Theme } from "theme.slint";
 import { MailG, MailRow, Shell, Sys } from "data.slint";
-import { Icon, Icons, StatusBar, RoundButton, Avatar, Field, Fab, EmptyState, AppGear, PillButton, CheipLoader, BottomSheet } from "components.slint";
+import { Icon, Icons, StatusBar, RoundButton, Avatar, Field, Fab, EmptyState, AppGear, PillButton, NOXENLoader, BottomSheet } from "components.slint";
 
 // One mail in the list: avatar, sender (bold when unread), time, subject, first words
 component MailItem inherits Rectangle {
@@ -125,7 +125,7 @@ component MailSetup inherits Rectangle {
                     label: @tr("Sign in"); solid: true;
                     clicked => { MailG.setup(root.email, root.pass, root.name, root.imap, root.smtp); }
                 }
-                if MailG.s-busy: CheipLoader { x: parent.width - 48px; y: 8px; size: 40px; }
+                if MailG.s-busy: NOXENLoader { x: parent.width - 48px; y: 8px; size: 40px; }
             }
             Text {
                 text: @tr("The password stays on this ") + Sys.dev + @tr(". Mail talks only to your mail server, and only while the app is open.");
@@ -164,7 +164,7 @@ component MailCompose inherits Rectangle {
             label: @tr("Send"); icon: Icons.send; solid: true;
             clicked => { MailG.send(to.text, cc.text, bcc.text, subj.text, body.text); }
         }
-        if MailG.sending: CheipLoader { x: parent.width - 56px; y: 36px; size: 40px; }
+        if MailG.sending: NOXENLoader { x: parent.width - 56px; y: 36px; size: 40px; }
         to := Field { x: 16px; y: 90px; width: parent.width - 32px - 60px; placeholder: @tr("To"); }
         Rectangle {
             x: parent.width - 68px; y: 90px; width: 52px; height: 52px; border-radius: 26px;
@@ -209,7 +209,7 @@ export component MailApp inherits Rectangle {
         }
         if !MailG.searching: RoundButton { x: parent.width - 156px; y: 38px; icon: Icons.search; clicked => { MailG.searching = true; } }
         if !MailG.loading && !MailG.searching: RoundButton { x: parent.width - 108px; y: 38px; icon: Icons.refresh; clicked => { MailG.refresh(); } }
-        if MailG.loading: CheipLoader { x: parent.width - (MailG.searching ? 54px : 102px); y: 44px; size: 32px; }
+        if MailG.loading: NOXENLoader { x: parent.width - (MailG.searching ? 54px : 102px); y: 44px; size: 32px; }
         if !MailG.searching: AppGear { x: parent.width - 60px; y: 38px; app: "mail"; }
         // search: sender, subject and text of the folder that is open
         if MailG.searching: RoundButton { x: 8px; y: 38px; icon: Icons.back; tint: Theme.on-surface; clicked => { MailG.search-close(); } }
@@ -299,7 +299,7 @@ export component MailApp inherits Rectangle {
                         at := TouchArea { clicked => { MailG.save-att(i); } }
                     }
                 }
-                if MailG.r-loading: Rectangle { height: 80px; CheipLoader { size: 40px; } }
+                if MailG.r-loading: Rectangle { height: 80px; NOXENLoader { size: 40px; } }
                 if !MailG.r-loading: Text {
                     text: MailG.r-body;
                     color: Theme.on-surface; font-family: Theme.body; font-size: 15px; wrap: word-wrap;

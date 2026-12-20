@@ -1,114 +1,136 @@
-<p align="center">
-  <img src="docs/banner.jpg" alt="Cheip OS on a tablet and two phones: the home with its widgets and the Mail app" width="100%">
-</p>
+<div align="center">
 
-<p align="center">
-  <a href="https://cheipstudio-cmyk.github.io/cheip-os/"><b>Website</b></a> ·
-  <a href="https://cheipstudio-cmyk.github.io/cheip-os/install.html"><b>Installer</b></a> ·
-  <a href="https://cheipstudio-cmyk.github.io/cheip-os/it/">Italiano</a> ·
-  <a href="https://cheipstudio-cmyk.github.io/cheip-os/demo/"><b>Live demo</b></a> ·
-  <a href="https://t.me/cheipos"><b>Telegram group</b></a> ·
-  <a href="https://github.com/cheipstudio-cmyk/cheip-os/releases/latest">Latest release</a> ·
-  <a href="https://buymeacoffee.com/M12oPyJwty"><b>Donate</b></a>
-</p>
+# NOXEN OS
 
-<p align="center">
-  <a href="https://buymeacoffee.com/M12oPyJwty"><img src="https://img.shields.io/badge/%E2%9D%A4%20Donate-support%20Cheip%20OS-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Donate: support Cheip OS" height="44"></a>
-</p>
-<p align="center"><b>Cheip OS is made by one developer in his spare time. A donation pays for test phones and keeps old devices out of the bin.</b></p>
+**A fast, light Linux system for the Samsung Galaxy Tab A 10.1 (2016) LTE, SM-T585.**
 
-**Recycle your old phone.** Cheip OS is an operating system written in Rust on mainline Linux and postmarketOS, tuned to bring end-of-life devices back to life. A healthy detox, a beautiful system, no more e-waste.
+Its own interface, smooth at 60 fps on the GPU, Linux and Android apps, signed over-the-air updates, and a full control center for people who like to tune their device.
 
-Any phone or tablet whose bootloader can be unlocked can run it. It started on a Lumia 735 and the community is bringing it to more phones and tablets: Samsung, OnePlus, Xiaomi, LG, Lenovo, Motorola. The [device list](#devices) updates itself. Every device runs the same shell and apps and gets the same updates.
+[Website](https://eyad-ayman.github.io/noxen-os/) · [Download](https://github.com/Eyad-Ayman/noxen-os/releases/latest) · [Install guide](#install) · [Features](#features)
 
-<p align="center">
-  <img src="site/img/novagram-chat.webp" width="19%" alt="Novagram, a Telegram group with reactions and links">
-  <img src="site/img/code.webp" width="19%" alt="Code, the editor with an error found by cargo">
-  <img src="site/img/code-ai.webp" width="19%" alt="Code, the assistant fixing the error">
-  <img src="site/img/code-term.webp" width="19%" alt="Code, the Linux terminal">
-  <img src="site/img/novagram-call.webp" width="19%" alt="Novagram, an incoming Telegram call">
-</p>
-<p align="center">
-  <img src="site/img/detox.webp" width="19%" alt="Detox, the apps you keep">
-  <img src="site/img/novagram.webp" width="19%" alt="Novagram, the chats">
-  <img src="site/img/first-widgets.webp" width="19%" alt="The home with small widgets">
-  <img src="site/img/store-android.webp" width="19%" alt="Store, Android apps">
-  <img src="site/img/mail.webp" width="19%" alt="Mail, the inbox">
-</p>
+</div>
 
-## What you get
+---
 
-- **A real Linux.** The mainline kernel instead of a vendor kernel frozen years ago, with updates that keep coming over Wi-Fi.
-- **Fast on 1 GB.** The home screen and the everyday apps are written in Rust and drawn on the GPU.
-- **Android and Linux apps.** One Store with three shelves: Android apps through Waydroid (Aurora Store, F-Droid, VLC, NewPipe), Linux apps (Tuba, Dialect, Console, Chess) and the system's own apps.
-- **Yours.** Eleven wallpapers, four icon styles, light and dark, widgets you move like apps, a home grid of 4, 3 or 2 columns.
-- **Calm and private.** Detox turns the home quiet. No account, no ads, no analytics.
+## What is NOXEN OS?
 
-## Devices
+NOXEN OS turns an old 2 GB tablet into a quick, modern device. It runs on postmarketOS (Alpine Linux) with a kernel built for the Exynos 7870. On top sits the NOXEN shell: a home screen, lock screen, controls, notifications and system apps, all written in Rust with the Slint toolkit and drawn by the tablet's Mali-T830 GPU through Skia.
 
-<a href="https://cheipstudio-cmyk.github.io/cheip-os/#works"><img src="https://cheipstudio-cmyk.github.io/cheip-os/devices.svg" alt="Cheip OS devices: official, in testing and in progress, with what works on each" width="100%"></a>
+There is no desktop compositor and no Android underneath: the shell draws straight to the screen (DRM/KMS). That keeps memory free for your apps and makes every tap feel instant.
 
-This list updates itself: a pull request for a new device shows up as **in progress**, a merged port as **testing**, and a port becomes **official** once its install steps are tested. Each porter keeps the list of what works on their device in its `device.json`.
+| | |
+|---|---|
+| Device | Samsung Galaxy Tab A 10.1 (2016) LTE, SM-T585 (`gtaxllte`) |
+| Chip | Exynos 7870, 8× Cortex-A53, Mali-T830 MP1 (panfrost) |
+| RAM | 2 GB (plus zram and swap, managed by the system) |
+| Base | postmarketOS edge, OpenRC, Linux 7.3 |
+| Interface | NOXEN shell: Rust + Slint, Skia on OpenGL ES, 60 fps |
 
-Want one ready to go? The **Cheip 735** is a refurbished Lumia 735 with a new battery and a new display, Windows 10 Mobile and Cheip OS side by side: the **Founder Edition** in grey, or the **VIP Edition** with a coloured cover and the Cheip OS logo. Both are in the [shop](https://cheipstudio-cmyk.github.io/cheip-os/#shop).
+## Features
 
-Something else in a drawer? [Ask for it](https://github.com/cheipstudio-cmyk/cheip-os/issues/new?template=device.yml), or [port it yourself](docs/OFFICIAL-PORTS.md).
+### A smooth interface
+- **60 fps on the GPU**: Skia OpenGL rendering on panfrost, with a fast memory allocator (mimalloc) that took frame time from 19 ms to about 15 ms.
+- **Instant taps**: app lists and package lookups are cached, so nothing blocks the screen while you use it.
+- Home screen, app library, lock screen, quick controls and notifications.
+- Works upright and sideways, with automatic rotation.
+- Status bar with battery percentage, and optional RAM, temperature and network speed.
+- Light and dark themes, Night Light, **Extra dim** below the lowest brightness, and high contrast.
+- English, Arabic, Italian and Hungarian.
 
-## On every device
+### Built-in apps
+Browser (WebKit) · Files · Notes · Mail · Camera · Calendar · Clock · Calculator · Weather · Music · Maps (with 3D navigation) · Code (editor and terminal) · Terminal · Settings · Store · Screen Cast · Windows Apps
 
-Current stable version: **0.6.40**.
+### Apps from everywhere
+- **Store** with a curated list of Linux apps (Celluloid, Papers, Rnote, Xournal++, Pinta, Resources, Kooha and many more), each with pictures and one-tap install.
+- **Any package** from the Alpine and postmarketOS repositories can be installed from the Store or with `apk` and `apt` in the terminal.
+- **Android apps** through Waydroid.
+- Linux apps open and save files with the NOXEN file picker.
 
-- Screen and home: widgets, folders, a big clock, portrait and landscape with auto-rotate, every app laid out for a turned phone and for tablets, eleven wallpapers, four icon styles, five icon shapes, light and dark, Night Light, adaptive brightness, gestures or three buttons, smooth GPU graphics, screenshots
-- System: quick settings, notifications, lock screen with PIN or pattern, app switcher with memory per app, Do Not Disturb, airplane mode, Detox (one big clock and only the apps you choose), keyboard with copy, paste and clipboard, battery page, compressed swap, signed updates over the air, Windows 10 Mobile kept next to Cheip OS
-- Apps: Maps with turn-by-turn guidance and voice, Novagram (Telegram, with calls and voice messages), Store with Android and Linux apps, web browser with tabs (YouTube as a light page, videos in under a second), Mail (Gmail, iCloud, Libero, any IMAP mailbox), Files (photos, videos, PDF, Word), Music, Radio and Podcasts, Clock, Calendar, Notes, Calculator, Weather, Sudoku, 2048, Mines
+### Screen Cast
+Show your phone or computer on the tablet: AirPlay (UxPlay), Miracast and Android mirroring (scrcpy), started from one screen.
 
-Calls, SMS and mobile data: the Lumia 735 modem starts and its GPS works without a SIM; reading the SIM is the next step. The Poco F1 port already calls and texts. The camera works on the Mi MAX 3 port, not yet on the Lumia 735.
+### Care tools
+- **Safe mode**: start without extras when something goes wrong.
+- **Monitor** and **Health**: CPU, memory, temperature, storage and battery at a glance.
+- **Backup**: your settings and data in one file.
+- **Focus**: fewer distractions while you work.
 
-<p align="center">
-<img src="site/img/r/out-l-home.webp" width="46%" alt="Home in landscape"> <img src="site/img/r/out-l-music.webp" width="46%" alt="Music in landscape">
-</p>
+### NOXEN Advanced Lab
+For people who like to tune their device. Every control here works on this tablet; nothing is shown that doesn't.
+- **Performance**: CPU governor (performance, schedutil, ondemand), Saver and Ultra Lite modes.
+- **Kernel**: I/O scheduler (none, mq-deadline, kyber), kernel and partition info.
+- **Visual**: extra dim level, status bar extras.
+- **Hardware**: sensors, display, audio cards, USB devices, router ping.
+- **Privacy and security**: lock type, SSH state, running services at a glance.
+- **Developer tools**: processes, services, live system log, crash list, system properties, memory history and memory pressure alerts.
+- **Restore defaults** with one tap.
+
+### Battery and power
+Battery Saver and Ultra Lite, a charge limit to protect an old battery, deep sleep, and a battery model that learns how you use the tablet.
+
+### Updates over the air
+NOXEN OS updates itself from its own signed repository on GitHub Pages. Settings shows when a new version is ready; you choose when to install it. There are two channels: **stable** for everyone and **test** for trying new builds first.
 
 ## Install
 
-Open the [installer](https://cheipstudio-cmyk.github.io/cheip-os/install.html) in Chrome or Edge on a Windows PC, connect the phone and press **Find my phone**: it reads the model and shows the steps for that phone. On the Lumia 735 you need a USB cable and a microSD card; Windows Phone stays on the phone. After the first install, updates arrive on the phone by themselves.
+> ⚠️ Flashing replaces Android on the tablet. Back up your data first. You need a Windows, macOS or Linux computer and a USB cable.
 
-The installer always gives the stable version, the same one phones get over the air.
+1. Download `boot.img` and `samsung-gtaxllte.img.zst` from the [latest release](https://github.com/Eyad-Ayman/noxen-os/releases/latest), and check them against `SHA256SUMS`.
+2. Unlock the bootloader (Developer options → OEM unlock) and install TWRP for `gtaxllte` with Odin.
+3. In TWRP, back up BOOT first. Then, over `adb`, unpack the image (`zstd -d samsung-gtaxllte.img.zst`) and write it to the SYSTEM partition, then write `boot.img` to BOOT (`mmcblk0p9`).
+4. Reboot. NOXEN OS starts in about 15 seconds. To go back, restore your BOOT backup from TWRP.
 
-## Build from source
+The first login over SSH (`ssh user@172.16.42.1` over USB) uses the password `147147`. Change it with `passwd`.
 
-```sh
-cd shell
-cargo run                                                    # the shell in a window
-cargo test --no-default-features --features screens --lib    # tests
-cargo run --release --no-default-features --features screens --bin cheip-screens -- ../screens
+## Updates (OTA)
+
+The tablet reads updates from:
+
+```
+https://eyad-ayman.github.io/noxen-os/ota/stable
 ```
 
-The last command renders every screen to PNG without a display. The phone image, the packages for 32-bit and 64-bit phones and the signed update repository are built in GitHub Actions. More in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Packages and the index are signed with the NOXEN OS key (`keys/noxen-os.rsa.pub`), so the tablet installs only updates built by this project.
 
-## Port it, help build it
+## Building
 
-News, test builds and help: join the [Telegram group](https://t.me/cheipos).
+Everything builds in GitHub Actions:
 
-Cheip OS is one shell on top of a mainline kernel, so most of the work for a new device is the kernel and nothing else. A port lives in its own folder, `devices/<codename>/`, and never changes the shared system. How it all fits: [contributing](CONTRIBUTING.md).
+- **Build NOXEN OS** (`.github/workflows/build.yml`): cross-compiles the shell for aarch64, builds the packages and images with pmbootstrap, and publishes a release. Run it from the Actions tab or push a tag such as `v1.0.0`.
+- **Website and OTA** (`.github/workflows/pages.yml`): publishes `site/` and the OTA repository from the newest release to GitHub Pages.
 
-Every system app (Phone, Messages, Files, Maps, Novagram, Camera, Mail...) can be improved by anyone too: where each one lives and the rules they follow are in [docs/SYSTEM-APPS.md](docs/SYSTEM-APPS.md), and [with Claude](docs/APPS-WITH-CLAUDE.md) you can do it without having written code before. Every change is reviewed by the owner and reaches phones with the next Cheip OS update.
+To sign updates, add the private key as the repository secret `NOXEN_APK_KEY` (Settings → Secrets and variables → Actions).
 
-- **Never written code? Improve an app or make a new one with Claude:** [step by step guide](docs/APPS-WITH-CLAUDE.md) ([italiano](docs/APPS-WITH-CLAUDE.it.md)), with the messages to paste.
-- **Never written code? Port it with Claude:** [step by step guide](docs/PORT-WITH-CLAUDE.md) ([italiano](docs/PORT-WITH-CLAUDE.it.md)). From "will my phone work?" to the Cheip bootloader and Cheip OS on screen, with the messages to paste.
-- **Bring it to another phone or tablet, the technical way:** [porting guide](docs/PORTING.md). Any phone with a mainline kernel, 32-bit or 64-bit, from an unlocked bootloader to a pull request. How a port becomes official: [official ports](docs/OFFICIAL-PORTS.md).
-- **Hardware of a device that is already in:** each folder in [devices/](devices/) lists what is missing on that device. Talk to its maintainer and send your work to that folder.
-- **Unlock the bootloader first:** [brand by brand, with Claude](docs/guides/UNLOCK-BOOTLOADER.md).
-- **Modem:** [on a Windows Phone Lumia](docs/guides/MODEM-LUMIA.md) (how the Lumia 735's encrypted modem was brought up) and [on Snapdragon Android phones](docs/guides/MODEM-ANDROID.md).
-- **Translate Cheip OS into your language:** [translation guide](docs/guides/TRANSLATE.md). No code needed.
-- **Shell and apps:** [architecture](docs/ARCHITECTURE.md) and [development](docs/DEVELOPMENT.md).
-- **Security, what is protected and what is not:** [SECURITY.md](SECURITY.md).
-- **All the guides:** [docs/guides](docs/guides/README.md).
-- **How updates reach each device, and what forks should do:** [updates and channels](docs/OTA.md).
+To build only the shell on a Linux PC:
 
-## Credits
+```sh
+rustup target add aarch64-unknown-linux-musl
+sh devices/samsung-gtaxllte/build-shell.sh noxen-shell-aarch64
+```
 
-[postmarketOS](https://nura.eco) (now Nura) and mainline Linux, [BootShim](https://github.com/imbushuo/boot-shim) and [lk2nd](https://github.com/msm8916-mainline/lk2nd) for the boot chain, [WPInternals](https://github.com/ReneLergner/WPinternals) for the unlock, [fastboot.js](https://github.com/kdrag0n/fastboot.js) for the install over USB, [Slint](https://slint.dev) for the interface toolkit, [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) for the app icons.
+## Project layout
+
+| Folder | What is in it |
+|---|---|
+| `noxen-shell/` | The interface and system apps (Rust + Slint) |
+| `apps/` | Larger apps the shell includes (Code, Maps, Calculator, Novagram) |
+| `system/` | Session, helper, services and scripts installed on the tablet |
+| `packaging/` | The Alpine packages (`noxen-shell`, `postmarketos-ui-noxen`) |
+| `devices/samsung-gtaxllte/` | Kernel, device package and build scripts for the SM-T585 |
+| `translations/` | Interface translations |
+| `site/` | The website on GitHub Pages |
+| `keys/` | Public key that verifies updates |
 
 ## License
 
-[GPL-3.0-or-later](LICENSE). Made by [Cheip Studio](https://cheipstudio.org). Not affiliated with any phone maker; device names are trademarks of their owners. Experimental software, use it at your own risk.
+NOXEN OS is free software under the GNU General Public License v3.0 or later. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+---
+
+<div dir="rtl">
+
+## بالعربي
+
+**NOXEN OS** نظام لينكس سريع وخفيف لتابلت سامسونج Galaxy Tab A 10.1 موديل SM-T585. ليه واجهته الخاصة اللي بتشتغل 60 فريم على كرت الشاشة، ومتجر فيه برامج لينكس وأندرويد، وتحديثات بتوصل لوحدها وموقّعة، و"المعمل المتقدم" للي بيحب يظبط جهازه بنفسه.
+
+</div>

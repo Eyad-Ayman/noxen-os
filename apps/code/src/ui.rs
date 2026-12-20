@@ -75,7 +75,7 @@ fn home() -> PathBuf {
 }
 
 fn settings_path() -> PathBuf {
-    home().join(".config/cheip-code/settings.json")
+    home().join(".config/noxen-code/settings.json")
 }
 
 fn toast(ui: &Win, t: &str) {
@@ -667,7 +667,7 @@ fn ask_ai(ui: &Win, mode: i32) {
             if mode != 0 {
                 return toast(ui, &tr("Open a file first"));
             }
-            return run_ai(ui, mode, "You are the coding assistant of the Code editor on Cheip OS, a Linux phone.".into(), g.get_ai_question().to_string());
+            return run_ai(ui, mode, "You are the coding assistant of the Code editor on NOXEN OS, a Linux phone.".into(), g.get_ai_question().to_string());
         };
         let probs: Vec<String> = o.diags.iter().map(|d| format!("line {}: {}", d.line + 1, d.msg)).collect();
         (file_name(&o.doc.path), syntax::lang_name(o.lang).to_string(), o.doc.text(), o.doc.selected_text(), probs.join("\n"))
@@ -685,7 +685,7 @@ fn ask_ai(ui: &Win, mode: i32) {
         if sel.is_empty() { String::new() } else { format!("\nSelected:\n```\n{sel}\n```\n") },
         if problems.is_empty() { String::new() } else { format!("\nProblems found:\n{problems}\n") }
     );
-    run_ai(ui, mode, "You are the coding assistant of the Code editor on Cheip OS, a Linux phone. Be brief and exact. Put code in fenced blocks.".into(), q);
+    run_ai(ui, mode, "You are the coding assistant of the Code editor on NOXEN OS, a Linux phone. Be brief and exact. Put code in fenced blocks.".into(), q);
 }
 
 fn run_ai(ui: &Win, mode: i32, system: String, q: String) {
@@ -1163,7 +1163,7 @@ pub fn demo(ui: &Win, mode: &str) {
             let mut s = sw.borrow_mut();
             let mut sc = term::Screen::new(52, 18);
             let mut p = vte::Parser::new();
-            p.advance(&mut sc, b"\x1b[1;32mcheip@cheip\x1b[0m:\x1b[1;34m~/Code/weather-bot\x1b[0m$ cargo run -q\r\nIt is 7.4 \xc2\xb0C outside\r\nMon\r\nTue\r\nWed\r\n\x1b[1;32mcheip@cheip\x1b[0m:\x1b[1;34m~/Code/weather-bot\x1b[0m$ uname -sm\r\nLinux armv7l\r\n\x1b[1;32mcheip@cheip\x1b[0m:\x1b[1;34m~/Code/weather-bot\x1b[0m$ ls\r\n\x1b[1;34msrc\x1b[0m  Cargo.toml  README.md  \x1b[1;32mdeploy.sh\x1b[0m\r\n\x1b[1;32mcheip@cheip\x1b[0m:\x1b[1;34m~/Code/weather-bot\x1b[0m$ ");
+            p.advance(&mut sc, b"\x1b[1;32mnoxen@noxen\x1b[0m:\x1b[1;34m~/Code/weather-bot\x1b[0m$ cargo run -q\r\nIt is 7.4 \xc2\xb0C outside\r\nMon\r\nTue\r\nWed\r\n\x1b[1;32mnoxen@noxen\x1b[0m:\x1b[1;34m~/Code/weather-bot\x1b[0m$ uname -sm\r\nLinux armv7l\r\n\x1b[1;32mnoxen@noxen\x1b[0m:\x1b[1;34m~/Code/weather-bot\x1b[0m$ ls\r\n\x1b[1;34msrc\x1b[0m  Cargo.toml  README.md  \x1b[1;32mdeploy.sh\x1b[0m\r\n\x1b[1;32mnoxen@noxen\x1b[0m:\x1b[1;34m~/Code/weather-bot\x1b[0m$ ");
             // shown like a live one, without a shell behind it
             let screen = std::sync::Arc::new(std::sync::Mutex::new(sc));
             drop(s);

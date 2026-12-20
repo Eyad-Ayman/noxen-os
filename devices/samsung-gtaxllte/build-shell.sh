@@ -1,17 +1,17 @@
 #!/bin/sh
-# Cross-compile the Cheip OS shell for the Galaxy Tab A 10.1 LTE (aarch64
+# Cross-compile the NOXEN OS shell for the Galaxy Tab A 10.1 LTE (aarch64
 # musl, Cortex-A53) on an x86 Linux PC or CI runner, the way
 # scripts/cross-shell.sh does it for the Lumia (armv7). With the Skia renderer
 # (Ganesh GLES on panfrost, built from source by skia-bindings) unless
-# CHEIP_SHELL_FEATURES says otherwise (device: FemtoVG and software only).
+# NOXEN_SHELL_FEATURES says otherwise (device: FemtoVG and software only).
 #
-# Usage: build-shell.sh OUT        (OUT: path of the cheip-shell binary)
+# Usage: build-shell.sh OUT        (OUT: path of the noxen-shell binary)
 # Needs: rustup target aarch64-unknown-linux-musl, sudo for the sysroot.
 set -eu
 OUT=$(realpath -m "$1")
 DEVICE_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$DEVICE_DIR/../.." && pwd)"
-S="${CHEIP_SYSROOT:-$REPO_ROOT/sysroot-aarch64}"
+S="${NOXEN_SYSROOT:-$REPO_ROOT/sysroot-aarch64}"
 T=aarch64-alpine-linux-musl
 
 # Alpine edge aarch64 sysroot with the libraries the shell links to
@@ -61,11 +61,11 @@ export BINDGEN_EXTRA_CLANG_ARGS="--target=$T --sysroot=$S"
 # skia-bindings: the wrappers already carry target and sysroot
 export SDKTARGETSYSROOT=$S
 
-# CHEIP_CRATE / CHEIP_BIN: another shell crate (NOXEN: noxen-shell)
-CRATE=${CHEIP_CRATE:-shell}
-BIN=${CHEIP_BIN:-cheip-shell}
+# NOXEN_CRATE / NOXEN_BIN: another shell crate
+CRATE=${NOXEN_CRATE:-noxen-shell}
+BIN=${NOXEN_BIN:-noxen-shell}
 cd "$REPO_ROOT/$CRATE"
-cargo build --release --target aarch64-unknown-linux-musl --no-default-features --features "${CHEIP_SHELL_FEATURES:-device-skia}" --bin "$BIN"
+cargo build --release --target aarch64-unknown-linux-musl --no-default-features --features "${NOXEN_SHELL_FEATURES:-device-skia}" --bin "$BIN"
 cp "${CARGO_TARGET_DIR:-target}/aarch64-unknown-linux-musl/release/$BIN" "$OUT"
 llvm-strip "$OUT"
 file "$OUT"

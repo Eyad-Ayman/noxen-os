@@ -29,7 +29,7 @@ import { SettingsApp } from "settings.slint";
 import { ClockApp, AlarmOverlay, CityPicker } from "clock.slint";
 import { CalculatorApp } from "calculator.slint";
 import { SetupScreen } from "setup.slint";
-import { Icon, Icons, StatusBar, Shapes, PillButton, CheipLoader, AppGear, NoxenMark } from "components.slint";
+import { Icon, Icons, StatusBar, Shapes, PillButton, NOXENLoader, AppGear, NoxenMark } from "components.slint";
 import { BootSplash } from "splash.slint";
 import { Keyboard, Kbd } from "keyboard.slint";
 import { PickSheet } from "picker.slint";
@@ -308,7 +308,7 @@ export component AppWindow inherits Window {
             x: 0; y: 0;
             width: rotwrap.area-w - (rotwrap.split ? 0px : root.side-w); height: root.height - root.bottom-h;
             visible: !host.moving;
-            // Cheip Web: the page from the engine, the bar and sheets native
+            // NOXEN Web: the page from the engine, the bar and sheets native
             if Shell.app-id == "browser" && !Shell.wl-app: Rectangle {
                 // no engine (previews, the web demo): a sample page under the bar
                 background: Theme.surface;
@@ -384,7 +384,7 @@ export component AppWindow inherits Window {
         open-notifs => { Shell.controls-open = false; Wm.notifs-open = !Wm.notifs-open; }
     }
 
-    // Options and info of a Cheip app: slides over the app (or the home,
+    // Options and info of a NOXEN app: slides over the app (or the home,
     // from a long press)
     AppOptsPage {
         x: AppOpts.open ? 0px : root.width;
@@ -826,7 +826,7 @@ export component AppWindow inherits Window {
         visible: root.awake && self.y > -root.height + 0.5px;
     }
 
-    // the Cheip OS picker, over any app (the browser asks for it)
+    // the NOXEN OS picker, over any app (the browser asks for it)
     PickSheet { width: root.width; height: root.height - root.kb-h; }
     ShareSheet { width: root.width; height: root.height; }
     // screenshot: a short white flash over everything
@@ -1037,7 +1037,7 @@ export component AppWindow inherits Window {
         init => { self.opacity = 1; }
         animate opacity { duration: 260ms; easing: Theme.ease; }
         TouchArea { }
-        CheipLoader { x: (parent.width - 64px) / 2; y: parent.height / 2 - 60px; size: 64px; tint: #b9a6ff; }
+        NOXENLoader { x: (parent.width - 64px) / 2; y: parent.height / 2 - 60px; size: 64px; tint: #b9a6ff; }
         Text {
             y: parent.height / 2 + 22px; width: parent.width; horizontal-alignment: center;
             text: Shell.powering == "reboot" ? @tr("Restarting") : @tr("Powering off");

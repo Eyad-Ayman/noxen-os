@@ -1,13 +1,13 @@
 [package]
-name = "cheip-novagram"
+name = "noxen-novagram"
 version = "0.1.0"
 edition = "2021"
-description = "Novagram for Cheip OS: a Telegram client in Rust, a Store app that runs as its own program"
+description = "Novagram for NOXEN OS: a Telegram client in Rust, a Store app that runs as its own program"
 license = "GPL-3.0-or-later"
 build = "build.rs"
 
 [[bin]]
-name = "cheip-novagram"
+name = "noxen-novagram"
 path = "src/main.rs"
 
 [dependencies]

@@ -6,7 +6,7 @@ use serde::Deserialize;
 use std::fs;
 
 /// NOXEN OS updates come from Eyad Ayman's own repository (its GitHub Pages)
-pub const DEFAULT_MANIFEST: &str = "https://eyad-ayman.github.io/cheip-os/ota/stable/manifest.json";
+pub const DEFAULT_MANIFEST: &str = "https://eyad-ayman.github.io/noxen-os/ota/stable/manifest.json";
 
 #[derive(Deserialize, Debug, Clone)]
 pub struct Manifest {
@@ -16,10 +16,10 @@ pub struct Manifest {
     /// Modelli supportati da questa release (compatible del device tree). Vuoto = tutti
     #[serde(default)]
     pub devices: Vec<String>,
-    /// Versions and notes of the Cheip apps in this release (apps.json)
+    /// Versions and notes of the NOXEN apps in this release (apps.json)
     #[serde(default)]
     pub apps: serde_json::Value,
-    /// "apps": this release only brings new versions of Cheip apps. The
+    /// "apps": this release only brings new versions of NOXEN apps. The
     /// phone shows them one by one in the Store (no "System update"), and
     /// after installing only the interface starts again, not the phone
     #[serde(default)]
@@ -31,16 +31,16 @@ struct Config {
     manifest: String,
 }
 
-/// "stable" (everyone) or "test" (new builds, tried first): /etc/cheip/channel
+/// "stable" (everyone) or "test" (new builds, tried first): /etc/noxen/channel
 pub fn channel() -> String {
-    match fs::read_to_string("/etc/cheip/channel").map(|s| s.trim().to_string()) {
+    match fs::read_to_string("/etc/noxen/channel").map(|s| s.trim().to_string()) {
         Ok(c) if c == "test" => c,
         _ => "stable".into(),
     }
 }
 
 pub fn manifest_url() -> String {
-    fs::read_to_string("/etc/cheip/update.json")
+    fs::read_to_string("/etc/noxen/update.json")
         .ok()
         .and_then(|s| serde_json::from_str::<Config>(&s).ok())
         .map(|c| c.manifest)

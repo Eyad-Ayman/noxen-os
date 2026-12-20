@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Files, FileRow, Shell } from "data.slint";
-import { Icon, Icons, Shapes, StatusBar, RoundButton, Title, Field, Card, PillButton, AppGear, CheipLoader, BottomSheet, EmptyState } from "components.slint";
+import { Icon, Icons, Shapes, StatusBar, RoundButton, Title, Field, Card, PillButton, AppGear, NOXENLoader, BottomSheet, EmptyState } from "components.slint";
 
 // Icona per tipo: 0 cartella, 1 testo, 2 immagine, 3 altro, 4 video, 5 audio, 6 pdf, 7 documento
 export global Kinds {
@@ -432,7 +432,7 @@ export component FilesApp inherits Rectangle {
         Rectangle {
             x: 40px; width: parent.width - 80px; height: 168px; y: (parent.height - self.height) / 2;
             border-radius: 28px; background: Theme.container-high;
-            CheipLoader { y: 24px; size: 64px; }
+            NOXENLoader { y: 24px; size: 64px; }
             Text {
                 x: 20px; y: 108px; width: parent.width - 40px; horizontal-alignment: center; overflow: elide;
                 text: Files.busy-label; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 500;

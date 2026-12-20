@@ -1,4 +1,4 @@
-# Cheip OS: Linux 7.3 from the LineageOS port for the Galaxy Tab A 10.1
+# NOXEN OS: Linux 7.3 from the LineageOS port for the Galaxy Tab A 10.1
 # (2016) Wi-Fi, SM-T580 (github.com/alessandro-fontana/linux-exynos7870,
 # branch gtaxlwifi/7.3, Linux 7.3.8): the display (DECON, DSI, HX8279D
 # panel), touch and touch keys, GPU, eMMC in HS400 with enhanced strobe,
@@ -6,7 +6,7 @@
 # battery, charger, CPU frequency scaling (cpufreq-dt), the CPU and GPU
 # temperature sensor and CPU idle states. The SM-T585 is the same board
 # with an LTE modem: exynos7870-gtaxllte.dts includes the SM-T580's DECON
-# device tree, with the CPU voltages and the 1690 MHz overclock Cheip OS
+# device tree, with the CPU voltages and the 1690 MHz overclock NOXEN OS
 # runs on this tablet, and one patch lets the CPU clock reach 1690 MHz.
 # Kernel config: the 7.1 one of this port, with every option of the
 # SM-T580's gtaxlwifi_defconfig it lacked (Android security ones aside).
@@ -14,7 +14,7 @@ maintainer="methanal <kauschluss+methanal@disroot.org>"
 pkgname=linux-postmarketos-exynos7870
 pkgver=7.3.8
 pkgrel=8
-pkgdesc="Exynos 7870 Linux 7.3 (LineageOS gtaxl tree) for the Galaxy Tab A 10.1 LTE (Cheip OS)"
+pkgdesc="Exynos 7870 Linux 7.3 (LineageOS gtaxl tree) for the Galaxy Tab A 10.1 LTE (NOXEN OS)"
 arch="aarch64"
 _carch="arm64"
 _flavor="postmarketos-exynos7870"
@@ -56,7 +56,7 @@ prepare() {
 	default_prepare
 	cp "$srcdir/$_config" .config
 
-	# Cheip OS: the tablet's own device tree (devices/samsung-gtaxllte/kernel)
+	# NOXEN OS: the tablet's own device tree (devices/samsung-gtaxllte/kernel)
 	makefile="$builddir/arch/arm64/boot/dts/exynos/Makefile"
 	cp "$srcdir/exynos7870-gtaxllte.dts" arch/arm64/boot/dts/exynos/
 	if ! grep -q exynos7870-gtaxllte.dtb "$makefile"; then
@@ -69,7 +69,7 @@ build() {
 	# tuned for the eight Cortex-A53 cores of the Exynos 7870, as custom kernels are
 	make ARCH="$_carch" LLVM=1 HOSTLDFLAGS="-fuse-ld=lld" KCFLAGS="-mcpu=cortex-a53" \
 		KBUILD_BUILD_VERSION="$((pkgrel + 31))-madebyeyad" \
-		KBUILD_BUILD_USER="madebyeyad" KBUILD_BUILD_HOST="cheip-os"
+		KBUILD_BUILD_USER="madebyeyad" KBUILD_BUILD_HOST="noxen-os"
 }
 
 package() {

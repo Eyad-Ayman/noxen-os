@@ -1,4 +1,4 @@
-//! Options and info of each Cheip app: the gear at the top right of the app,
+//! Options and info of each NOXEN app: the gear at the top right of the app,
 //! Settings > Apps and the Store lead here. Every option does something real
 //! and is saved in the prefs.
 
@@ -341,14 +341,14 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
     });
 }
 
-/// Cheip Web's option files (gpu, lowres) in its data folder
+/// NOXEN Web's option files (gpu, lowres) in its data folder
 fn web_file(name: &str) -> Option<std::path::PathBuf> {
     web_gpu_file().map(|f| f.with_file_name(name))
 }
 
-/// Cheip Web reads this file at start: GPU drawing on
+/// NOXEN Web reads this file at start: GPU drawing on
 fn web_gpu_file() -> Option<std::path::PathBuf> {
     let base = std::env::var("XDG_DATA_HOME").ok().map(std::path::PathBuf::from)
         .or_else(|| std::env::var("HOME").ok().map(|h| std::path::Path::new(&h).join(".local/share")))?;
-    Some(base.join("cheip-web").join("gpu"))
+    Some(base.join("noxen-web").join("gpu"))
 }

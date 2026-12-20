@@ -1,10 +1,10 @@
-// Cheip Store: Android apps (search, app pages with screenshots), Linux apps
-// for touch, the Cheip apps (each with its page and version). Every size
+// NOXEN Store: Android apps (search, app pages with screenshots), Linux apps
+// for touch, the NOXEN apps (each with its page and version). Every size
 // follows the window width (any screen)
 import { ListView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { StoreG, StoreItem, Shell } from "data.slint";
-import { Icon, Icons, StatusBar, Title, PillButton, Segmented, EmptyState, Field, AppGear, CheipLoader, Switch } from "components.slint";
+import { Icon, Icons, StatusBar, Title, PillButton, Segmented, EmptyState, Field, AppGear, NOXENLoader, Switch } from "components.slint";
 
 // The app's picture: its icon, or the system glyph on a tinted tile
 component AppTile inherits Rectangle {
@@ -51,7 +51,7 @@ component ActionButton inherits Rectangle {
         }
         HorizontalLayout {
             alignment: center; spacing: 6px;
-            CheipLoader { size: 20px; y: (parent.height - 20px) / 2; }
+            NOXENLoader { size: 20px; y: (parent.height - 20px) / 2; }
             if root.item.progress > 0.01 && root.item.progress < 0.999: Text {
                 text: round(root.item.progress * 100) + "%";
                 color: Theme.on-surface; font-family: Theme.body; font-size: 13px; font-weight: 600; vertical-alignment: center;
@@ -269,7 +269,7 @@ export component StoreApp inherits Rectangle {
     }
     property <length> top: root.wide ? (StoreG.state != "" ? 88px : 36px) : root.bar-y + (StoreG.state != "" ? 48px : 0px);
 
-    if StoreG.tab == 0 && !root.searching && StoreG.apps.length == 0 && StoreG.loading: CheipLoader {
+    if StoreG.tab == 0 && !root.searching && StoreG.apps.length == 0 && StoreG.loading: NOXENLoader {
         x: root.lx + (root.cw - 64px) / 2; y: root.top + 120px; size: 64px;
     }
     if StoreG.tab == 0 && !root.searching && StoreG.apps.length == 0 && !StoreG.loading: EmptyState {
@@ -279,7 +279,7 @@ export component StoreApp inherits Rectangle {
         hint: @tr("Connect to Wi-Fi and open the Store again");
     }
     // search results: one flat list
-    if StoreG.loading && (root.searching || StoreG.tab != 0): CheipLoader {
+    if StoreG.loading && (root.searching || StoreG.tab != 0): NOXENLoader {
         x: root.lx + (root.cw - 48px) / 2; y: root.top + 8px; size: 48px; z: 10;
     }
     if root.searching && StoreG.results.length == 0 && !StoreG.loading: EmptyState {
@@ -353,7 +353,7 @@ export component StoreApp inherits Rectangle {
             AppRow { item: it; }
         }
     }
-    // System apps: made for this phone, updated with Cheip OS
+    // System apps: made for this phone, updated with NOXEN OS
     if !root.searching: Flickable {
         x: (2 - StoreG.tab) * root.cw; width: root.cw;
         animate x { duration: Shell.rotating ? 0ms : 340ms; easing: cubic-bezier(0.2, 0.9, 0.1, 1); }

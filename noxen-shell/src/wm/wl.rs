@@ -338,7 +338,7 @@ struct State {
 #[derive(Default)]
 struct ClientState {
     compositor_state: CompositorClientState,
-    /// the browser (Cheip Web), known from the socket's peer when it connects
+    /// the browser (NOXEN Web), known from the socket's peer when it connects
     browser: bool,
 }
 impl ClientData for ClientState {
@@ -546,16 +546,16 @@ impl XdgShellHandler for State {
         });
         surface.send_configure();
     }
-    // Cheip Web with "Faster pages" on: drawn at scale 1, shown twice as big.
+    // NOXEN Web with "Faster pages" on: drawn at scale 1, shown twice as big.
     // A quarter of the pixels for the 1.2 GHz CPU to paint, a softer picture
     fn app_id_changed(&mut self, surface: ToplevelSurface) {
         let app_id = with_states(surface.wl_surface(), |s| {
             s.data_map.get::<XdgToplevelSurfaceData>().and_then(|d| d.lock().ok().and_then(|d| d.app_id.clone()))
         })
         .unwrap_or_default();
-        // any case: GTK names Cheip Web "org.cheipos.Web" (its application id),
+        // any case: GTK names NOXEN Web "org.noxenos.Web" (its application id),
         // so "Faster pages" never applied (12/12)
-        if app_id.eq_ignore_ascii_case("org.cheipos.web") && web_lowres() {
+        if app_id.eq_ignore_ascii_case("org.noxenos.web") && web_lowres() {
             with_states(surface.wl_surface(), |s| {
                 // smithay takes 1 as what the app already knows and sends
                 // nothing for it, while the app draws at the output's 2: say 2
@@ -788,11 +788,11 @@ fn geometry_offset(top: &ToplevelSurface) -> Point<i32, Logical> {
     })
 }
 
-/// The browser's "Faster pages" option (a file Cheip Web's settings write)
+/// The browser's "Faster pages" option (a file NOXEN Web's settings write)
 fn web_lowres() -> bool {
     let base = std::env::var("XDG_DATA_HOME").ok().map(std::path::PathBuf::from)
         .or_else(|| std::env::var("HOME").ok().map(|h| std::path::Path::new(&h).join(".local/share")));
-    base.map(|b| b.join("cheip-web").join("lowres")).map(|f| std::fs::read_to_string(f).map(|v| v.trim() == "1").unwrap_or(false)).unwrap_or(false)
+    base.map(|b| b.join("noxen-web").join("lowres")).map(|f| std::fs::read_to_string(f).map(|v| v.trim() == "1").unwrap_or(false)).unwrap_or(false)
 }
 
 /// Size of a surface on screen, in points: the wp_viewport destination when
@@ -805,7 +805,7 @@ fn surface_points(states: &smithay::wayland::compositor::SurfaceData, w: i32, h:
     (w as f32 / sc, h as f32 / sc)
 }
 
-/// CHEIP_WL_DEBUG: every surface of a window, where and how big
+/// NOXEN_WL_DEBUG: every surface of a window, where and how big
 fn debug_tree(surface: &WlSurface, off: Point<i32, Logical>) {
     let mut lines = Vec::new();
     with_surface_tree_downward(
@@ -980,7 +980,7 @@ impl State {
         // the UI side
         let mut buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(ow as u32, oh as u32);
         let off = geometry_offset(&w.top);
-        if std::env::var_os("CHEIP_WL_DEBUG").is_some() {
+        if std::env::var_os("NOXEN_WL_DEBUG").is_some() {
             debug_tree(w.top.wl_surface(), off);
         }
         let out = buf.make_mut_bytes();
@@ -1381,7 +1381,7 @@ impl State {
         let focus = self.seat.get_keyboard().and_then(|k| k.current_focus());
         let mut n = 0;
         ti.with_focused_text_input(|_, _| n += 1);
-        if (focus != self.ti_focus || n != self.ti_seen) && std::env::var_os("CHEIP_WL_DEBUG").is_some() {
+        if (focus != self.ti_focus || n != self.ti_seen) && std::env::var_os("NOXEN_WL_DEBUG").is_some() {
             eprintln!("text input: focus {:?} -> {:?}, instances {} -> {n}", self.ti_focus.as_ref().map(|s| s.id()), focus.as_ref().map(|s| s.id()), self.ti_seen);
         }
         if focus != self.ti_focus || n != self.ti_seen {
@@ -1396,7 +1396,7 @@ impl State {
         // a menu or a dropdown open: no keyboard over it (GTK keeps the text
         // field active behind its popovers, and the keyboard covered the list)
         let want = self.text_active() && self.popups.is_empty();
-        if want != self.kb_wanted && std::env::var_os("CHEIP_WL_DEBUG").is_some() {
+        if want != self.kb_wanted && std::env::var_os("NOXEN_WL_DEBUG").is_some() {
             eprintln!("text input: active {want}, focused instances {n}");
         }
         if want != self.kb_wanted {
@@ -1506,7 +1506,7 @@ fn render_node() -> Option<libc::dev_t> {
     Some(m.rdev() as libc::dev_t)
 }
 
-/// The browser (Cheip Web: python3 running cheip-web), decided when it
+/// The browser (NOXEN Web: python3 running noxen-web), decided when it
 /// connects. Global filters run while the display is locked: asking the
 /// display for the client's credentials from one (get_credentials) waited
 /// on that same lock for ever. Every app (the browser, Linux apps, Android)
@@ -1515,7 +1515,7 @@ fn client_is_browser(c: &Client) -> bool {
     c.get_data::<ClientState>().map(|s| s.browser).unwrap_or(false)
 }
 
-/// The process at the other end of a Wayland connection is Cheip Web
+/// The process at the other end of a Wayland connection is NOXEN Web
 fn peer_is_browser(stream: &std::os::unix::net::UnixStream) -> bool {
     use std::os::fd::AsRawFd;
     let mut cred = libc::ucred { pid: 0, uid: 0, gid: 0 };
@@ -1524,7 +1524,7 @@ fn peer_is_browser(stream: &std::os::unix::net::UnixStream) -> bool {
     if r != 0 || cred.pid <= 0 {
         return false;
     }
-    std::fs::read(format!("/proc/{}/cmdline", cred.pid)).map(|c| String::from_utf8_lossy(&c).contains("cheip-web")).unwrap_or(false)
+    std::fs::read(format!("/proc/{}/cmdline", cred.pid)).map(|c| String::from_utf8_lossy(&c).contains("noxen-web")).unwrap_or(false)
 }
 
 /// linux-dmabuf for the apps. Mesa's EGL on Wayland finds the GPU through
@@ -1535,9 +1535,9 @@ fn peer_is_browser(stream: &std::os::unix::net::UnixStream) -> bool {
 /// without a copy. Every other app (Linux apps, Waydroid, Firefox) keeps v3
 /// exactly as before: the Adreno has 64 MB of graphics memory in all, and a
 /// GL app nobody tuned for that could starve the shell's own drawing.
-/// CHEIP_WL_DMABUF_V4=0 turns v4 off for the browser too
+/// NOXEN_WL_DMABUF_V4=0 turns v4 off for the browser too
 fn dmabuf_globals(dh: &smithay::reexports::wayland_server::DisplayHandle, dmabuf: &mut DmabufState, formats: Vec<Format>) -> DmabufGlobal {
-    let v4_ok = std::env::var("CHEIP_WL_DMABUF_V4").map(|v| v != "0").unwrap_or(true);
+    let v4_ok = std::env::var("NOXEN_WL_DMABUF_V4").map(|v| v != "0").unwrap_or(true);
     let feedback = if v4_ok {
         render_node().and_then(|dev| smithay::wayland::dmabuf::DmabufFeedbackBuilder::new(dev, formats.clone()).build().ok())
     } else {
@@ -1580,12 +1580,12 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
             };
             let dh = display.handle();
             let mut seat_state = SeatState::new();
-            let mut seat = seat_state.new_wl_seat(&dh, "cheip");
+            let mut seat = seat_state.new_wl_seat(&dh, "noxen");
             let _ = seat.add_keyboard(XkbConfig::default(), 400, 40);
             let _ = seat.add_touch();
             let output = Output::new(
-                "cheip".into(),
-                PhysicalProperties { size: (62, 110).into(), subpixel: Subpixel::Unknown, make: "Cheip".into(), model: "Phone".into() },
+                "noxen".into(),
+                PhysicalProperties { size: (62, 110).into(), subpixel: Subpixel::Unknown, make: "NOXEN".into(), model: "Phone".into() },
             );
             let mode = Mode { size: (360 * SCALE, 640 * SCALE).into(), refresh: 60_000 };
             output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Integer(SCALE)), Some((0, 0).into()));
@@ -1600,7 +1600,7 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
             let mut state = State {
                 dmabuf,
                 _dmabuf_global: dmabuf_global,
-                // version 6: preferred_buffer_scale reaches the apps, so Cheip
+                // version 6: preferred_buffer_scale reaches the apps, so NOXEN
                 // Web's "Faster pages" (scale 1, see app_id_changed) can work;
                 // with version 5 send_surface_state sent nothing (12/12)
                 compositor: CompositorState::new_v6::<State>(&dh),

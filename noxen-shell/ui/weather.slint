@@ -2,7 +2,7 @@
 // night) inside the Material You palette. open-meteo.com: free, no account
 import { Theme } from "theme.slint";
 import { Weather, WxHour, WxDay, WxPlace } from "data.slint";
-import { Icon, Icons, StatusBar, Field, AppGear, CheipLoader, PillButton } from "components.slint";
+import { Icon, Icons, StatusBar, Field, AppGear, NOXENLoader, PillButton } from "components.slint";
 
 // the big now: place, temperature, the sky (top of the page, or the left
 // side in landscape)
@@ -33,7 +33,7 @@ component WxHero inherits Rectangle {
     if Weather.glyph != "": Icon { x: parent.width - 150px; y: 120px; d: Weather.glyph; size: 112px; tint: Weather.day ? Theme.primary : Theme.tertiary; }
     Text { x: 24px; y: 250px; width: parent.width - 48px; text: Weather.desc; color: Theme.on-surface; font-family: Theme.body; font-size: 20px; font-weight: 500; }
     Text { x: 24px; y: 280px; width: parent.width - 48px; text: Weather.feels; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; }
-    if Weather.loading: CheipLoader { x: 24px; y: 302px; size: 20px; }
+    if Weather.loading: NOXENLoader { x: 24px; y: 302px; size: 20px; }
 }
 
 export component WeatherApp inherits Rectangle {

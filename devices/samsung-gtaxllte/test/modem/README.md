@@ -1,6 +1,6 @@
 # Modem boot test (Shannon SS310AP), RAM only
 
-`cheip-cp.ko` follows Samsung's GPL `modem_v1` and `pmu-cp.c` (CONFIG_CP_SECURE_BOOT)
+`noxen-cp.ko` follows Samsung's GPL `modem_v1` and `pmu-cp.c` (CONFIG_CP_SECURE_BOOT)
 through the first steps of booting the modem. It never powers the modem on.
 
 - `stage=0` claims the 120 MiB CP memory pool at 0xb0000000 and gives it back on unload.
@@ -18,7 +18,7 @@ Firmware into RAM, read only (nothing goes into git):
     dd if=/dev/disk/by-partlabel/EFS of=/run/ds/efs.img bs=1M
     debugfs -R "dump /nv_data.bin /run/ds/fw/nv_data.bin" /run/ds/efs.img
     echo -n /run/ds/fw > /sys/module/firmware_class/parameters/path
-    insmod cheip-cp.ko stage=1
+    insmod noxen-cp.ko stage=1
 
 Build: `make -C <kernel tree> ARCH=arm64 LLVM=1 M=$PWD modules`.
 

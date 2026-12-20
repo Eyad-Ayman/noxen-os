@@ -14,15 +14,15 @@ description="Faster interface and browser"
 pidfile="/run/gtaxl-speed-guard.pid"
 
 depend() {
-	after cheip-shell gtaxl-cpufreq
+	after noxen-shell gtaxl-cpufreq
 }
 
 # The shell, its apps and the browser first. Checked again every half minute:
-# a restart of the cheip-shell service (Settings restarts the shell when the
+# a restart of the noxen-shell service (Settings restarts the shell when the
 # tablet layout changes) makes a new supervisor without them
 boost() {
-	for p in $(pgrep -f "supervise-daemon cheip-shell") $(pgrep -f cheip-session) \
-		$(pgrep -f /usr/bin/cheip-shell) $(pgrep -f cheip-web) $(pgrep -f WebKit); do
+	for p in $(pgrep -f "supervise-daemon noxen-shell") $(pgrep -f noxen-session) \
+		$(pgrep -f /usr/bin/noxen-shell) $(pgrep -f noxen-web) $(pgrep -f WebKit); do
 		[ "$(awk '{print $19}' "/proc/$p/stat" 2>/dev/null)" = -5 ] && continue
 		command -v uclampset >/dev/null && uclampset -a -m 1024 -p "$p" >/dev/null 2>&1
 		renice -n -5 -p "$p" >/dev/null 2>&1
@@ -33,7 +33,7 @@ boost() {
 # everything at the top; balanced and saver are set by the shell's helper
 # and left alone here, apart from the heat guard
 mode() {
-	m=$(cat /var/lib/cheip/speed-mode 2>/dev/null)
+	m=$(cat /var/lib/noxen/speed-mode 2>/dev/null)
 	echo "${m:-turbo}"
 }
 fast() {
@@ -59,10 +59,10 @@ start() {
 		gov performance
 		[ -w "$g/min_freq" ] && cat "$g/max_freq" > "$g/min_freq"
 	else
-		/usr/libexec/cheip/cheip-helper speed "$(mode)" >/dev/null 2>&1
+		/usr/libexec/noxen/noxen-helper speed "$(mode)" >/dev/null 2>&1
 	fi
 	for d in /sys/block/mmcblk*/queue/scheduler; do echo none > "$d" 2>/dev/null; done
-	# the touch keys as Cheip OS had them on Linux 7.1 (back, recent apps):
+	# the touch keys as NOXEN OS had them on Linux 7.1 (back, recent apps):
 	# Linux 7.3's stmfts reports key 0 as MENU and key 1 as BACK, and its
 	# key_swap gives key 0 BACK and key 1 MENU (the shell's recent apps)
 	for k in /sys/bus/i2c/drivers/stmfts/*/key_swap; do
@@ -70,16 +70,16 @@ start() {
 	done
 	rc-service -q modemmanager stop 2>/dev/null; rc-update -q del modemmanager default 2>/dev/null
 	n=0
-	while [ $n -lt 20 ] && ! pgrep -f "supervise-daemon cheip-shell" >/dev/null; do
+	while [ $n -lt 20 ] && ! pgrep -f "supervise-daemon noxen-shell" >/dev/null; do
 		sleep 1; n=$((n + 1))
 	done
 	boost
 	# /root too: the shell (and so the browser) runs as root here
 	for h in /home/* /root; do
-		f="$h/.local/share/cheip-web/lowres"
+		f="$h/.local/share/noxen-web/lowres"
 		[ -d "$h" ] && [ ! -e "$f" ] || continue
 		u=$(stat -c %U "$h")
-		mkdir -p "${f%/*}" && echo 1 > "$f" && chown -R "$u": "$h/.local/share/cheip-web"
+		mkdir -p "${f%/*}" && echo 1 > "$f" && chown -R "$u": "$h/.local/share/noxen-web"
 	done
 	t=$(ls /sys/class/power_supply/*battery*/temp 2>/dev/null | head -1)
 	gtop=$(cat "$g/max_freq" 2>/dev/null)
@@ -95,7 +95,7 @@ start() {
 				gov performance
 				if [ "${gtop:-0}" -gt 1001000000 ]; then echo "$gtop" > "$g/max_freq"; echo "$gtop" > "$g/min_freq"; fi
 			else
-				/usr/libexec/cheip/cheip-helper speed "$(mode)" >/dev/null 2>&1
+				/usr/libexec/noxen/noxen-helper speed "$(mode)" >/dev/null 2>&1
 			fi
 		fi
 		boost

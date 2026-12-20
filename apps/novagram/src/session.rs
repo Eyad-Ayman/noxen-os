@@ -29,7 +29,7 @@ pub struct FileSession {
 }
 
 /// How the file is sealed on storage, given by whoever hosts the client
-/// (Cheip OS: with the key of its vault, behind the screen lock). `seal`
+/// (NOXEN OS: with the key of its vault, behind the screen lock). `seal`
 /// gives None when it cannot seal right now; the file is then left alone.
 /// With no codec (the standalone program) the file is plain JSON, private
 /// to the user
@@ -41,7 +41,7 @@ pub struct Codec {
 pub static CODEC: std::sync::OnceLock<Codec> = std::sync::OnceLock::new();
 
 /// What a sealed file starts with
-const SEALED: &[u8] = b"CHEIPV1\n";
+const SEALED: &[u8] = b"NOXENV1\n";
 
 #[derive(Debug)]
 pub struct Poisoned;

@@ -1,5 +1,5 @@
 //! Automatic sleep. The shell knows nothing about the hardware: a device that
-//! can suspend ships a helper (run as root through cheip-helper).
+//! can suspend ships a helper (run as root through noxen-helper).
 //!
 //!   helper <seconds>    sleep, at most this long; returns once awake again
 //!
@@ -15,7 +15,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-const HELPER: &str = "/usr/libexec/cheip/cheip-sleep";
+const HELPER: &str = "/usr/libexec/noxen/noxen-sleep";
 
 /// This phone can sleep with the screen off (its device ships the helper)
 pub fn available() -> bool {
@@ -110,7 +110,7 @@ pub fn timer(ui: &AppWindow, st: &Shared) -> slint::Timer {
             let slept = crate::system::helper(&["sleep", &secs.to_string()]);
             // refused for a wake-up event twice in a row: frozen Android
             // holding one, shut down (see android_stop_for_sleep)
-            let why = std::fs::read_to_string("/run/cheip-sleep-why").unwrap_or_default();
+            let why = std::fs::read_to_string("/run/noxen-sleep-why").unwrap_or_default();
             if !slept && why.contains("wake-up event") {
                 if BLOCKED.fetch_add(1, Ordering::SeqCst) >= 1 {
                     #[cfg(feature = "native")]

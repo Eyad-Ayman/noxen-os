@@ -1,5 +1,5 @@
 /*
- * Cheip OS: test the GPU straight to the screen, no copies.
+ * NOXEN OS: test the GPU straight to the screen, no copies.
  *
  * The Adreno 305B renders into a buffer of its VRAM carveout. Without an
  * IOMMU the GPU address of a buffer is its physical address, so the display
@@ -28,15 +28,15 @@
 #include <drm_fourcc.h>
 
 /* msm uapi, kernel 6.16 (libdrm's copy can be older) */
-struct cheip_msm_gem_info {
+struct noxen_msm_gem_info {
 	uint32_t handle;
 	uint32_t info;
 	uint64_t value;
 	uint32_t len;
 	uint32_t pad;
 };
-#define CHEIP_MSM_INFO_GET_IOVA 0x01
-#define CHEIP_IOCTL_MSM_GEM_INFO DRM_IOWR(DRM_COMMAND_BASE + 0x03, struct cheip_msm_gem_info)
+#define NOXEN_MSM_INFO_GET_IOVA 0x01
+#define NOXEN_IOCTL_MSM_GEM_INFO DRM_IOWR(DRM_COMMAND_BASE + 0x03, struct noxen_msm_gem_info)
 
 /* MDP5 registers on MSM8226 (lk2nd platform/msm8226 iomap + mdp5.h) */
 #define MDP_BASE 0xfd900000u
@@ -67,11 +67,11 @@ static double now(void)
 
 static uint64_t iova_of(int fd, struct gbm_bo *bo)
 {
-	struct cheip_msm_gem_info req = {
+	struct noxen_msm_gem_info req = {
 		.handle = gbm_bo_get_handle(bo).u32,
-		.info = CHEIP_MSM_INFO_GET_IOVA,
+		.info = NOXEN_MSM_INFO_GET_IOVA,
 	};
-	if (drmIoctl(fd, CHEIP_IOCTL_MSM_GEM_INFO, &req)) {
+	if (drmIoctl(fd, NOXEN_IOCTL_MSM_GEM_INFO, &req)) {
 		perror("MSM_INFO_GET_IOVA");
 		return 0;
 	}

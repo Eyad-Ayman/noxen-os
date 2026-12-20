@@ -216,7 +216,7 @@ impl DrmOutput {
             },
         )?;
 
-        // Cheip OS: the frame rate choices in Settings stop at this rate
+        // NOXEN OS: the frame rate choices in Settings stop at this rate
         crate::display::set_panel_refresh_hz(mode.vrefresh());
 
         let crtc = if let Some(crtc) = current_crtc {
@@ -437,7 +437,7 @@ impl DrmOutput {
         Ok(())
     }
 
-    /// Cheip OS: whether the last flip has landed (or none is in flight),
+    /// NOXEN OS: whether the last flip has landed (or none is in flight),
     /// without blocking
     pub fn page_flip_done(&self) -> bool {
         use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
@@ -737,7 +737,7 @@ fn select_requested_mode(
 #[cfg(test)]
 mod mode_tests;
 
-/// Cheip OS: a page flip event (its refresh goes to the frame timing)
+/// NOXEN OS: a page flip event (its refresh goes to the frame timing)
 fn flip_event(event: drm::control::Event) -> bool {
     match event {
         drm::control::Event::PageFlip(e) => {

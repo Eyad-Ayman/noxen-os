@@ -218,7 +218,7 @@ fn others() -> Vec<Other> {
             if ["scrcpy", "uxplay", "avahi-discover", "bssh", "bvnc", "miracle"].iter().any(|x| low.starts_with(x)) {
                 continue;
             }
-            if low.starts_with("waydroid") || low.starts_with("cheip") || low.starts_with("noxen") || curated.contains(&low) || v.iter().any(|o: &Other| o.stem == stem) {
+            if low.starts_with("waydroid") || low.starts_with("noxen") || low.starts_with("noxen") || curated.contains(&low) || v.iter().any(|o: &Other| o.stem == stem) {
                 continue;
             }
             let Ok(text) = std::fs::read_to_string(&p) else { continue };
@@ -251,7 +251,7 @@ pub fn matches_app_id(app_id_lower: &str) -> Option<String> {
 }
 
 pub fn progress_file(pkg: &str) -> PathBuf {
-    Path::new("/run").join(format!("cheip-linux-{pkg}.progress"))
+    Path::new("/run").join(format!("noxen-linux-{pkg}.progress"))
 }
 
 // ---- every graphical app in the system's repositories ----

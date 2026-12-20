@@ -1,5 +1,5 @@
 #!/sbin/openrc-run
-# Cheip OS, Galaxy Tab A 10.1 (2016): the 1690 MHz CPU overclock, with a way
+# NOXEN OS, Galaxy Tab A 10.1 (2016): the 1690 MHz CPU overclock, with a way
 # back to stock by itself.
 #
 # Since Linux 7.3 the CPUs scale through cpufreq-dt, built in, from the

@@ -1,5 +1,5 @@
 #!/sbin/openrc-run
-# Cheip OS, Galaxy Tab A 10.1 (2016): give Wi-Fi and Bluetooth the
+# NOXEN OS, Galaxy Tab A 10.1 (2016): give Wi-Fi and Bluetooth the
 # addresses Samsung stored for this tablet in its EFS partition, instead
 # of a random Wi-Fi address and the QCA9377 placeholder 00:00:00:00:5A:AD.
 # EFS is only read: mounted read-only with noload (no journal replay).

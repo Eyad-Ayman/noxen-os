@@ -1,10 +1,10 @@
 # Reference: <https://postmarketos.org/devicepkg>
-# Cheip OS port: devices/samsung-gtaxllte in github.com/cheipstudio-cmyk/cheip-os
+# NOXEN OS port: devices/samsung-gtaxllte in github.com/Eyad-Ayman/noxen-os
 pkgname=device-samsung-gtaxllte
 pkgdesc="Samsung Galaxy Tab A 10.1 (2016) LTE (SM-T585)"
 pkgver=1
 pkgrel=37
-url="https://github.com/cheipstudio-cmyk/cheip-os"
+url="https://github.com/Eyad-Ayman/noxen-os"
 license="MIT"
 arch="aarch64"
 options="!check !archcheck"
@@ -30,7 +30,7 @@ makedepends="devicepkg-dev"
 source="
 	deviceinfo
 	kernel-cmdline.conf
-	cheip-shell.env
+	noxen-shell.env
 	gtaxl-display-modules.conf
 	gtaxl-cpufreq.initd
 	gtaxl-speed.initd
@@ -47,7 +47,7 @@ source="
 	60-gtaxl-audio.conf
 	gtaxl-offcharge
 	gtaxl-offcharge.initd
-	cheip-sleep
+	noxen-sleep
 	libcamera-s5k4h5yc.yaml
 	libcamera-sr259.yaml
 "
@@ -59,11 +59,11 @@ build() {
 package() {
 	devicepkg_package $startdir $pkgname
 
-	# Cheip OS: keep its renderer choice away from the Lumia display code
-	install -Dm644 "$srcdir"/cheip-shell.env "$pkgdir"/var/lib/cheip/shell.env
-	touch "$pkgdir"/var/lib/cheip/gpu-ui-off
-	# the CPU governor Cheip OS's shell service sets (see gtaxl-speed)
-	echo performance > "$pkgdir"/var/lib/cheip/governor
+	# NOXEN OS: keep its renderer choice away from the Lumia display code
+	install -Dm644 "$srcdir"/noxen-shell.env "$pkgdir"/var/lib/noxen/shell.env
+	touch "$pkgdir"/var/lib/noxen/gpu-ui-off
+	# the CPU governor NOXEN OS's shell service sets (see gtaxl-speed)
+	echo performance > "$pkgdir"/var/lib/noxen/governor
 
 	install -Dm644 "$srcdir"/gtaxl-display-modules.conf \
 		"$pkgdir"/etc/modprobe.d/gtaxl-display-modules.conf
@@ -71,7 +71,7 @@ package() {
 	install -Dm755 "$srcdir"/gtaxl-cpufreq.initd "$pkgdir"/etc/init.d/gtaxl-cpufreq
 	install -Dm755 "$srcdir"/gtaxl-speed.initd "$pkgdir"/etc/init.d/gtaxl-speed
 	install -Dm755 "$srcdir"/gtaxl-memory.initd "$pkgdir"/etc/init.d/gtaxl-memory
-	install -Dm644 "$srcdir"/gtaxl-zram-min "$pkgdir"/var/lib/cheip/zram-min
+	install -Dm644 "$srcdir"/gtaxl-zram-min "$pkgdir"/var/lib/noxen/zram-min
 	install -Dm755 "$srcdir"/gtaxl-audio-defaults 		"$pkgdir"/usr/libexec/gtaxl-audio-defaults
 	install -Dm644 "$srcdir"/90-gtaxl-mfc.rules "$pkgdir"/usr/lib/udev/rules.d/90-gtaxl-mfc.rules
 	install -Dm644 "$srcdir"/90-gtaxl-audio.rules 		"$pkgdir"/usr/lib/udev/rules.d/90-gtaxl-audio.rules
@@ -79,14 +79,14 @@ package() {
 	install -Dm644 "$srcdir"/gtaxl-wifi-mac.conf 		"$pkgdir"/etc/NetworkManager/conf.d/gtaxl-wifi-mac.conf
 	install -Dm644 "$srcdir"/gtaxl-dns.conf "$pkgdir"/etc/NetworkManager/conf.d/gtaxl-dns.conf
 	install -Dm644 "$srcdir"/60_gtaxl-waydroid.nft "$pkgdir"/etc/nftables.d/60_gtaxl-waydroid.nft
-	install -Dm644 "$srcdir"/gtaxl-dns-cache.conf "$pkgdir"/etc/dnsmasq.d/cheip-cache.conf
+	install -Dm644 "$srcdir"/gtaxl-dns-cache.conf "$pkgdir"/etc/dnsmasq.d/noxen-cache.conf
 	# 16-bit sound: the I2S does not start in 24-bit (videos froze on their first frame)
 	install -Dm644 "$srcdir"/60-gtaxl-audio.conf "$pkgdir"/etc/alsa/conf.d/60-gtaxl-audio.conf
 	# plugged in while off: the battery on screen, nothing else starts
 	install -Dm755 "$srcdir"/gtaxl-offcharge "$pkgdir"/usr/libexec/gtaxl-offcharge
 	install -Dm755 "$srcdir"/gtaxl-offcharge.initd "$pkgdir"/etc/init.d/gtaxl-offcharge
 	# sleep with the screen off (shell/src/ctl_sleep.rs), s2idle
-	install -Dm755 "$srcdir"/cheip-sleep "$pkgdir"/usr/libexec/cheip/cheip-sleep
+	install -Dm755 "$srcdir"/noxen-sleep "$pkgdir"/usr/libexec/noxen/noxen-sleep
 	# camera colours: libcamera's soft ISP picks a file by the sensor's name
 	install -Dm644 "$srcdir"/libcamera-s5k4h5yc.yaml "$pkgdir"/usr/share/libcamera/ipa/softisp/s5k4h5yc.yaml
 	install -Dm644 "$srcdir"/libcamera-sr259.yaml "$pkgdir"/usr/share/libcamera/ipa/softisp/sr259.yaml
@@ -95,7 +95,7 @@ package() {
 sha512sums="
 9e896b3a37d934694f9b1d28a15ddcf7c30d2c6f01e52cb99ddd92c3364930dbb4e632dda5e945771acfecf84751d1e5bdbc0ed700626986dccf06d6980942b1  deviceinfo
 7573f6ac8c00745035fcc053178ba608a979ddfc0cee5cd51a4a2ba4e7b6a99d24c6b340b0ca4306f7c580132cd00cba5792f82e4b09f3295f447d862dfcc08f  kernel-cmdline.conf
-b633b2dfcfcb5a07718b8c04c7dc1056171005cc0a41f6671569a66999de8e8a6c0b106c9c598106a340e43b6865ee4126cbe03171655e028a0f616548b6ba9d  cheip-shell.env
+b633b2dfcfcb5a07718b8c04c7dc1056171005cc0a41f6671569a66999de8e8a6c0b106c9c598106a340e43b6865ee4126cbe03171655e028a0f616548b6ba9d  noxen-shell.env
 1b1435ce589a53afa18062b619666375979a82b68995fe5b57453f96bebdfe11b8fed4e52079c48868f04b74c3fd176e62885edfa68c0a627b7adf9862e6d2e7  gtaxl-display-modules.conf
 28406f8bb38713f08ff0c171f1b33b85379ee102ce60917358b8abd1eb245c16a37dd7da58c7e2ee0ad9e303cef490bae243332ceecc988e2965cfaf0b6fff68  gtaxl-cpufreq.initd
 4eb4c5a395f7413fed69a27bb12e507929e591b8ab316796e8ea8478f289ac23a4607660f47a79b26fd916f1a2ed621a7b35edd7ef7ff445a1af2e6887643b19  gtaxl-speed.initd
@@ -112,7 +112,7 @@ b0fc856775d9224a33517ac8b1a5b8552f2ef98a9a65e9b1f8618e3d51bc9c9bb6d52e9b7c2d5fde
 0220ec673fcffd74559a10232d53e3be83666c81614145b131a9ef752e9df44a626418e854b578f4b8b5e8c484ddc4207d4790b6221a69f8cff1c5ceabd9a392  60-gtaxl-audio.conf
 79fb6ee42e8d9df1091ee78061be006472cd52f57d9a02e59422d673d4873ce36ac5b5c2f753cab1beda1dae03e9d08d8eab1b75ac9f97f31eb73c15db95d942  gtaxl-offcharge
 885010cb3874f3106a83401e02dff2518ebe1d2af16a96938910ec2f01f491adb051a5b10b8064533eacc3d6d9f68989ee62b77aa07c12c5f48f1a3b5ccfeb09  gtaxl-offcharge.initd
-31f07d45b78952a5eef0220c6198f71d9cff42ed274f56fc394adb14208a494d452825d665e8034d7510a9f7970e447a0c4263970fa98050eda2dfc9d215b4ed  cheip-sleep
+31f07d45b78952a5eef0220c6198f71d9cff42ed274f56fc394adb14208a494d452825d665e8034d7510a9f7970e447a0c4263970fa98050eda2dfc9d215b4ed  noxen-sleep
 a3625fb2bb59eb718772c1b49565c5b7851e52d7e7d73a02701ec8f08cbf83cfed09fb3d7a6d5b9e565bf6f12f780d910aaca2cdb439390061c2ce158dfbc4a5  libcamera-s5k4h5yc.yaml
 70423c3b36da03bc48074620787311d8ffc6909420ac90d9e5fe5c27d6d504a7b6688199c9e007fd27c8bc7c00579f7a4c51bc33818931f13854044f0484dedb  libcamera-sr259.yaml
 "

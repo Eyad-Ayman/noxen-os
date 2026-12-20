@@ -384,7 +384,7 @@ impl Term {
             c(&format!("PATH={}", std::env::var("PATH").unwrap_or_else(|_| "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin".into()))),
             c(&format!("USER={}", std::env::var("USER").unwrap_or_default())),
             c("LANG=C.UTF-8"),
-            c("PS1=\\[\\e[1;32m\\]\\u@cheip\\[\\e[0m\\]:\\[\\e[1;34m\\]\\w\\[\\e[0m\\]\\$ "),
+            c("PS1=\\[\\e[1;32m\\]\\u@noxen\\[\\e[0m\\]:\\[\\e[1;34m\\]\\w\\[\\e[0m\\]\\$ "),
         ];
         let pid = unsafe { libc::fork() };
         if pid < 0 {

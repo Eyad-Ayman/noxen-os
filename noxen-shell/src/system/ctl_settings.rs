@@ -195,7 +195,7 @@ fn lab_rows(i: &Icons<'_>) -> Vec<SRow> {
 }
 
 fn lab_perf_rows(st: &State, i: &Icons<'_>) -> Vec<SRow> {
-    let mode = std::fs::read_to_string(std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default().join(".config/cheip/speed-mode")).or_else(|_| std::fs::read_to_string("/var/lib/cheip/speed-mode")).unwrap_or_default();
+    let mode = std::fs::read_to_string(std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default().join(".config/noxen/speed-mode")).or_else(|_| std::fs::read_to_string("/var/lib/noxen/speed-mode")).unwrap_or_default();
     let mode = match mode.trim() { "turbo" => "Turbo", "saver" => "Battery Saver", "lite" => "Ultra Lite", _ => "Balanced" };
     let mut v = vec![
         h("Profiles"),
@@ -505,7 +505,7 @@ fn nav(k: &str, t: &str, sub: &str, g: SharedString) -> SRow {
 fn sw(k: &str, t: &str, sub: &str, on: bool) -> SRow {
     row(2, k, t, sub, "".into(), on, 0.0)
 }
-/// CPU top speeds (kHz, label) for the Settings slider; read at boot from /var/lib/cheip/perf
+/// CPU top speeds (kHz, label) for the Settings slider; read at boot from /var/lib/noxen/perf
 const CPU_STEPS: [(u32, &str); 4] = [(787200, "787 MHz"), (998400, "998 MHz"), (1094400, "1.09 GHz"), (1190400, "1.19 GHz")];
 
 fn khz_list(f: &str) -> Vec<u32> {
@@ -629,7 +629,7 @@ fn gpu_oc_available() -> bool {
 
 /// Graphics overclock armed: the helper's flag (live), the pref (demo)
 fn gpu_oc_on(st: &State) -> bool {
-    if st.live { std::path::Path::new("/var/lib/cheip/oc-gpu").exists() } else { pb(st, "gpu_oc", false) }
+    if st.live { std::path::Path::new("/var/lib/noxen/oc-gpu").exists() } else { pb(st, "gpu_oc", false) }
 }
 
 /// The chosen top speed (kHz): the saved one, else the top normal step
@@ -686,7 +686,7 @@ fn zram_step(st: &State) -> usize {
         return steps.iter().position(|m| mb_label(*m) == *cur).unwrap_or(if cur == "Off" { 0 } else { 4 });
     }
     // never touched: what the system uses
-    let mb = std::fs::read_to_string("/var/lib/cheip/zram").ok().and_then(|t| t.trim().parse::<u32>().ok()).unwrap_or_else(zram_default_mb);
+    let mb = std::fs::read_to_string("/var/lib/noxen/zram").ok().and_then(|t| t.trim().parse::<u32>().ok()).unwrap_or_else(zram_default_mb);
     (0..5).min_by_key(|&i| (steps[i] as i64 - mb as i64).abs()).unwrap_or(4)
 }
 thread_local! { static ZRAM_GEN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
@@ -714,18 +714,18 @@ fn credit_rows() -> Vec<SRow> {
     if people.is_empty() {
         return vec![];
     }
-    let mut v = vec![note("Cheip OS is made with people who port it to their phones, build apps, translate and test. Thank you!")];
+    let mut v = vec![note("NOXEN OS is made with people who port it to their phones, build apps, translate and test. Thank you!")];
     for p in people {
         v.push(SRow { kind: 3, key: "".into(), title: p.who.into(), subtitle: p.did.into(), glyph: "".into(), on: false, value: 0.0 });
     }
     v
 }
 thread_local! {
-    /// Settings > About: the Cheip OS team shown (a button opens the list)
+    /// Settings > About: the NOXEN OS team shown (a button opens the list)
     static TEAM_OPEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// NOXEN OS is based on Cheip OS: the people behind it are one tap away
+/// NOXEN OS is based on NOXEN OS: the people behind it are one tap away
 fn team_rows(i: &Icons) -> Vec<SRow> {
     let open = TEAM_OPEN.with(|t| t.get());
     let mut v = vec![
@@ -946,7 +946,7 @@ fn lock_label(st: &State) -> &'static str {
 
 /// The PIN or pattern is never kept as typed: a salted hash of it
 pub fn lock_hash(code: &str) -> String {
-    let salted = format!("cheip-os-lock:{code}");
+    let salted = format!("noxen-os-lock:{code}");
     #[cfg(feature = "native")]
     {
         use sha2::Digest;
@@ -1118,7 +1118,7 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
             ];
             for (id, name, _) in crate::controller::SYSTEM_APPS.iter().filter(|a| !crate::controller::removed(a.0)) {
                 let on = !crate::controller::notif_off(st, id);
-                // Settings speaks for the system: updates of Cheip OS, Android starting
+                // Settings speaks for the system: updates of NOXEN OS, Android starting
                 let (name, what) = match *id {
                     "settings" => ("System and updates", "Updates of NOXEN OS, Android"),
                     "store" => (*name, "App updates"),
@@ -1271,7 +1271,7 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
                     }
                 },
                 if oc_available() || !st.live {
-                    sw("x:overclock", "Overclock", if std::path::Path::new("/var/lib/cheip/oc-crashed").exists() { crate::system::dev_str("Turned off: the phone restarted while testing it") } else { "Faster top speeds for this processor. Warmer, more battery; turns itself off after a crash" }, oc_on(st))
+                    sw("x:overclock", "Overclock", if std::path::Path::new("/var/lib/noxen/oc-crashed").exists() { crate::system::dev_str("Turned off: the phone restarted while testing it") } else { "Faster top speeds for this processor. Warmer, more battery; turns itself off after a crash" }, oc_on(st))
                 } else {
                     off("Overclock", "Not available on this processor")
                 },
@@ -1345,7 +1345,7 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
         "developer" => ("Developer options".into(), vec![
             sw("p:fps", "Show frame rate", "Frames per second and renderer, in a corner", pb(st, "fps", false)),
             sw("ch:test", "Test updates", "New builds first, may have bugs", if st.live { crate::update::channel() == "test" } else { pb(st, "ch_test", false) }),
-            sw("x:remote", "USB repair access", "Lets the NOXEN OS developer connect over the USB cable with his key, to fix this phone. From the next start", std::path::Path::new("/var/lib/cheip/remote-on").exists()),
+            sw("x:remote", "USB repair access", "Lets the NOXEN OS developer connect over the USB cable with his key, to fix this phone. From the next start", std::path::Path::new("/var/lib/noxen/remote-on").exists()),
         ]),
         "themes" => ("Themes & effects".into(), vec![
             h("Theme"),
@@ -1503,7 +1503,7 @@ fn compute_usage() -> Usage {
     let images = files::dir_size(std::path::Path::new("/var/lib/waydroid/images"));
     items.push(UsageItem("images", "Android system", images, "The Android system images".into()));
 
-    // the rest of what is used: Cheip OS itself, caches, app data
+    // the rest of what is used: NOXEN OS itself, caches, app data
     let known: u64 = items.iter().map(|i| i.2).sum();
     items.push(UsageItem("system", "System", used.saturating_sub(known), "NOXEN OS, caches and app settings".into()));
     Usage { used, total, items }
@@ -1749,7 +1749,7 @@ fn app_perms(ui: &AppWindow, id: &str, android: bool) {
         set.set_info_perm_note(crate::i18n::tr("Reading from Android…").into());
         let pkg = id.to_string();
         std::thread::spawn(move || {
-            let out = std::process::Command::new("doas").args(["-n", "/usr/libexec/cheip/cheip-helper", "android", "perms", &pkg]).output();
+            let out = std::process::Command::new("doas").args(["-n", "/usr/libexec/noxen/noxen-helper", "android", "perms", &pkg]).output();
             let text = out.ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).to_string());
             let _ = slint::invoke_from_event_loop(move || {
                 let Some(ui) = crate::controller::ui_handle() else { return };
@@ -2009,7 +2009,7 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
             refresh(&ui);
             return;
         } else if let Some(id) = key.strip_prefix("app:") {
-            // a Cheip app: its own options and info page
+            // a NOXEN app: its own options and info page
             if crate::controller::SYSTEM_APPS.iter().any(|a| a.0 == id) {
                 drop(s);
                 crate::ctl_appopts::show(&ui, id);
@@ -2078,7 +2078,7 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
             lab_apply(&ui, &s);
             if s.live {
                 // the speed mode sets the governor again; the storage back to none
-                let mode = std::fs::read_to_string("/var/lib/cheip/speed-mode").unwrap_or_default().trim().to_string();
+                let mode = std::fs::read_to_string("/var/lib/noxen/speed-mode").unwrap_or_default().trim().to_string();
                 let mode = if mode.is_empty() { "balanced".to_string() } else { mode };
                 busy_then("act:labreset", move || {
                     sys::helper(&["speed", &mode]);
@@ -2478,7 +2478,7 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                     st.store.data.prefs.insert("cpu_khz".into(), k.to_string());
                     st.store.save();
                     if st.live {
-                        // /var/lib/cheip belongs to root: the shell's own write
+                        // /var/lib/noxen belongs to root: the shell's own write
                         // failed in silence and cpu-apply never saw the new speed
                         // (overclock stuck at 1.19 GHz). The helper writes the
                         // file and applies it

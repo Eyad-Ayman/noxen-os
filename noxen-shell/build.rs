@@ -1,5 +1,5 @@
 fn main() {
-    // The Cheip OS version: the release workflow writes it into Cargo.toml;
+    // The NOXEN OS version: the release workflow writes it into Cargo.toml;
     // a build from the source tree (version 0.0.0 there) takes it from the
     // RELEASE file, so ports built from main show the real version
     let pkg = std::env::var("CARGO_PKG_VERSION").unwrap_or_default();
@@ -12,7 +12,7 @@ fn main() {
     } else {
         std::fs::read_to_string("../RELEASE").map(|s| s.trim().to_string()).unwrap_or_else(|_| "0.0.0".into())
     };
-    println!("cargo:rustc-env=CHEIP_VERSION={ver}");
+    println!("cargo:rustc-env=NOXEN_VERSION={ver}");
     // mimalloc's malloc and friends in the dynamic symbol table, so the
     // shared libraries (Mesa, Skia's, GLib) take them instead of musl's
     if std::env::var_os("CARGO_FEATURE_FAST_ALLOC").is_some() {
@@ -23,10 +23,10 @@ fn main() {
     println!("cargo:rerun-if-changed=../RELEASE");
     println!("cargo:rerun-if-changed=NOXEN_VERSION");
     // The shared translations are named after the old shell
-    // (cheip-shell.po); Slint looks for this crate's name: a copy under it
+    // (noxen-shell.po); Slint looks for this crate's name: a copy under it
     let tr = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("translations");
     for d in std::fs::read_dir("../translations").map(|r| r.flatten().map(|e| e.path()).collect::<Vec<_>>()).unwrap_or_default() {
-        let po = d.join("LC_MESSAGES").join("cheip-shell.po");
+        let po = d.join("LC_MESSAGES").join("noxen-shell.po");
         if po.exists() {
             let to = tr.join(d.file_name().unwrap()).join("LC_MESSAGES");
             std::fs::create_dir_all(&to).unwrap();
@@ -35,7 +35,7 @@ fn main() {
     }
     let config = slint_build::CompilerConfiguration::new()
         .embed_resources(slint_build::EmbedResourcesKind::EmbedFiles)
-        // translations/<lang>/LC_MESSAGES/cheip-shell.po, built in; no
+        // translations/<lang>/LC_MESSAGES/noxen-shell.po, built in; no
         // context per component, so one word is translated once
         .with_bundled_translations(tr)
         .with_default_translation_context(slint_build::DefaultTranslationContext::None);
@@ -46,7 +46,7 @@ fn main() {
     let mut dirs: Vec<_> = std::fs::read_dir("../translations").map(|r| r.flatten().map(|e| e.path()).collect()).unwrap_or_default();
     dirs.sort();
     for d in dirs {
-        let po = d.join("LC_MESSAGES").join("cheip-shell.po");
+        let po = d.join("LC_MESSAGES").join("noxen-shell.po");
         if !po.exists() {
             continue;
         }

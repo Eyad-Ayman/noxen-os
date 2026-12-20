@@ -209,7 +209,7 @@ where
             data.handle.increment_serial(resource);
         }
 
-        // Cheip OS: the shell's own keyboard is the input method and there is
+        // NOXEN OS: the shell's own keyboard is the input method and there is
         // no input-method-v2 client, so requests are kept without one
         // (upstream drops them all: GTK's enable never reached the shell)
 

@@ -8,7 +8,7 @@ use i_slint_core::api::PhysicalSize;
 pub trait Presenter {
     // Present updated front-buffer to the screen
     fn present(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>>;
-    /// Cheip OS: posts a frame [`Self::present`] queued behind a flip still
+    /// NOXEN OS: posts a frame [`Self::present`] queued behind a flip still
     /// in flight, waiting for that flip first
     fn flush_queued(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         Ok(())
@@ -105,7 +105,7 @@ impl TryFrom<&str> for RenderingRotation {
     }
 }
 
-/// Cheip OS: rotation changed at runtime by the shell (auto-rotate).
+/// NOXEN OS: rotation changed at runtime by the shell (auto-rotate).
 /// 255 = not set, use SLINT_KMS_ROTATION
 static RUNTIME_ROTATION: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
 
@@ -199,7 +199,7 @@ pub(crate) mod noop_presenter {
     }
 }
 
-// ---- Cheip OS: frame pacing ----------------------------------------------
+// ---- NOXEN OS: frame pacing ----------------------------------------------
 //
 // The shell picks a frame rate (Settings > Display): a fixed cap (30, 60,
 // 90, 120, never above the panel) or Dynamic (0): the panel's own rate while
@@ -242,11 +242,11 @@ pub fn frame_rate() -> u32 {
 }
 
 /// Refresh rate of the screen in Hz (the current display mode); 60 until
-/// the display is open. CHEIP_PANEL_HZ overrides it
+/// the display is open. NOXEN_PANEL_HZ overrides it
 pub fn panel_refresh_hz() -> u32 {
     static ENV: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     let env = *ENV.get_or_init(|| {
-        std::env::var("CHEIP_PANEL_HZ").ok().and_then(|v| v.parse().ok()).unwrap_or(0)
+        std::env::var("NOXEN_PANEL_HZ").ok().and_then(|v| v.parse().ok()).unwrap_or(0)
     });
     if env > 0 {
         return env;

@@ -1,1 +1,1 @@
-obj-m += cheip-cpupmu.o
+obj-m += noxen-cpupmu.o

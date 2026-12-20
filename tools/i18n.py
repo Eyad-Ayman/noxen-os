@@ -2,8 +2,8 @@
 """Translations of the shell's interface.
 
   tools/i18n.py mark      wrap the visible texts of shell/ui/*.slint in @tr()
-  tools/i18n.py extract   write translations/cheip-shell.pot from every @tr()
-  tools/i18n.py update    bring every translations/<lang>/LC_MESSAGES/cheip-shell.po
+  tools/i18n.py extract   write translations/noxen-shell.pot from every @tr()
+  tools/i18n.py update    bring every translations/<lang>/LC_MESSAGES/noxen-shell.po
                           up to date with the template (new strings added empty,
                           gone ones dropped, translations kept)
   tools/i18n.py check     the share of strings each language has translated
@@ -15,7 +15,7 @@ import glob, os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UI = os.path.join(ROOT, "shell", "ui")
 TR = os.path.join(ROOT, "translations")
-POT = os.path.join(TR, "cheip-shell.pot")
+POT = os.path.join(TR, "noxen-shell.pot")
 PROPS = r"(?:text|label|placeholder|title|detail|hint|sub|name|accessible-label|accessible-description)"
 LIT = r'"((?:[^"\\]|\\.)*)"'
 
@@ -145,7 +145,7 @@ def extract():
     os.makedirs(TR, exist_ok=True)
     s = strings()
     with open(POT, "w", encoding="utf-8") as o:
-        o.write('msgid ""\nmsgstr ""\n"Content-Type: text/plain; charset=UTF-8\\n"\n"Project-Id-Version: cheip-shell\\n"\n\n')
+        o.write('msgid ""\nmsgstr ""\n"Content-Type: text/plain; charset=UTF-8\\n"\n"Project-Id-Version: noxen-shell\\n"\n\n')
         for k, where in s.items():
             o.write("#: %s\n%smsgstr \"\"\n\n" % (" ".join(where[:3]), entry(k)))
     print(len(s), "strings in", os.path.relpath(POT, ROOT))
@@ -172,7 +172,7 @@ def read_po(path):
 
 def update():
     s = strings()
-    for po in sorted(glob.glob(os.path.join(TR, "*", "LC_MESSAGES", "cheip-shell.po"))):
+    for po in sorted(glob.glob(os.path.join(TR, "*", "LC_MESSAGES", "noxen-shell.po"))):
         lang = po.split(os.sep)[-3]
         old = read_po(po)
         with open(po, "w", encoding="utf-8") as o:
@@ -183,7 +183,7 @@ def update():
 
 def check():
     s = strings()
-    for po in sorted(glob.glob(os.path.join(TR, "*", "LC_MESSAGES", "cheip-shell.po"))):
+    for po in sorted(glob.glob(os.path.join(TR, "*", "LC_MESSAGES", "noxen-shell.po"))):
         t = read_po(po)
         done = sum(1 for k in s if t.get(k))
         print("%s: %d of %d (%d%%)" % (po.split(os.sep)[-3], done, len(s), 100 * done // max(1, len(s))))

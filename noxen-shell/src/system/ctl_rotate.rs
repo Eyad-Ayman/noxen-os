@@ -108,9 +108,9 @@ fn orientation(x: f32, y: f32, z: f32) -> Option<u32> {
     if ax > ay * 1.6 {
         // left and right were swapped on the Lumia 735: x > 0 is the top to the left.
         // A device whose matrix gives the true Android frame (the Galaxy Tab A
-        // 10.1) sets CHEIP_ROTATE_SWAP=1 for the other way round
+        // 10.1) sets NOXEN_ROTATE_SWAP=1 for the other way round
         static SWAP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        let swap = *SWAP.get_or_init(|| std::env::var("CHEIP_ROTATE_SWAP").is_ok_and(|v| v == "1"));
+        let swap = *SWAP.get_or_init(|| std::env::var("NOXEN_ROTATE_SWAP").is_ok_and(|v| v == "1"));
         return Some(if (x > 0.0) != swap { 270 } else { 90 });
     }
     if ay > ax * 1.6 {

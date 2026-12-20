@@ -134,7 +134,7 @@ pub fn set_location(on: bool) -> bool {
 
 /// The last fix, if the GPS has one: (latitude, longitude). Through
 /// ModemManager when it runs the modem; without a SIM it gives up on the
-/// modem, and the GPS is asked directly (cheip-helper modem gps-on)
+/// modem, and the GPS is asked directly (noxen-helper modem gps-on)
 pub fn location() -> Option<(f64, f64)> {
     let mm = || -> Option<(f64, f64)> {
         let kv = parse_kv(&mmcli(&["-m", "any", "--location-get", "-K"])?);
@@ -158,7 +158,7 @@ fn gnss() -> Option<(f64, f64)> {
             });
         }
     }
-    let f = std::path::Path::new("/run/cheip-gnss/nmea");
+    let f = std::path::Path::new("/run/noxen-gnss/nmea");
     // a fix older than half a minute is not where the phone is now
     let fresh = std::fs::metadata(f).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|e| e.as_secs() < 30);
     if !fresh {

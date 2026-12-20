@@ -1,20 +1,15 @@
-shell/target/
+# build outputs
+noxen-shell/target/
+apps/*/target/
+target/
+out/
+out-gtaxllte/
+prebuilt/
+sysroot-aarch64/
+# the OTA repository is made by the Pages workflow from the newest release
+site/ota/
+site/latest.json
+# private keys never go in git (the public one lives in keys/)
 *.rsa
 !keys/*.rsa.pub
-dist-*
-ota/
-out/
-web-demo/pkg/
-/boot/
-apps/*/target/
-# out-of-tree kernel module builds (kernel/ssd, kernel/mss)
-kernel/*/*.o
-kernel/*/*.ko
-kernel/*/*.mod
-kernel/*/*.mod.c
-kernel/*/.*.cmd
-kernel/*/modules.order
-kernel/*/Module.symvers
-kernel/*/.tmp_versions/
-kernel/*/.*.d
 __pycache__/

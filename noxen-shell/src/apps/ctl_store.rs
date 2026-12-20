@@ -1,4 +1,4 @@
-//! Cheip Store: Android apps from a curated F-Droid list (catalog built by the
+//! NOXEN Store: Android apps from a curated F-Droid list (catalog built by the
 //! site workflow, scripts/store-catalog.py), the system apps that can be
 //! removed and put back, the Linux apps for touch.
 
@@ -13,7 +13,7 @@ use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use crate::controller::{self, removed, FIXED_APPS, REMOVED, SYSTEM_APPS};
 use crate::{AppWindow, StoreG, StoreItem};
 
-const CATALOG: &str = "https://cheipstudio-cmyk.github.io/cheip-os/store/catalog.json";
+const CATALOG: &str = "https://eyad-ayman.github.io/noxen-os/store/catalog.json";
 
 #[derive(Deserialize, Clone, Default)]
 struct App {
@@ -330,8 +330,8 @@ pub fn push(ui: &AppWindow) {
         }
         g.set_apps(ModelRc::new(VecModel::from(apps)));
     });
-    // Cheip apps: the ones not on the phone first (to add), then the rest.
-    // Each has its own version; its update comes with Cheip OS
+    // NOXEN apps: the ones not on the phone first (to add), then the rest.
+    // Each has its own version; its update comes with NOXEN OS
     let sys = ui.global::<crate::Sys>();
     let os_busy = sys.get_update_progress() >= 0.0;
     let os_p = sys.get_update_progress().max(0.0);
@@ -356,7 +356,7 @@ pub fn push(ui: &AppWindow) {
     g.set_system(ModelRc::new(VecModel::from(system)));
 }
 
-/// One Cheip app as a Store row: Open, Install (not on the phone) or Update
+/// One NOXEN app as a Store row: Open, Install (not on the phone) or Update
 fn sys_item(ui: &AppWindow, id: &str, name: &str, os_busy: bool, os_p: f32) -> StoreItem {
     let info = crate::appinfo::local(id);
     let up = crate::appinfo::update(id);
@@ -388,10 +388,10 @@ fn sys_item(ui: &AppWindow, id: &str, name: &str, os_busy: bool, os_p: f32) -> S
     }
 }
 
-/// Pictures of a Cheip app for its Store page: rendered from the shell itself
-/// at build time (/usr/share/cheip/shots, or CHEIP_SHOTS in the previews)
+/// Pictures of a NOXEN app for its Store page: rendered from the shell itself
+/// at build time (/usr/share/noxen/shots, or NOXEN_SHOTS in the previews)
 fn sys_shots(id: &str) -> Vec<Image> {
-    let dir = std::env::var("CHEIP_SHOTS").unwrap_or_else(|_| "/usr/share/cheip/shots".into());
+    let dir = std::env::var("NOXEN_SHOTS").unwrap_or_else(|_| "/usr/share/noxen/shots".into());
     (0..4)
         .filter_map(|i| {
             ["jpg", "png"].iter().find_map(|e| {
@@ -402,7 +402,7 @@ fn sys_shots(id: &str) -> Vec<Image> {
         .collect()
 }
 
-/// Store: Check for updates, from a Cheip app's options
+/// Store: Check for updates, from a NOXEN app's options
 pub fn check_now(ui: &AppWindow) {
     ST.with(|st| st.borrow_mut().loaded = false);
     refresh(ui);
@@ -580,7 +580,7 @@ pub fn uninstall_linux(id: &str) {
         if gone {
             if let Some(home) = std::env::var_os("HOME") {
                 let name: String = id.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') { c } else { '_' }).collect();
-                let _ = std::fs::remove_dir_all(std::path::Path::new(&home).join(".local/share/cheip-apps").join(name));
+                let _ = std::fs::remove_dir_all(std::path::Path::new(&home).join(".local/share/noxen-apps").join(name));
             }
         }
         controller::toast_any(&if gone { format!("{name} removed") } else { format!("Couldn't remove {name}, try again") });
@@ -889,17 +889,17 @@ pub fn open_detail(ui: &AppWindow, id: &str) {
     });
 }
 
-/// Put a Cheip app back on the home (its options page, Install)
+/// Put a NOXEN app back on the home (its options page, Install)
 pub fn add_system(ui: &AppWindow, id: &str) {
     set_removed(ui, id, false);
 }
 
-/// Remove a Cheip app from the home (long press, Remove)
+/// Remove a NOXEN app from the home (long press, Remove)
 pub fn remove_system(ui: &AppWindow, id: &str) {
     set_removed(ui, id, true);
 }
 
-/// Cheip apps that are packages of their own (shell id -> package): the
+/// NOXEN apps that are packages of their own (shell id -> package): the
 /// Store really downloads or removes them. Until one is installed the
 /// built-in copy of the app keeps working
 // The Calculator package (0.6.5) did not open on the phone: back to the
@@ -978,14 +978,14 @@ fn set_removed(ui: &AppWindow, id: &str, gone: bool) {
 }
 
 pub fn wire(ui: &AppWindow) {
-    // Phones updated from an older Cheip OS have the built-in copies only:
+    // Phones updated from an older NOXEN OS have the built-in copies only:
     // two minutes after start (network up), the packaged apps that are on
     // the home are fetched once in the background
     if controller::shared().map(|st| st.borrow().live).unwrap_or(false) {
         let want: Vec<&'static str> = PACKAGED
             .iter()
             .filter(|(id, _, bin)| !removed(id) && !std::path::Path::new(bin).exists())
-            .filter(|(id, _, _)| !std::path::Path::new(&format!("/var/lib/cheip/pkg-tried-{id}")).exists())
+            .filter(|(id, _, _)| !std::path::Path::new(&format!("/var/lib/noxen/pkg-tried-{id}")).exists())
             .map(|p| p.1)
             .collect();
         if !want.is_empty() {
@@ -993,7 +993,7 @@ pub fn wire(ui: &AppWindow) {
                 std::thread::sleep(std::time::Duration::from_secs(120));
                 for pkg in want {
                     let id = PACKAGED.iter().find(|p| p.1 == pkg).map(|p| p.0).unwrap_or(pkg);
-                    if std::path::Path::new("/var/lib/cheip").exists() {
+                    if std::path::Path::new("/var/lib/noxen").exists() {
                         crate::system::flag(&format!("pkg-tried-{id}"), true);
                     }
                     crate::system::helper(&["app", "add", pkg]);

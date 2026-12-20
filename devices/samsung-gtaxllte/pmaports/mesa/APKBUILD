@@ -1,4 +1,4 @@
-# Cheip OS (SM-T585): Alpine's mesa 26.3.2-r0 plus LineageOS's panfrost
+# NOXEN OS (SM-T585): Alpine's mesa 26.3.2-r0 plus LineageOS's panfrost
 # BO cache cap (PAN_BO_CACHE_MAX_SIZE, in MiB), from
 # github.com/alessandro-fontana/gtaxlwifi-lineageos patches/external_mesa.
 # pkgrel 100 beats Alpine's binary package of the same version.

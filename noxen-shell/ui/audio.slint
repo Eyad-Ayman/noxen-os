@@ -2,7 +2,7 @@
 // while something plays, a full screen with the big cover on a tap
 import { Theme } from "theme.slint";
 import { Audio, Music, Radio, MediaRow } from "data.slint";
-import { Icon, Icons, Shapes, StatusBar, Field, AppGear, CheipLoader } from "components.slint";
+import { Icon, Icons, Shapes, StatusBar, Field, AppGear, NOXENLoader } from "components.slint";
 
 component Art inherits Rectangle {
     in property <MediaRow> item;
@@ -134,7 +134,7 @@ export component MusicApp inherits Rectangle {
     }
     // No songs: a calm illustration (a record in the wavy shape, notes
     // floating out), one line on how to add music, one button
-    if Music.tracks.length == 0 && Music.scanning: CheipLoader { x: root.lx + (root.cw - 56px) / 2; y: root.wide ? 140px : 280px; size: 56px; }
+    if Music.tracks.length == 0 && Music.scanning: NOXENLoader { x: root.lx + (root.cw - 56px) / 2; y: root.wide ? 140px : 280px; size: 56px; }
     if Music.tracks.length == 0 && !Music.scanning: empty := Rectangle {
         x: root.lx; width: root.cw;
         y: root.wide ? 0px : 130px; height: parent.height - self.y;
@@ -211,7 +211,7 @@ export component RadioApp inherits Rectangle {
         accepted(t) => { Radio.search(t); }
     }
     if Radio.error != "": Text { x: root.lx + 24px; y: root.wide ? 44px : 206px; width: root.cw - 48px; height: root.wide ? 48px : 40px; overflow: elide; text: Radio.error; color: Theme.error; font-family: Theme.body; font-size: 14px; wrap: word-wrap; }
-    if Radio.loading: CheipLoader { x: root.lx + (root.cw - 48px) / 2; y: root.wide ? 120px : 260px; size: 48px; }
+    if Radio.loading: NOXENLoader { x: root.lx + (root.cw - 48px) / 2; y: root.wide ? 120px : 260px; size: 48px; }
     property <[MediaRow]> list: Radio.tab == 0 ? Radio.stations : Radio.pods;
     Flickable {
         x: root.lx; width: root.cw;
@@ -239,7 +239,7 @@ export component RadioApp inherits Rectangle {
         Rectangle { x: 20px; y: 92px; width: 96px; height: 96px; border-radius: 22px; clip: true; background: Theme.tertiary-container;
             Image { width: parent.width; height: parent.height; source: Radio.pod-art; image-fit: cover; } }
         Text { x: 132px; y: 100px; width: parent.width - 152px; height: 80px; text: Radio.pod-title; color: Theme.on-surface; font-family: Theme.display; font-size: 20px; font-weight: 600; wrap: word-wrap; overflow: elide; }
-        if Radio.loading: CheipLoader { x: (parent.width - 48px) / 2; y: 260px; size: 48px; }
+        if Radio.loading: NOXENLoader { x: (parent.width - 48px) / 2; y: 260px; size: 48px; }
         Flickable {
             y: 204px; height: parent.height - 204px - (Audio.active ? 76px : 0px);
             viewport-height: Radio.episodes.length * 72px + 12px;

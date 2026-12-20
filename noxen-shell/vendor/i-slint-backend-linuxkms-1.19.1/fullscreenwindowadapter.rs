@@ -39,7 +39,7 @@ pub struct FullscreenWindowAdapter {
     drawn_rotation: Cell<RenderingRotation>,
     loop_signal: RefCell<Option<calloop::LoopSignal>>,
     mouse_cursor_image: OnceCell<Image>,
-    /// Cheip OS: frame rate cap (Settings > Display)
+    /// NOXEN OS: frame rate cap (Settings > Display)
     pacer: crate::display::FramePacer,
     /// a redraw is waiting for the frame rate cap
     deferred: Cell<bool>,
@@ -120,7 +120,7 @@ impl FullscreenWindowAdapter {
         }))
     }
 
-    /// Cheip OS: the shell can turn the screen while running
+    /// NOXEN OS: the shell can turn the screen while running
     fn current_rotation(&self) -> RenderingRotation {
         crate::display::runtime_rotation().unwrap_or(self.rotation)
     }
@@ -130,7 +130,7 @@ impl FullscreenWindowAdapter {
     }
 
     pub fn render_if_needed(self: Rc<Self>) -> Result<(), PlatformError> {
-        // Cheip OS: frame rate cap. The redraw stays requested and a timer
+        // NOXEN OS: frame rate cap. The redraw stays requested and a timer
         // wakes the loop when the frame may be drawn
         if self.redraw_requested.get() {
             if let Some(wait) = self.pacer.defer() {

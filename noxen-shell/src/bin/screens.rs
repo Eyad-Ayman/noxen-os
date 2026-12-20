@@ -1,6 +1,6 @@
 //! NOXEN screens: the tablet shell drawn into PNG files with the software
 //! renderer, no display. Usage: noxen-screens <folder>
-//! CHEIP_W / CHEIP_H set the size in pixels, CHEIP_SCALE the scale (1.5, as
+//! NOXEN_W / NOXEN_H set the size in pixels, NOXEN_SCALE the scale (1.5, as
 //! on the tablet); the default is the
 //! Galaxy Tab A 10.1 on its side (1920 x 1200). NOXEN_ONLY=name runs one scene
 
@@ -15,9 +15,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
-// CHEIP_W / CHEIP_H: another screen size (pixels at scale 2)
-fn w_px() -> u32 { std::env::var("CHEIP_W").ok().and_then(|v| v.parse().ok()).unwrap_or(1920) }
-fn h_px() -> u32 { std::env::var("CHEIP_H").ok().and_then(|v| v.parse().ok()).unwrap_or(1200) }
+// NOXEN_W / NOXEN_H: another screen size (pixels at scale 2)
+fn w_px() -> u32 { std::env::var("NOXEN_W").ok().and_then(|v| v.parse().ok()).unwrap_or(1920) }
+fn h_px() -> u32 { std::env::var("NOXEN_H").ok().and_then(|v| v.parse().ok()).unwrap_or(1200) }
 
 struct Headless {
     window: Rc<MinimalSoftwareWindow>,
@@ -101,7 +101,7 @@ fn demo_home(home: &std::path::Path) {
     .save(&cover)
     .unwrap();
     let music = home.join("Music");
-    for (i, (title, artist, secs)) in [("Night Drive", "Second Dream", "214"), ("Lake Maggiore", "Second Dream", "187"), ("Overtake", "Cheip", "163"), ("Garage Loop", "Cheip", "241")].iter().enumerate() {
+    for (i, (title, artist, secs)) in [("Night Drive", "Second Dream", "214"), ("Lake Maggiore", "Second Dream", "187"), ("Overtake", "NOXEN", "163"), ("Garage Loop", "NOXEN", "241")].iter().enumerate() {
         let out = music.join(format!("{:02} {title}.flac", i + 1));
         let mut args = vec!["-y", "-f", "lavfi", "-i", "anullsrc=r=22050:cl=mono"];
         if i < 2 {
@@ -115,8 +115,8 @@ fn demo_home(home: &std::path::Path) {
     let _ = std::fs::remove_file(&cover);
     // PDF con testo, creato con MuPDF
     let page = home.join("page.txt");
-    std::fs::write(&page, "%%MediaBox 0 0 360 500\n%%Font F1 Helvetica\nBT /F1 26 Tf 30 430 Td (Cheip OS) Tj ET\nBT /F1 13 Tf 30 400 Td (Installation guide for MSM8x26 Lumias) Tj ET\nBT /F1 11 Tf 30 360 Td (1. Back up the eMMC in mass storage mode) Tj ET\nBT /F1 11 Tf 30 340 Td (2. Boot menu, BootShim, lk2nd) Tj ET\nBT /F1 11 Tf 30 320 Td (3. Write the Cheip OS image) Tj ET\n").unwrap();
-    sh("mutool", &["create", "-o", home.join("Documents/Cheip OS install guide.pdf").to_str().unwrap(), page.to_str().unwrap(), page.to_str().unwrap()]);
+    std::fs::write(&page, "%%MediaBox 0 0 360 500\n%%Font F1 Helvetica\nBT /F1 26 Tf 30 430 Td (NOXEN OS) Tj ET\nBT /F1 13 Tf 30 400 Td (Installation guide for MSM8x26 Lumias) Tj ET\nBT /F1 11 Tf 30 360 Td (1. Back up the eMMC in mass storage mode) Tj ET\nBT /F1 11 Tf 30 340 Td (2. Boot menu, BootShim, lk2nd) Tj ET\nBT /F1 11 Tf 30 320 Td (3. Write the NOXEN OS image) Tj ET\n").unwrap();
+    sh("mutool", &["create", "-o", home.join("Documents/NOXEN OS install guide.pdf").to_str().unwrap(), page.to_str().unwrap(), page.to_str().unwrap()]);
     sh("mutool", &["create", "-o", home.join("Downloads/lk2nd-notes.pdf").to_str().unwrap(), page.to_str().unwrap()]);
     let _ = std::fs::remove_file(&page);
     let docx = home.join("Documents/Client brief.docx");
@@ -126,7 +126,7 @@ fn demo_home(home: &std::path::Path) {
     z.finish().unwrap();
     std::fs::write(home.join("Documents/groceries.txt"), "Milk\nBread\nCat food\n").unwrap();
     std::fs::write(home.join("Downloads/firmware.zip"), vec![0u8; 3_400_000]).unwrap();
-    std::fs::write(home.join("Downloads/Speed Launcher.apk"), noxen_shell::apk::demo_apk("org.cheipstudio.speedlauncher", "2.4.0", 24, 26)).unwrap();
+    std::fs::write(home.join("Downloads/Speed Launcher.apk"), noxen_shell::apk::demo_apk("org.noxenstudio.speedlauncher", "2.4.0", 24, 26)).unwrap();
 }
 
 fn main() {
@@ -141,7 +141,7 @@ fn main() {
     demo_home(&home);
     std::env::set_var("HOME", &home);
     std::env::set_var("XDG_CACHE_HOME", home.join(".cache"));
-    std::env::set_var("CHEIP_AUDIO_SINK", "fakesink");
+    std::env::set_var("NOXEN_AUDIO_SINK", "fakesink");
 
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     let clock = Rc::new(Cell::new(Duration::ZERO));
@@ -151,12 +151,12 @@ fn main() {
     let ui = AppWindow::new().unwrap();
     // the CPU renderer here does not clip pictures to round corners
     ui.global::<Sys>().set_round_clip(false);
-    if let Ok(l) = std::env::var("CHEIP_LANG") {
+    if let Ok(l) = std::env::var("NOXEN_LANG") {
         noxen_shell::i18n::set(&l);
     }
     ui.global::<Shell>().set_show_splash(false);
     ui.show().unwrap();
-    let scale: f32 = std::env::var("CHEIP_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1.5);
+    let scale: f32 = std::env::var("NOXEN_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1.5);
     window.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: scale });
     window.set_size(slint::PhysicalSize::new(w_px(), h_px()));
     let now = NaiveDate::from_ymd_opt(2026, 12, 18).unwrap().and_hms_opt(10, 24, 0).unwrap();
@@ -271,7 +271,7 @@ fn main() {
     if want("settings") {
         open("settings");
         ctx.advance(1000);
-        for p in std::env::var("CHEIP_PAGES").unwrap_or_else(|_| "multitask,speed,about".into()).split(',') {
+        for p in std::env::var("NOXEN_PAGES").unwrap_or_else(|_| "multitask,speed,about".into()).split(',') {
             ui.global::<Settings>().invoke_open_page(p.into());
             ctx.advance(600);
             ctx.shot(&format!("settings-{p}"));

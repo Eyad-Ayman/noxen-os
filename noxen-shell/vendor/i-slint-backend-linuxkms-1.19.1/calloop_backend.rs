@@ -30,14 +30,14 @@ mod input;
     not(any(target_family = "windows", target_vendor = "apple", target_arch = "wasm32"))
 ))]
 pub use input::set_touch_hook;
-/// Cheip OS: every text copied in the shell, for the keyboard's clipboard
+/// NOXEN OS: every text copied in the shell, for the keyboard's clipboard
 static CLIP_HOOK: std::sync::OnceLock<fn(&str)> = std::sync::OnceLock::new();
 
 pub fn set_clipboard_hook(f: fn(&str)) {
     let _ = CLIP_HOOK.set(f);
 }
 
-/// Cheip OS: no libinput, no fingers to report
+/// NOXEN OS: no libinput, no fingers to report
 #[cfg(not(all(
     feature = "libinput",
     not(any(target_family = "windows", target_vendor = "apple", target_arch = "wasm32"))

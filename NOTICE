@@ -1,0 +1,16 @@
+NOXEN OS
+Copyright (C) 2026 Eyad Ayman
+
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version. See LICENSE.
+
+NOXEN OS is a modified work. Its interface began as a fork of Cheip OS
+(https://github.com/cheipstudio-cmyk/cheip-os, GPL-3.0-or-later) and has
+since been renamed and heavily changed: the tablet port, kernel and device
+packages, GPU rendering and speed work, Advanced Lab, Screen Cast, Store,
+care tools and the OTA system are NOXEN OS's own.
+
+Bundled third-party code keeps its own license, found next to it
+(for example noxen-shell/vendor/*/LICENSES).

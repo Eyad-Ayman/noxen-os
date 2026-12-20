@@ -1,11 +1,11 @@
-//! The colours of the current theme in a small file, for Cheip apps that run
+//! The colours of the current theme in a small file, for NOXEN apps that run
 //! as their own program (packages from the Store): the shell writes it
 //! whenever the style changes, the apps read it at start and when it changes.
 //! Shared by the shell and the apps (included with #[path]).
 
-/// $XDG_RUNTIME_DIR/cheip-theme.txt
+/// $XDG_RUNTIME_DIR/noxen-theme.txt
 pub fn path() -> std::path::PathBuf {
-    std::path::Path::new(&std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".into())).join("cheip-theme.txt")
+    std::path::Path::new(&std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".into())).join("noxen-theme.txt")
 }
 
 pub fn hex(c: slint::Color) -> String {

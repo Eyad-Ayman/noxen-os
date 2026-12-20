@@ -597,7 +597,7 @@ pub fn apply(ui: &AppWindow, dark: bool, wp: i32, palette: i32, kind: i32) {
     g.set_wp_blur(FULL_BLUR.with(|c| c.borrow().1.clone()));
     g.set_wp_ink(if light { Color::from_rgb_u8(0x1b, 0x1b, 0x1f) } else { Color::from_rgb_u8(255, 255, 255) });
     g.set_wp_accent(if amoled { hex(lumia(palette)) } else { col(if light { on_wp.on_primary_fixed_variant() } else { on_wp.primary_fixed() }) });
-    // for the Cheip apps that run as their own program
+    // for the NOXEN apps that run as their own program
     let _ = std::fs::write(crate::theme_file::path(), theme_export::export(&t));
 
 }

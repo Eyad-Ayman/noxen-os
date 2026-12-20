@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Sys, Shell, Cal, Notes, Cam, EventItem, NoteItem, CheckRow, ShareG } from "data.slint";
-import { Icon, Icons, StatusBar, Badge, RoundButton, PillButton, Card, Field, Fab, EmptyState, AppGear, Segmented, CheipLoader, BottomSheet } from "components.slint";
+import { Icon, Icons, StatusBar, Badge, RoundButton, PillButton, Card, Field, Fab, EmptyState, AppGear, Segmented, NOXENLoader, BottomSheet } from "components.slint";
 import { TimePicker } from "clock.slint";
 
 // ---------- Calendario ----------
@@ -749,7 +749,7 @@ export component WlView inherits Rectangle {
     }
     if !Shell.wl-has-frame: Rectangle {
         y: root.top; height: root.ah;
-        CheipLoader { size: 72px; }
+        NOXENLoader { size: 72px; }
         // only real news under the loader (a slow first start), never "Opening"
         if Shell.wl-status != "Opening…": Text {
             y: parent.height / 2 + 68px;

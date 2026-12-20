@@ -525,7 +525,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "cheip-calc"
+name = "noxen-calc"
 version = "1.0.0"
 dependencies = [
  "libc",

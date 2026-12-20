@@ -12,7 +12,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-pub const VERSION: &str = env!("CHEIP_VERSION");
+pub const VERSION: &str = env!("NOXEN_VERSION");
 
 /// Esegue un blocco con ui e stato, ignorando la chiamata se la finestra non esiste più
 #[macro_export]
@@ -197,7 +197,7 @@ pub fn supported(id: &str) -> bool {
     }
 }
 
-/// Cheip apps that start out of the home: installed from the Store
+/// NOXEN apps that start out of the home: installed from the Store
 /// (NOXEN: Code always stays, the Terminal app opens inside it)
 pub const OPTIONAL_APPS: [&str; 7] = ["music", "radio", "weather", "2048", "tower", "novagram", "maps"];
 
@@ -224,8 +224,8 @@ pub fn wipe_app_data(d: &mut crate::store::Data, id: &str) {
     d.prefs.retain(|k, _| !k.starts_with(&pre));
     if id == "browser" {
         if let Ok(home) = std::env::var("HOME") {
-            let _ = std::fs::remove_dir_all(std::path::Path::new(&home).join(".local/share/cheip-web"));
-            let _ = std::fs::remove_dir_all(std::path::Path::new(&home).join(".cache/cheip-web"));
+            let _ = std::fs::remove_dir_all(std::path::Path::new(&home).join(".local/share/noxen-web"));
+            let _ = std::fs::remove_dir_all(std::path::Path::new(&home).join(".cache/noxen-web"));
         }
     }
 }
@@ -233,7 +233,7 @@ pub fn wipe_app_data(d: &mut crate::store::Data, id: &str) {
 /// System apps removed from the Store (prefs "removed_apps"), hidden everywhere
 pub static REMOVED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
-/// Optional Cheip apps the user added from the Store (prefs "optional_on")
+/// Optional NOXEN apps the user added from the Store (prefs "optional_on")
 pub static OPTIONAL_ON: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
 pub fn removed(id: &str) -> bool {
@@ -734,7 +734,7 @@ pub fn take_screenshot(ui: &AppWindow) {
     let shot = match shot {
         Ok(b) => b,
         Err(e) => {
-            eprintln!("cheip-shell: screenshot: {e}");
+            eprintln!("noxen-shell: screenshot: {e}");
             toast(ui, "Couldn't take a screenshot");
             return;
         }
@@ -1104,15 +1104,15 @@ fn log_lines() -> Vec<LogSection> {
         )),
         None => battery.push("charge counter: waiting for a reading on battery (unplug once)".into()),
     }
-    tail("/var/log/cheip-charger.txt", 8, &mut battery);
-    tail("/var/log/cheip-usb.txt", 12, &mut usb);
-    tail("/var/log/cheip-firmware.txt", 14, &mut wifi);
+    tail("/var/log/noxen-charger.txt", 8, &mut battery);
+    tail("/var/log/noxen-usb.txt", 12, &mut usb);
+    tail("/var/log/noxen-firmware.txt", 14, &mut wifi);
     let mut kernel = Vec::new();
-    tail("/var/log/cheip-smp.txt", 4, &mut kernel);
+    tail("/var/log/noxen-smp.txt", 4, &mut kernel);
     let mut gpu = Vec::new();
-    tail("/var/log/cheip-dsi.txt", 7, &mut gpu);
-    tail("/var/log/cheip-gpu.txt", 40, &mut gpu);
-    tail("/var/log/cheip-grow.txt", 2, &mut other);
+    tail("/var/log/noxen-dsi.txt", 7, &mut gpu);
+    tail("/var/log/noxen-gpu.txt", 40, &mut gpu);
+    tail("/var/log/noxen-grow.txt", 2, &mut other);
     [("Battery & charging", battery), ("Performance", perf), ("GPU", gpu), ("Wi-Fi", wifi), ("USB", usb), ("Kernel", kernel), ("Other", other)]
         .into_iter()
         .map(|(t, v)| LogSection { title: t.into(), body: (if v.is_empty() { "nothing yet".to_string() } else { v.join("\n") }).into() })
@@ -1332,9 +1332,9 @@ fn android_ready() -> bool {
 
 /// Android being downloaded and set up: a line for Settings
 fn android_setup_progress() -> Option<String> {
-    let log = std::fs::read_to_string("/run/cheip-android-setup.log").ok()?;
-    if let Some(l) = log.lines().rev().find(|l| l.starts_with("cheip-exit")) {
-        return if l.trim() == "cheip-exit 0" { None } else { Some("Set up failed, check the Wi-Fi and try again".into()) };
+    let log = std::fs::read_to_string("/run/noxen-android-setup.log").ok()?;
+    if let Some(l) = log.lines().rev().find(|l| l.starts_with("noxen-exit")) {
+        return if l.trim() == "noxen-exit 0" { None } else { Some("Set up failed, check the Wi-Fi and try again".into()) };
     }
     // waydroid prints "[Downloading] 123.45 MB/567.89 MB ..." only on a
     // terminal; in the background log it prints nothing, so count the bytes
@@ -1400,9 +1400,9 @@ fn android_setup_watch() {
     let t = std::time::Instant::now();
     loop {
         std::thread::sleep(std::time::Duration::from_secs(3));
-        let log = std::fs::read_to_string("/run/cheip-android-setup.log").unwrap_or_default();
-        if let Some(l) = log.lines().rev().find(|l| l.starts_with("cheip-exit")) {
-            if l.trim() == "cheip-exit 0" {
+        let log = std::fs::read_to_string("/run/noxen-android-setup.log").unwrap_or_default();
+        if let Some(l) = log.lines().rev().find(|l| l.starts_with("noxen-exit")) {
+            if l.trim() == "noxen-exit 0" {
                 work_notif("android-setup", "settings", "Android", "Set up. Open an Android app or the Store", None);
                 toast_any("Android is set up");
             } else {
@@ -1491,7 +1491,7 @@ pub fn start_hw_thread() {
             HW_STAMP.store(crate::keys::mono_secs(), std::sync::atomic::Ordering::Relaxed);
             n += 1;
             // screen off: a reading every 30 s is plenty and lets the CPU sleep
-            let off = std::path::Path::new("/run/cheip-screen-off").exists();
+            let off = std::path::Path::new("/run/noxen-screen-off").exists();
             std::thread::sleep(std::time::Duration::from_secs(if off { 30 } else { 5 }));
         }
     });
@@ -1541,7 +1541,7 @@ pub fn start_plug_watch() {
             }
             n = n.wrapping_add(1);
             // screen off: a look a second is enough, the CPU can sleep
-            let off = std::path::Path::new("/run/cheip-screen-off").exists();
+            let off = std::path::Path::new("/run/noxen-screen-off").exists();
             std::thread::sleep(std::time::Duration::from_millis(if off { 1000 } else { 250 }));
         }
     });
@@ -1897,17 +1897,17 @@ fn push_hw(ui: &AppWindow) {
     s.set_has_cell(hw.has_cell && sim_in);
     s.set_diag(hw.diag.clone().into());
     let mut lines: Vec<SharedString> = hw.diag.split(" | ").map(|l| l.into()).collect();
-    if let Ok(k) = std::fs::read_to_string("/var/log/cheip-smp.txt") {
+    if let Ok(k) = std::fs::read_to_string("/var/log/noxen-smp.txt") {
         if !k.trim().is_empty() {
             lines.push(format!("kernel: {}", k.trim()).into());
         }
     }
-    if let Ok(f) = std::fs::read_to_string("/var/log/cheip-firmware.txt") {
+    if let Ok(f) = std::fs::read_to_string("/var/log/noxen-firmware.txt") {
         for l in f.lines().filter(|l| !l.trim().is_empty()).take(30) {
             lines.push(format!("wifi: {l}").into());
         }
     }
-    if let Ok(g) = std::fs::read_to_string("/var/log/cheip-grow.txt") {
+    if let Ok(g) = std::fs::read_to_string("/var/log/noxen-grow.txt") {
         if let Some(l) = g.lines().last() {
             lines.push(format!("storage grow: {l}").into());
         }
@@ -1922,7 +1922,7 @@ fn push_hw(ui: &AppWindow) {
     // (and the screen-off CPU cap) stayed on: pages stopped loading (05/12)
     {
         let off = ui.global::<Shell>().get_screen_off();
-        let flag = std::path::Path::new("/run/cheip-screen-off").exists();
+        let flag = std::path::Path::new("/run/noxen-screen-off").exists();
         if off != flag {
             std::thread::spawn(move || {
                 sys::helper(&["ui", if off { "off" } else { "on" }]);
@@ -1934,7 +1934,7 @@ fn push_hw(ui: &AppWindow) {
     // sees nothing, the next unlock is at 60 fps again)
     #[cfg(feature = "native")]
     if ui.global::<Shell>().get_screen_off()
-        && std::env::var_os("CHEIP_FORCE_SW").is_some()
+        && std::env::var_os("NOXEN_FORCE_SW").is_some()
         && !ui.global::<Audio>().get_active()
         && !ui.global::<Phone>().get_in_call()
     {
@@ -2369,7 +2369,7 @@ fn capture_app(ui: &AppWindow) {
         crate::bg(move || {
             let mut f = format!("P6\n{tw} {th}\n255\n").into_bytes();
             f.extend_from_slice(&rgb);
-            let _ = std::fs::write("/tmp/cheip-shot.ppm", f);
+            let _ = std::fs::write("/tmp/noxen-shot.ppm", f);
         });
         thread_local! { static SHOT_LOGS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
         if SHOT_LOGS.with(|c| { let n = c.get(); c.set(n + 1); n < 5 }) {
@@ -2692,7 +2692,7 @@ pub fn push_all(ui: &AppWindow, st: &State) {
 
 // ---------- OTA ----------
 
-/// Store: "Check for updates" also asks for a new Cheip OS
+/// Store: "Check for updates" also asks for a new NOXEN OS
 pub fn check_os_update(ui: &AppWindow) {
     let live = shared().map(|s| s.borrow().live).unwrap_or(false);
     check_update(ui, live);
@@ -2775,7 +2775,7 @@ pub fn apps_release() -> bool {
     APPS_RELEASE.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Install the waiting Cheip OS update (the Store's Update on a Cheip app)
+/// Install the waiting NOXEN OS update (the Store's Update on a NOXEN app)
 pub fn start_os_update(ui: &AppWindow) {
     let live = shared().map(|s| s.borrow().live).unwrap_or(false);
     install_update(ui, live);
@@ -2793,12 +2793,12 @@ fn install_update(ui: &AppWindow, live: bool) {
     s.set_update_progress(0.0);
     let weak = ui.as_weak();
     std::thread::spawn(move || {
-        let _ = std::fs::remove_file("/run/cheip-update-progress");
-        let child = std::process::Command::new("doas").args(["/usr/libexec/cheip/cheip-helper", "update"]).spawn();
+        let _ = std::fs::remove_file("/run/noxen-update-progress");
+        let child = std::process::Command::new("doas").args(["/usr/libexec/noxen/noxen-helper", "update"]).spawn();
         let ok = match child {
             Ok(mut c) => loop {
                 // apk progress: the last "done/total" line
-                let p = std::fs::read_to_string("/run/cheip-update-progress").ok().and_then(|t| {
+                let p = std::fs::read_to_string("/run/noxen-update-progress").ok().and_then(|t| {
                     let l = t.lines().last()?.to_string();
                     let (a, b) = l.split_once('/')?;
                     // apk 3 writes "done/total download": the total is the first word
@@ -2948,7 +2948,7 @@ fn set_pref_ui(ui: &AppWindow, k: &str, v: i32) {
 /// Lite rendering: forced on with software rendering, or chosen in Accessibility
 pub fn set_lite_pref(ui: &AppWindow, on: bool) {
     let software = std::env::var("SLINT_BACKEND").map(|b| b.contains("software")).unwrap_or(false)
-        || std::env::var("CHEIP_RENDERER").map(|r| r == "software").unwrap_or(false);
+        || std::env::var("NOXEN_RENDERER").map(|r| r == "software").unwrap_or(false);
     ui.global::<Theme>().set_lite(on || software || crate::care::safe_mode());
 }
 
@@ -2958,14 +2958,14 @@ pub fn set_lite_pref(ui: &AppWindow, on: bool) {
 pub fn apply_display_size(ui: &AppWindow, i: i32) {
     static BASE: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
     let base = *BASE.get_or_init(|| {
-        std::env::var("CHEIP_SCALE_BASE").or_else(|_| std::env::var("SLINT_SCALE_FACTOR")).ok().and_then(|v| v.parse::<f32>().ok())
+        std::env::var("NOXEN_SCALE_BASE").or_else(|_| std::env::var("SLINT_SCALE_FACTOR")).ok().and_then(|v| v.parse::<f32>().ok())
             .filter(|v| *v >= 0.5 && *v <= 8.0).unwrap_or_else(|| ui.window().scale_factor().max(0.5))
     });
     // large stops at 1.08: every screen was checked down to that width
     // a tablet: 600 px or more on the shorter side at the default size
     let px = ui.window().size();
     let short = px.width.min(px.height) as f32;
-    let device = std::env::var("CHEIP_SCALE_DEVICE").ok().and_then(|v| v.parse::<f32>().ok()).filter(|v| *v >= 0.5).unwrap_or(base);
+    let device = std::env::var("NOXEN_SCALE_DEVICE").ok().and_then(|v| v.parse::<f32>().ok()).filter(|v| *v >= 0.5).unwrap_or(base);
     let off = tablet_ui_off();
     let tablet = short / base >= 600.0 && !off;
     ui.global::<Sys>().set_tablet_able(short / device >= 600.0);
@@ -2987,12 +2987,12 @@ pub fn apply_display_size(ui: &AppWindow, i: i32) {
 
 /// Where the chosen display size waits for the next start of the interface
 pub fn display_size_file() -> std::path::PathBuf {
-    std::path::PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into())).join(".config/cheip/display-size")
+    std::path::PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into())).join(".config/noxen/display-size")
 }
 
 /// Where "Tablet layout" off is kept ("0"), read when the interface starts
 pub fn tablet_ui_file() -> std::path::PathBuf {
-    std::path::PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into())).join(".config/cheip/tablet-ui")
+    std::path::PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into())).join(".config/noxen/tablet-ui")
 }
 
 fn tablet_ui_off() -> bool {
@@ -3004,7 +3004,7 @@ pub fn display_size_env() {
     let Some(mut base) = std::env::var("SLINT_SCALE_FACTOR").ok().and_then(|v| v.parse::<f32>().ok()).filter(|v| *v >= 0.5 && *v <= 8.0) else { return };
     // the device's own scale, for "is this screen big enough for the tablet
     // layout" whatever the switch says
-    std::env::set_var("CHEIP_SCALE_DEVICE", base.to_string());
+    std::env::set_var("NOXEN_SCALE_DEVICE", base.to_string());
     // Tablet layout off: the phone layout, at least 2x (a 1200 px tablet at
     // 1.5x becomes 600 points across, everything larger)
     if tablet_ui_off() && base < 2.0 {
@@ -3012,7 +3012,7 @@ pub fn display_size_env() {
         std::env::set_var("SLINT_SCALE_FACTOR", "2");
     }
     let i = std::fs::read_to_string(display_size_file()).ok().and_then(|t| t.trim().parse::<usize>().ok()).unwrap_or(1).min(2);
-    std::env::set_var("CHEIP_SCALE_BASE", base.to_string());
+    std::env::set_var("NOXEN_SCALE_BASE", base.to_string());
     if i != 1 {
         std::env::set_var("SLINT_SCALE_FACTOR", format!("{:.3}", base * [0.875f32, 1.0, 1.08][i]));
     }
@@ -3094,9 +3094,9 @@ fn screen_timeout_tick(ui: &AppWindow) {
         return;
     }
     // an app asked to keep the screen on (a video playing in the browser:
-    // WebKit asks the portal, cheip-portal keeps this file while it does).
+    // WebKit asks the portal, noxen-portal keeps this file while it does).
     // Without it the screen went off in the middle of a video
-    if !busy && std::env::var_os("XDG_RUNTIME_DIR").map(|d| std::path::Path::new(&d).join("cheip-inhibit").exists()).unwrap_or(false) {
+    if !busy && std::env::var_os("XDG_RUNTIME_DIR").map(|d| std::path::Path::new(&d).join("noxen-inhibit").exists()).unwrap_or(false) {
         crate::keys::LAST_ACTIVITY.store(now, std::sync::atomic::Ordering::Relaxed);
         return;
     }
@@ -3701,7 +3701,7 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         g.set_from_size(size);
         g.set_from_h(-1.0);
         g.set_app_glyph(glyph(&ui, id.as_str()));
-        // Outside app (the browser: Cheip Web)
+        // Outside app (the browser: NOXEN Web)
         #[cfg(feature = "native")]
         if s.live {
             crate::ctl_wl::open(&ui, id.as_str(), android);
@@ -4046,7 +4046,7 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         push_apps(&ui, &s);
     }));
     shell.on_app_info(with!(ui, st, |ui, s, id| {
-        // Cheip apps: their own options and info page, over the home
+        // NOXEN apps: their own options and info page, over the home
         if SYSTEM_APPS.iter().any(|a| a.0 == id.as_str()) {
             drop(s);
             crate::ctl_appopts::show(&ui, id.as_str());
@@ -4075,7 +4075,7 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         }
         let system = SYSTEM_APPS.iter().any(|(a, _, _)| *a == id.as_str());
         if system {
-            // a Cheip app: off the home, back from the Store (Cheip tab)
+            // a NOXEN app: off the home, back from the Store (NOXEN tab)
             drop(s);
             if !FIXED_APPS.contains(&id.as_str()) {
                 #[cfg(feature = "native")]
@@ -4406,12 +4406,12 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
     if st.borrow().live {
         std::thread::spawn(|| {
             std::thread::sleep(std::time::Duration::from_secs(40));
-            // CHEIP_NO_I2CSCAN (the gtaxllte tablet): the scan also reads the
+            // NOXEN_NO_I2CSCAN (the gtaxllte tablet): the scan also reads the
             // touch controller's bus, 40 s after every start, while in use
-            if std::env::var_os("CHEIP_NO_I2CSCAN").is_none() {
+            if std::env::var_os("NOXEN_NO_I2CSCAN").is_none() {
                 sys::helper(&["i2cscan"]);
             }
-            let pending = ["ds-booted", "oc-gpu-booted"].iter().any(|f| std::path::Path::new(&format!("/var/lib/cheip/{f}")).exists());
+            let pending = ["ds-booted", "oc-gpu-booted"].iter().any(|f| std::path::Path::new(&format!("/var/lib/noxen/{f}")).exists());
             if pending {
                 std::thread::sleep(std::time::Duration::from_secs(560));
                 sys::helper(&["stable"]);
@@ -4606,15 +4606,15 @@ pub fn start_timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
             sys.set_show_fps(on);
             if on {
                 let run = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).filter(|d| d.is_dir()).unwrap_or_else(|| std::path::PathBuf::from("/tmp"));
-                let r = std::fs::read_to_string(run.join("cheip-renderer.txt")).or_else(|_| std::fs::read_to_string("/run/cheip-renderer.txt")).unwrap_or_default();
-                let renderer = if std::env::var("CHEIP_RENDERER").map(|v| v == "software").unwrap_or(false) {
+                let r = std::fs::read_to_string(run.join("noxen-renderer.txt")).or_else(|_| std::fs::read_to_string("/run/noxen-renderer.txt")).unwrap_or_default();
+                let renderer = if std::env::var("NOXEN_RENDERER").map(|v| v == "software").unwrap_or(false) {
                     "CPU".to_string()
                 } else if r.starts_with("skia") {
                     "Skia".to_string()
                 } else {
                     "FemtoVG".to_string()
                 };
-                let f = std::fs::read_to_string(run.join("cheip-frames.txt")).or_else(|_| std::fs::read_to_string("/run/cheip-frames.txt")).unwrap_or_default();
+                let f = std::fs::read_to_string(run.join("noxen-frames.txt")).or_else(|_| std::fs::read_to_string("/run/noxen-frames.txt")).unwrap_or_default();
                 let ms: Option<f64> = f.split("interval ").nth(1).and_then(|t| t.split(' ').next()).and_then(|v| v.parse().ok());
                 let cpu: Option<f64> = f.split("cpu ").nth(1).and_then(|t| t.split(' ').next()).and_then(|v| v.parse().ok());
                 sys.set_fps_text(match ms {
@@ -4659,7 +4659,7 @@ pub fn start_timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
         ota.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(120), move || {
             let k = n.get();
             n.set(k + 1);
-            // NOXEN: the update server is the old Cheip OS one, whose
+            // NOXEN: the update server is the old NOXEN OS one, whose
             // builds would replace NOXEN: no automatic look (Settings >
             // System update still checks when asked)
             if k % 180 == 0 && std::env::var_os("NOXEN_AUTO_OTA").is_some() {

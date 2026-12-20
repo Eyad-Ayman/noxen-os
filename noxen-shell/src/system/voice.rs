@@ -1,6 +1,6 @@
 //! Call audio. The modem hands the call to the ADSP (CS voice); q6voice
 //! routes it to the codec on SLIMBUS_0 and takes the mic back from it. The
-//! voice front end only runs while its PCM is open, so cheip-voice holds the
+//! voice front end only runs while its PCM is open, so noxen-voice holds the
 //! playback and capture streams open for the length of the call.
 
 use std::process::{Child, Command};
@@ -99,7 +99,7 @@ pub fn start(speaker: bool) {
     cset(card, MIC_ON);
     cset(card, if speaker { EARPIECE_OFF } else { SPEAKER_OFF });
     cset(card, if speaker { SPEAKER_ON } else { EARPIECE_ON });
-    *h = Command::new("/usr/libexec/cheip-voice").arg(format!("hw:{card},{dev}")).spawn().ok();
+    *h = Command::new("/usr/libexec/noxen-voice").arg(format!("hw:{card},{dev}")).spawn().ok();
 }
 
 /// Earpiece or loudspeaker during the call

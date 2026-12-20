@@ -742,7 +742,7 @@ export component EmptyState inherits Rectangle {
     }
 }
 
-// The gear at the top right of every Cheip app: its options, info, version
+// The gear at the top right of every NOXEN app: its options, info, version
 export component AppGear inherits Rectangle {
     in property <string> app;
     in property <color> tint: Theme.on-surface-variant;
@@ -771,7 +771,7 @@ export component NoxenMark inherits Rectangle {
 // The NOXEN loader: the N in the theme colour with a thin ring turning
 // around it. One loader for everything that waits (the old name stays so
 // every screen keeps using it)
-export component CheipLoader inherits Rectangle {
+export component NOXENLoader inherits Rectangle {
     in property <length> size: 64px;
     in property <bool> running: true;
     in property <color> tint: Theme.primary;

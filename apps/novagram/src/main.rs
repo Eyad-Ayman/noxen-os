@@ -1,4 +1,4 @@
-//! Novagram for Cheip OS: the Telegram client of Second Dream, written again
+//! Novagram for NOXEN OS: the Telegram client of Second Dream, written again
 //! in Rust for phones that have 1 GB of memory. The interface is Slint,
 //! Telegram is spoken by the grammers library (no TDLib, no Android).
 //! This is the program of its own; the shell holds the same app inside
@@ -77,8 +77,8 @@ fn main() -> Result<(), slint::PlatformError> {
     // the shell's compositor finds the window by this id (set before the
     // window exists)
     slint::BackendSelector::new().select()?;
-    if let Err(e) = slint::set_xdg_app_id("org.cheipos.novagram") {
-        eprintln!("cheip-novagram: app id: {e}");
+    if let Err(e) = slint::set_xdg_app_id("org.noxenos.novagram") {
+        eprintln!("noxen-novagram: app id: {e}");
     }
     let ui = NovaWindow::new()?;
     if std::env::var_os("NOVA_DEMO").is_some() {

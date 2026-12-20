@@ -182,7 +182,7 @@ impl SkiaRendererAdapter {
                 crate::frame_stats::wait_begin();
                 let _done = Defer(crate::frame_stats::wait_end);
                 if queue {
-                    // Cheip OS: the frame queued last time goes on the screen
+                    // NOXEN OS: the frame queued last time goes on the screen
                     // once its flip is free; the one just drawn queues behind
                     // it, so at most one GPU frame waits for the display
                     use crate::display::Presenter;
@@ -472,7 +472,7 @@ fn drm_format_to_skia_color_type(
     })
 }
 
-/// Cheip OS: runs a function when dropped (the end of the wait for the
+/// NOXEN OS: runs a function when dropped (the end of the wait for the
 /// screen, on every way out of the pre-present callback)
 struct Defer(fn());
 impl Drop for Defer {

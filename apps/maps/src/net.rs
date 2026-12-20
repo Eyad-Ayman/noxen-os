@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-pub const UA: &str = "CheipOS-Maps/1.0 (+https://cheipstudio.org/cheip-os)";
+pub const UA: &str = "NOXENOS-Maps/1.0 (+https://eyad-ayman.github.io/noxen-os/noxen-os)";
 
 fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(10)).timeout(Duration::from_secs(25)).user_agent(UA).build()
@@ -13,7 +13,7 @@ fn agent() -> ureq::Agent {
 
 pub fn cache_dir() -> PathBuf {
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/tmp"));
-    home.join(".cache/cheip-maps")
+    home.join(".cache/noxen-maps")
 }
 
 /// The address of the tiles and their last zoom level, from OpenFreeMap's

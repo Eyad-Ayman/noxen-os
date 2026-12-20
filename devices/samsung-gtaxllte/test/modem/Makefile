@@ -1,1 +1,1 @@
-obj-m := cheip-cp.o
+obj-m := noxen-cp.o

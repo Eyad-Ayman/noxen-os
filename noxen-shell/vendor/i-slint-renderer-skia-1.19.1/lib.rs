@@ -193,7 +193,7 @@ pub(crate) fn render_snapshot_on_gpu(
     read_snapshot_pixels(&mut target, size)
 }
 
-/// Cheip OS: the next take_snapshot at this percentage of the window's
+/// NOXEN OS: the next take_snapshot at this percentage of the window's
 /// size (drawn on the CPU), then back to 100
 pub static SNAPSHOT_SCALE_PERCENT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(100);
 
@@ -404,22 +404,22 @@ impl Default for DirtyRegionDebugMode {
     }
 }
 
-/// Cheip OS: partial rendering also with a rendering notifier that draws
+/// NOXEN OS: partial rendering also with a rendering notifier that draws
 /// nothing (the shell's frame counter)
-pub static CHEIP_PARTIAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-/// Cheip OS: the next frame is drawn whole (an app window's texture changed
+pub static NOXEN_PARTIAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// NOXEN OS: the next frame is drawn whole (an app window's texture changed
 /// in place, which the dirty tracking cannot see)
-static CHEIP_FULL_NEXT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static NOXEN_FULL_NEXT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Cheip OS: redraw only what changed even with the shell's frame counter on
-pub fn cheip_partial(on: bool) {
-    CHEIP_PARTIAL.store(on, std::sync::atomic::Ordering::Relaxed);
-    CHEIP_FULL_NEXT.store(true, std::sync::atomic::Ordering::Relaxed);
+/// NOXEN OS: redraw only what changed even with the shell's frame counter on
+pub fn noxen_partial(on: bool) {
+    NOXEN_PARTIAL.store(on, std::sync::atomic::Ordering::Relaxed);
+    NOXEN_FULL_NEXT.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Cheip OS: draw the whole window next frame
-pub fn cheip_full_redraw() {
-    CHEIP_FULL_NEXT.store(true, std::sync::atomic::Ordering::Relaxed);
+/// NOXEN OS: draw the whole window next frame
+pub fn noxen_full_redraw() {
+    NOXEN_FULL_NEXT.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 fn create_partial_renderer_state(
@@ -875,12 +875,12 @@ impl SkiaRenderer {
             let mut partial_renderer;
             let mut dirty_region_to_visualize = None;
 
-            // Cheip OS: a whole frame when asked for, or when the window size
+            // NOXEN OS: a whole frame when asked for, or when the window size
             // changed (turned) since the last one
             thread_local! { static LAST_SIZE: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0.0, 0.0)) }; }
             let size_now = (logical_window_size.width, logical_window_size.height);
             let resized = LAST_SIZE.with(|l| l.replace(size_now)) != size_now;
-            if (CHEIP_FULL_NEXT.swap(false, std::sync::atomic::Ordering::Relaxed) || resized)
+            if (NOXEN_FULL_NEXT.swap(false, std::sync::atomic::Ordering::Relaxed) || resized)
                 && let Some(p) = self.partial_rendering_state()
             {
                 p.force_screen_refresh();
@@ -975,11 +975,11 @@ impl SkiaRenderer {
                 // For the BeforeRendering rendering notifier callback it's important that this happens *after* clearing
                 // the back buffer, in order to allow the callback to provide its own rendering of the background.
                 // Skia's clear() will merely schedule a clear call, so flush right away to make it immediate.
-                // Cheip OS: not here. The shell's callback draws nothing before
+                // NOXEN OS: not here. The shell's callback draws nothing before
                 // the frame, and the flush cost every frame an extra trip
-                // through Skia; CHEIP_SKIA_PREFLUSH=1 brings it back
+                // through Skia; NOXEN_SKIA_PREFLUSH=1 brings it back
                 static PREFLUSH: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-                if *PREFLUSH.get_or_init(|| std::env::var_os("CHEIP_SKIA_PREFLUSH").is_some())
+                if *PREFLUSH.get_or_init(|| std::env::var_os("NOXEN_SKIA_PREFLUSH").is_some())
                     && let Some(ctx) = gr_context.as_mut()
                 {
                     ctx.flush(None).map_err(|err| format!("Skia renderer: {err}"))?;
@@ -994,7 +994,7 @@ impl SkiaRenderer {
                 }
             }
 
-            // Cheip OS: Glide's frame (see itemrenderer::glide)
+            // NOXEN OS: Glide's frame (see itemrenderer::glide)
             itemrenderer::glide::frame_start(&self.layer_cache);
             for (component, origin) in components {
                 if let Some(component) = ItemTreeWeak::upgrade(component) {
@@ -1031,7 +1031,7 @@ impl SkiaRenderer {
         }
 
         if let Some(ctx) = gr_context.as_mut() {
-            // Cheip OS: a failed flush drops this frame, it does not end the
+            // NOXEN OS: a failed flush drops this frame, it does not end the
             // shell. GPU caches are freed so the next frame has room, and the
             // whole window is redrawn
             if let Err(err) = ctx.flush(None) {
@@ -1068,9 +1068,9 @@ impl SkiaRenderer {
 
     fn partial_rendering_state(&self) -> Option<&PartialRenderingState> {
         // We don't know where the application might render to, so disable partial rendering.
-        // Cheip OS: the shell's notifier only counts frames and draws
-        // nothing, so it may keep partial rendering (cheip_partial)
-        if self.has_rendering_notifier.get() && !CHEIP_PARTIAL.load(std::sync::atomic::Ordering::Relaxed) {
+        // NOXEN OS: the shell's notifier only counts frames and draws
+        // nothing, so it may keep partial rendering (noxen_partial)
+        if self.has_rendering_notifier.get() && !NOXEN_PARTIAL.load(std::sync::atomic::Ordering::Relaxed) {
             None
         } else {
             self.partial_rendering_state.as_ref()
@@ -1166,7 +1166,7 @@ impl i_slint_core::renderer::RendererSealed for SkiaRenderer {
             return snapshot;
         }
 
-        // Cheip OS: a smaller snapshot when asked (SNAPSHOT_SCALE_PERCENT,
+        // NOXEN OS: a smaller snapshot when asked (SNAPSHOT_SCALE_PERCENT,
         // for one call): a quarter of the pixels to draw on the CPU for the
         // app picture of the opening and closing animations
         let pct = SNAPSHOT_SCALE_PERCENT.swap(100, std::sync::atomic::Ordering::Relaxed).clamp(10, 100);

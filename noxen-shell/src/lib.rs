@@ -1,5 +1,5 @@
 //! NOXEN OS shell: the tablet interface of NOXEN OS (a tablet build of
-//! Cheip OS). Rust for the logic, Slint (ui/) for the interface.
+//! NOXEN OS). Rust for the logic, Slint (ui/) for the interface.
 //!
 //! The sources are grouped by job:
 //! - core/    the controller that wires the interface, saved data, words, keys
@@ -195,7 +195,7 @@ pub fn bg<F: FnOnce() + Send + 'static>(f: F) {
 pub fn web_main() {
     use slint::ComponentHandle;
     // A panic in the browser stops the whole demo: say where in the console
-    std::panic::set_hook(Box::new(|info| web_log(&format!("Cheip OS demo panic: {info}"))));
+    std::panic::set_hook(Box::new(|info| web_log(&format!("NOXEN OS demo panic: {info}"))));
     let ui = AppWindow::new().expect("finestra");
     // The phone's screen, 360x640 points: the page keeps the canvas at that
     // CSS size and scales it to the drawn phone. A size taken from the browser

@@ -246,7 +246,7 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
         }
 
         self.libinput.dispatch()?;
-        // Cheip OS (CHEIP_FRAME_STATS): touch timing
+        // NOXEN OS (NOXEN_FRAME_STATS): touch timing
         let handle_start = std::time::Instant::now();
         let mut touch_times: Vec<u64> = Vec::new();
         let read_us = clock_gettime(ClockId::CLOCK_MONOTONIC).map(|t| t.num_microseconds() as u64).unwrap_or(0);
@@ -274,7 +274,7 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
         };
 
         for event in &mut self.libinput {
-            // Cheip OS: frame pacing goes to the full rate on any input
+            // NOXEN OS: frame pacing goes to the full rate on any input
             if matches!(event, input::Event::Touch(_) | input::Event::Pointer(_) | input::Event::Keyboard(_)) {
                 crate::display::note_input();
             }
@@ -366,7 +366,7 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                 }
                 input::Event::Touch(touch_event) => match touch_event {
                     input::event::TouchEvent::Down(touch_down_event) => {
-                        // Cheip OS: the touch panel stays portrait, the window turns
+                        // NOXEN OS: the touch panel stays portrait, the window turns
                         let rot = crate::display::runtime_rotation().unwrap_or_default();
                         let (pw, ph) = portrait(rot, screen_size.width, screen_size.height);
                         let (tx, ty) = rot.screen_to_window(
@@ -401,7 +401,7 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                         }));
                     }
                     input::event::TouchEvent::Motion(touch_motion_event) => {
-                        // Cheip OS: the touch panel stays portrait, the window turns
+                        // NOXEN OS: the touch panel stays portrait, the window turns
                         let rot = crate::display::runtime_rotation().unwrap_or_default();
                         let (pw, ph) = portrait(rot, screen_size.width, screen_size.height);
                         let (tx, ty) = rot.screen_to_window(
@@ -597,7 +597,7 @@ fn portrait(rot: crate::display::RenderingRotation, w: f32, h: f32) -> (f32, f32
 }
 
 
-/// Cheip OS: every finger, in window coordinates, before Slint sees it
+/// NOXEN OS: every finger, in window coordinates, before Slint sees it
 /// (kind 0 down, 1 move, 2 up or cancel). Slint's TouchArea follows only the
 /// first finger; the shell forwards the others to Wayland apps (pinch zoom)
 static TOUCH_HOOK: std::sync::OnceLock<fn(i32, i32, f32, f32)> = std::sync::OnceLock::new();

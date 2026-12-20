@@ -1,5 +1,5 @@
 From: Eyad Ayman
-Subject: [PATCH] cpuidle: dt: a state can start disabled (cheip,off-at-boot)
+Subject: [PATCH] cpuidle: dt: a state can start disabled (noxen,off-at-boot)
 
 A board can carry an idle state that is still being tested: present, but
 off until userspace enables it in sysfs.
@@ -14,7 +14,7 @@ off until userspace enables it in sysfs.
 +	 * userspace writes 0 to its "disable" file, so a boot is the same
 +	 * as without it
 +	 */
-+	if (of_property_read_bool(state_node, "cheip,off-at-boot"))
++	if (of_property_read_bool(state_node, "noxen,off-at-boot"))
 +		idle_state->flags |= CPUIDLE_FLAG_OFF;
 +	/*
  	 * TODO:

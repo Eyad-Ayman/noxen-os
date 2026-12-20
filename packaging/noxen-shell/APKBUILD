@@ -1,0 +1,112 @@
+# Maintainer: Eyad Ayman
+pkgname=noxen-shell
+# placeholder: the real version (the RELEASE file) is written here at build
+# time by the release and by scripts/pmaports-noxen.sh
+pkgver=0.0.0
+pkgrel=0
+pkgdesc="NOXEN OS shell: home, controls, system apps, OTA"
+url="https://eyad-ayman.github.io/noxen-os"
+arch="aarch64"
+license="GPL-3.0-or-later"
+depends="dtc python3 postmarketos-bootsplash libstdc++ umtprd cloud-utils-growpart e2fsprogs-extra lsblk findmnt doas mesa-dri-gallium mesa-egl mesa-gbm mesa-utils busybox-extras wireless-regdb libcap-setcap dropbear networkmanager-cli iw gnome-keyring util-linux-misc modemmanager mobile-broadband-provider-info bluez alsa-utils bluez-alsa bluez-alsa-openrc bluez-alsa-utils alsa-ucm-conf font-noto-arabic font-noto-emoji
+	gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav mupdf-tools yt-dlp nodejs espeak-ng"
+makedepends="gcc musl-dev cargo eudev-dev libinput-dev libdrm-dev mesa-dev libxkbcommon-dev fontconfig-dev libseat-dev
+	gstreamer-dev gst-plugins-base-dev"
+install="$pkgname.post-install $pkgname.post-upgrade"
+triggers="$pkgname.trigger=/boot"
+options="net"
+# the CI makes the tarball with git archive
+source="noxen-os-$pkgver.tar.gz"
+builddir="$srcdir/noxen-os-$pkgver"
+
+# Release builds bring the shell cross-compiled with Skia (CI job "shell"):
+# no Rust build under emulation then
+_prebuilt() { [ -x "$builddir/prebuilt/noxen-shell-$CARCH" ]; }
+
+prepare() {
+	default_prepare
+	_prebuilt && return 0
+	cd noxen-shell
+	cargo fetch --locked
+}
+
+build() {
+	if _prebuilt; then
+		${CC:-gcc} $CFLAGS -O2 $(pkg-config --cflags libdrm) tools/gpuflip/gpuflip.c \
+			-o tools/gpuflip/noxen-gpuflip -lgbm -lEGL -lGLESv2 -ldrm
+		return 0
+	fi
+	cd noxen-shell
+	cargo build --frozen --release --no-default-features --features device --bin noxen-shell
+	cd ..
+	${CC:-gcc} $CFLAGS -O2 $(pkg-config --cflags libdrm) tools/gpuflip/gpuflip.c \
+		-o tools/gpuflip/noxen-gpuflip -lgbm -lEGL -lGLESv2 -ldrm
+}
+
+check() {
+	# the shell's tests run in its own CI
+	_prebuilt && return 0
+	cd noxen-shell
+	cargo test --frozen --release --no-default-features --features device --lib
+}
+
+package() {
+	if _prebuilt; then
+		install -Dm755 prebuilt/noxen-shell-$CARCH "$pkgdir"/usr/bin/noxen-shell
+	else
+		install -Dm755 noxen-shell/target/release/noxen-shell "$pkgdir"/usr/bin/noxen-shell
+	fi
+	# Novagram's call engine (tgcalls) and the libraries it brings along
+	if [ -f prebuilt/noxen-calls-$CARCH.tar.gz ]; then
+		mkdir -p "$pkgdir"/usr/libexec
+		tar -xzf prebuilt/noxen-calls-$CARCH.tar.gz -C "$pkgdir"/usr/libexec
+	fi
+	install -Dm755 system/noxen-session "$pkgdir"/usr/libexec/noxen/noxen-session
+	install -Dm755 system/noxen-helper "$pkgdir"/usr/libexec/noxen/noxen-helper
+	install -Dm755 system/noxen-migrate "$pkgdir"/usr/libexec/noxen/noxen-migrate
+	install -Dm755 system/noxen-user-migrate "$pkgdir"/usr/libexec/noxen/noxen-user-migrate
+	# NOXEN Web, the browser (WebKit; dependencies in postmarketos-ui-noxen)
+	install -Dm755 system/noxen-web/noxen-web "$pkgdir"/usr/bin/noxen-web
+	# Linux apps open and save files with the NOXEN OS picker (portal backend)
+	install -Dm755 system/portal/noxen-portal "$pkgdir"/usr/libexec/noxen/noxen-portal
+	install -Dm644 system/portal/noxen.portal "$pkgdir"/usr/share/xdg-desktop-portal/portals/noxen.portal
+	install -Dm644 system/portal/noxen-portals.conf "$pkgdir"/usr/share/xdg-desktop-portal/noxen-portals.conf
+	install -Dm644 system/portal/org.freedesktop.impl.portal.desktop.noxen.service "$pkgdir"/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.noxen.service
+	install -Dm755 system/noxen-preinstall "$pkgdir"/usr/libexec/noxen/noxen-preinstall
+	install -Dm755 system/noxen-shell.initd "$pkgdir"/etc/init.d/noxen-shell
+	install -Dm755 system/noxen-bootcheck "$pkgdir"/etc/init.d/noxen-bootcheck
+	install -Dm755 system/noxen-firmware "$pkgdir"/usr/libexec/noxen/noxen-firmware
+	install -Dm755 system/noxen-firmware.initd "$pkgdir"/etc/init.d/noxen-firmware
+	install -Dm755 system/noxen-usb "$pkgdir"/usr/libexec/noxen/noxen-usb
+	install -Dm755 system/noxen-usb.initd "$pkgdir"/etc/init.d/noxen-usb
+	install -Dm755 system/noxen-gpu "$pkgdir"/usr/libexec/noxen/noxen-gpu
+	install -Dm755 tools/gpuflip/noxen-gpuflip "$pkgdir"/usr/libexec/noxen/noxen-gpuflip
+	install -Dm644 system/www/index.html "$pkgdir"/usr/share/noxen/www/index.html
+	# Store pictures of the NOXEN apps (rendered from the shell, scripts/store-shots.py)
+	for f in system/shots/*.jpg; do
+		[ -e "$f" ] && install -Dm644 "$f" "$pkgdir"/usr/share/noxen/shots/"$(basename "$f")"
+	done
+	install -Dm755 system/noxen-report "$pkgdir"/usr/libexec/noxen/noxen-report
+	install -Dm755 system/noxen-remote "$pkgdir"/usr/libexec/noxen/noxen-remote
+	install -Dm755 system/noxen-charge "$pkgdir"/usr/libexec/noxen/noxen-charge
+	install -Dm755 system/noxen-bootfix "$pkgdir"/usr/libexec/noxen/noxen-bootfix
+	install -Dm755 system/noxen-apk-hook "$pkgdir"/etc/apk/commit_hooks.d/noxen-bootfix.sh
+	# NOXEN: apk and apt from the terminal (sudo when needed)
+	install -Dm644 system/noxen-apk.sh "$pkgdir"/etc/profile.d/noxen-apk.sh
+	install -Dm755 system/noxen-cmdline "$pkgdir"/usr/libexec/noxen/noxen-cmdline
+	# Boot logo (Plymouth theme, goes into the initramfs)
+	for f in system/plymouth/noxen/*; do
+		install -Dm644 "$f" "$pkgdir"/usr/share/plymouth/themes/noxen/"$(basename "$f")"
+	done
+	install -Dm755 scripts/dtb-lumia.py "$pkgdir"/usr/libexec/noxen/dtb-lumia.py
+	install -Dm644 system/noxen-wifi.conf "$pkgdir"/etc/NetworkManager/conf.d/noxen-wifi.conf
+	install -Dm644 system/noxen-gpu.modprobe "$pkgdir"/etc/modprobe.d/noxen-gpu.conf
+	install -Dm644 system/noxen-sysctl.conf "$pkgdir"/etc/sysctl.d/90-noxen.conf
+	install -Dm755 system/noxen-voice "$pkgdir"/usr/libexec/noxen-voice
+	install -Dm600 system/noxen.doas.conf "$pkgdir"/etc/doas.d/noxen.conf
+	install -Dm644 system/90-noxen.rules "$pkgdir"/usr/lib/udev/rules.d/90-noxen.rules
+	install -Dm644 system/noxen-sensors.rules "$pkgdir"/usr/share/polkit-1/rules.d/50-noxen-sensors.rules
+	install -Dm644 system/noxen-network.rules "$pkgdir"/usr/share/polkit-1/rules.d/50-noxen-network.rules
+}
+
+sha512sums="SKIP"

@@ -18,7 +18,7 @@ pub struct DumbBufferDisplay {
     back_buffer: RefCell<DumbBuffer>,
     /// Buffer currently on the way to the display, to become front_buffer
     in_flight_buffer: RefCell<DumbBuffer>,
-    /// Cheip OS: one buffer kept on screen, only the changed areas sent to the
+    /// NOXEN OS: one buffer kept on screen, only the changed areas sent to the
     /// display with DIRTYFB. simpledrm copies the whole 720x1280 frame on every
     /// page flip; with dirty rectangles it copies only what changed.
     damage: RefCell<Vec<drm::control::ClipRect>>,

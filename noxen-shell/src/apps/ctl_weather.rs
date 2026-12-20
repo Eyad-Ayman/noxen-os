@@ -66,7 +66,7 @@ fn cur() -> usize {
 
 fn cache_file() -> Option<std::path::PathBuf> {
     let home = std::env::var_os("HOME")?;
-    Some(std::path::PathBuf::from(home).join(".cache/cheip-weather.json"))
+    Some(std::path::PathBuf::from(home).join(".cache/noxen-weather.json"))
 }
 
 /// WMO weather code: words and a glyph
@@ -172,7 +172,7 @@ fn get(url: &str) -> Result<Value, String> {
     if !crate::perms::allowed("weather", "net") {
         return Err("Network is turned off for Weather in Settings > Apps".into());
     }
-    ureq::get(url).set("User-Agent", "CheipOS (weather)").timeout(std::time::Duration::from_secs(20)).call().map_err(|e| e.to_string())?.into_json::<Value>().map_err(|e| e.to_string())
+    ureq::get(url).set("User-Agent", "NOXENOS (weather)").timeout(std::time::Duration::from_secs(20)).call().map_err(|e| e.to_string())?.into_json::<Value>().map_err(|e| e.to_string())
 }
 
 #[cfg(not(feature = "native"))]

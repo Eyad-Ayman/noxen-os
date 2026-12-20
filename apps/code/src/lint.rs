@@ -110,7 +110,7 @@ pub fn tools(path: &str, lang: Lang, full: bool) -> (Vec<Diag>, String) {
             }
             match d {
                 Some(dir) => (run("cargo", &["check", "--message-format=short", "-q"], Some(&dir)), "cargo"),
-                None => (run("rustc", &["--edition=2021", "--crate-type=lib", "--emit=metadata", "-o", "/tmp/cheip-code-check", path], None), "rustc"),
+                None => (run("rustc", &["--edition=2021", "--crate-type=lib", "--emit=metadata", "-o", "/tmp/noxen-code-check", path], None), "rustc"),
             }
         }
         Lang::Json => {

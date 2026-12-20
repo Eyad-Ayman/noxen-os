@@ -1,5 +1,5 @@
 //! Outside apps in the shell: the compositor thread (wl.rs) on one side, the
-//! app window on the other. For now one app: the browser (Cheip Web), opened in
+//! app window on the other. For now one app: the browser (NOXEN Web), opened in
 //! place of the built-in reader when it is installed. Android through
 //! Waydroid comes in the same way next.
 
@@ -15,20 +15,20 @@ use crate::{AppWindow, Shell, WlLayer};
 
 /// App id in the shell -> program and the Wayland app_id it shows up with
 const APPS: &[(&str, &[&str], &str)] = &[
-    // Cheip Web (WebKit, light)
-    ("browser", &["/usr/bin/cheip-web"], "org.cheipos.web"),
-    // Cheip apps that are packages of their own (a program each, updated
+    // NOXEN Web (WebKit, light)
+    ("browser", &["/usr/bin/noxen-web"], "org.noxenos.web"),
+    // NOXEN apps that are packages of their own (a program each, updated
     // one by one from the Store). Used only where they are switched on
     // (packaged_on) and until one fails to open: then the copy inside the
     // shell takes over
-    ("calculator", &["/usr/bin/cheip-calc"], "org.cheipos.calc"),
+    ("calculator", &["/usr/bin/noxen-calc"], "org.noxenos.calc"),
 ];
 
-/// Cheip apps as their own programs: on where /var/lib/cheip/packaged-apps
+/// NOXEN apps as their own programs: on where /var/lib/noxen/packaged-apps
 /// is (phones that test it), off everywhere else for now
 fn packaged_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::path::Path::new("/var/lib/cheip/packaged-apps").exists())
+    *ON.get_or_init(|| std::path::Path::new("/var/lib/noxen/packaged-apps").exists())
 }
 
 /// Packaged apps that did not open in this session: their built-in copy is used
@@ -37,7 +37,7 @@ static FAILED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// Where an outside app's errors go: the user's runtime folder (the shell
 /// is a normal user now and cannot write in /run)
 fn app_log(app: &str) -> String {
-    format!("{}/cheip-app-{app}.log", std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/run".into()))
+    format!("{}/noxen-app-{app}.log", std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/run".into()))
 }
 
 fn packaged(app: &str) -> bool {
@@ -183,7 +183,7 @@ pub fn ensure_android() {
     crate::system::helper(&["android", "start"]);
     // its output kept for the phone report (Android not starting is hard
     // to see otherwise)
-    let log = std::env::var("XDG_RUNTIME_DIR").map(|d| format!("{d}/cheip-waydroid-session.log")).unwrap_or_else(|_| "/tmp/cheip-waydroid-session.log".into());
+    let log = std::env::var("XDG_RUNTIME_DIR").map(|d| format!("{d}/noxen-waydroid-session.log")).unwrap_or_else(|_| "/tmp/noxen-waydroid-session.log".into());
     let out = std::fs::File::create(&log).ok();
     let err = out.as_ref().and_then(|f| f.try_clone().ok());
     let _ = std::process::Command::new("waydroid")
@@ -199,14 +199,14 @@ pub fn ensure_android() {
 static SOCKET: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
 /// The shell shows app GPU buffers as textures: told to the browser
-/// (CHEIP_WL_GPU=1), which may then draw with the GPU
+/// (NOXEN_WL_GPU=1), which may then draw with the GPU
 static GPU_IMPORT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// "Ready at start" (Settings, Android apps; off by default since 0.6.34):
 /// Android starts two minutes after boot, then sleeps frozen and its memory
 /// goes to swap after three minutes. The first Android app then opens in
 /// seconds instead of a cold start, at the price of memory kept busy
-pub const ANDROID_WARM: &str = "/var/lib/cheip/android-warm";
+pub const ANDROID_WARM: &str = "/var/lib/noxen/android-warm";
 
 fn prewarm_android() {
     if !std::path::Path::new("/var/lib/waydroid/waydroid.cfg").exists() || !std::path::Path::new(ANDROID_WARM).exists() {
@@ -242,7 +242,7 @@ fn prewarm_android() {
 /// An Android window is on screen (never frozen under it)
 static ANDROID_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Open a web page in the browser: Cheip Web is one instance, a second
+/// Open a web page in the browser: NOXEN Web is one instance, a second
 /// start hands the address to the open window
 pub fn open_url(ui: &AppWindow, url: &str) {
     let Some(prog) = program("browser") else { return };
@@ -250,12 +250,12 @@ pub fn open_url(ui: &AppWindow, url: &str) {
     let Some(socket) = socket else { return };
     let running = WL.with(|w| w.borrow().windows.contains_key("browser"));
     let _ = std::process::Command::new(prog)
-        .args(if running && !prog.ends_with("cheip-web") { vec!["--new-tab", url] } else { vec![url] })
+        .args(if running && !prog.ends_with("noxen-web") { vec!["--new-tab", url] } else { vec![url] })
         .env("XDG_RUNTIME_DIR", std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/run/user/0".into()))
         .env("WAYLAND_DISPLAY", &socket)
         .env("MOZ_ENABLE_WAYLAND", "1")
         .env("GDK_BACKEND", "wayland")
-        .env("CHEIP_WL_GPU", if GPU_IMPORT.load(Ordering::Relaxed) { "1" } else { "0" })
+        .env("NOXEN_WL_GPU", if GPU_IMPORT.load(Ordering::Relaxed) { "1" } else { "0" })
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         // a browser started from a link logs where one started from its
@@ -263,7 +263,7 @@ pub fn open_url(ui: &AppWindow, url: &str) {
         .stderr(if running {
             std::process::Stdio::null()
         } else {
-            std::fs::File::create("/run/cheip-app-browser.log").map(std::process::Stdio::from).unwrap_or_else(|_| std::process::Stdio::null())
+            std::fs::File::create("/run/noxen-app-browser.log").map(std::process::Stdio::from).unwrap_or_else(|_| std::process::Stdio::null())
         })
         .spawn();
     if !running {
@@ -365,7 +365,7 @@ pub fn start(ui: &AppWindow) {
     // GPU import of app pictures (dmabuf zero copy, kept textures for shared
     // memory) whenever the shell draws with GL; a failed import turns it off
     // again (ToWl::Gpu(false)) and the CPU path takes over
-    if h.is_some() && std::env::var("CHEIP_RENDERER").map(|r| r == "gpu").unwrap_or(false) && gpu::available() {
+    if h.is_some() && std::env::var("NOXEN_RENDERER").map(|r| r == "gpu").unwrap_or(false) && gpu::available() {
         if let Some(h) = &h {
             let _ = h.tx.send(ToWl::Gpu(true));
             GPU_IMPORT.store(true, Ordering::Relaxed);
@@ -495,7 +495,7 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
     let g = ui.global::<Shell>();
     // an app window's picture may change in place (same GPU texture): the
     // next frame is drawn whole, not only what the shell itself changed
-    i_slint_renderer_skia::cheip_full_redraw();
+    i_slint_renderer_skia::noxen_full_redraw();
     match ev {
         ToUi::Opened { id, app_id, .. } => {
             let mut show = false;
@@ -866,7 +866,7 @@ pub fn open(ui: &AppWindow, app: &str, android: bool) {
 /// An app started in the background, waiting for its window
 static PRELOAD: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
 
-/// The next browser start is a standby one (CHEIP_WEB_STANDBY)
+/// The next browser start is a standby one (NOXEN_WEB_STANDBY)
 static BROWSER_STANDBY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 thread_local! {
@@ -1022,7 +1022,7 @@ pub fn gpu_pressure() {
     if ANDROID_SHOWN.load(Ordering::Relaxed) || android_pending() {
         return;
     }
-    // the carveout's size (cheip-gpu.conf) and what the GPU holds (debugfs)
+    // the carveout's size (noxen-gpu.conf) and what the GPU holds (debugfs)
     let Some(free_mb) = gpu_free_mb() else { return };
     gpu_pressure_free(free_mb);
 }
@@ -1037,7 +1037,7 @@ fn gpu_free_mb() -> Option<u64> {
                 .find_map(|a| a.strip_prefix("msm.vram="))
                 .and_then(|v| v.trim_end_matches(['m', 'M']).parse::<u64>().ok())
         })
-        .or_else(|| std::fs::read_to_string("/run/cheip-vram").ok().and_then(|v| v.trim().parse::<u64>().ok()))
+        .or_else(|| std::fs::read_to_string("/run/noxen-vram").ok().and_then(|v| v.trim().parse::<u64>().ok()))
         .unwrap_or(64);
     let used_mb = std::fs::read_dir("/sys/kernel/debug/dri")
         .ok()
@@ -1155,13 +1155,13 @@ pub fn close_background_apps() -> usize {
 }
 
 /// Start an outside app on the shell's Wayland socket; its stderr goes to
-/// /run/cheip-app-<app>.log, its processes are remembered for closing
-/// Folders of Cheip OS' own apps that an app from the Store has no business
+/// /run/noxen-app-<app>.log, its processes are remembered for closing
+/// Folders of NOXEN OS' own apps that an app from the Store has no business
 /// reading: preferences and the vault, mail, the Telegram session, the
 /// browser's cookies and history
 fn private_dirs() -> Vec<std::path::PathBuf> {
     let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else { return Vec::new() };
-    [".local/share/cheip", ".config/cheip", ".local/share/cheip-mail", ".cache/cheip-mail", ".local/share/cheip-novagram", ".local/share/cheip-web", ".cache/cheip-web"]
+    [".local/share/noxen", ".config/noxen", ".local/share/noxen-mail", ".cache/noxen-mail", ".local/share/noxen-novagram", ".local/share/noxen-web", ".cache/noxen-web"]
         .iter()
         .map(|d| home.join(d))
         .filter(|d| d.is_dir())
@@ -1211,7 +1211,7 @@ fn sandbox_args(keep: &str) -> Option<Vec<String>> {
 }
 
 /// A home of its own for a Store app, as on Android: the app's files
-/// (settings, logins, caches) live in ~/.local/share/cheip-apps/<app> and
+/// (settings, logins, caches) live in ~/.local/share/noxen-apps/<app> and
 /// that folder is its whole home. It does not see the files of any other
 /// app. The user's own folders (Documents, Downloads, Pictures, Music,
 /// Videos) are shared by all, and the look of the system (GTK settings,
@@ -1219,7 +1219,7 @@ fn sandbox_args(keep: &str) -> Option<Vec<String>> {
 fn own_home(app: &str) -> Vec<String> {
     let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else { return Vec::new() };
     let name: String = app.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') { c } else { '_' }).collect();
-    let own = home.join(".local/share/cheip-apps").join(name);
+    let own = home.join(".local/share/noxen-apps").join(name);
     if std::fs::create_dir_all(&own).is_err() {
         return Vec::new();
     }
@@ -1279,7 +1279,7 @@ fn spawn_app(app: &str, prog: &str, args: &[String], socket: &str) {
             a
         })
     } else if app == "browser" {
-        sandbox_args("cheip-web").map(|mut a| {
+        sandbox_args("noxen-web").map(|mut a| {
             if !crate::perms::allowed("browser", "net") {
                 a.push("--unshare-net".into());
             }
@@ -1315,35 +1315,35 @@ fn spawn_app(app: &str, prog: &str, args: &[String], socket: &str) {
         .env("ADW_DISABLE_PORTAL", "1")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null());
-    // Cheip Web picks its renderer itself (CPU by default, the GPU when its
+    // NOXEN Web picks its renderer itself (CPU by default, the GPU when its
     // "Faster scrolling (GPU)" option is on and the shell imports GPU
     // buffers): forcing cairo here made that option do nothing but a slow
     // read-back of every page tile
     if app == "browser" {
-        c.env("CHEIP_WL_GPU", if GPU_IMPORT.load(Ordering::Relaxed) { "1" } else { "0" });
+        c.env("NOXEN_WL_GPU", if GPU_IMPORT.load(Ordering::Relaxed) { "1" } else { "0" });
         // a tablet: the pages sites make for computers (the shell draws tabs on top)
-        c.env("CHEIP_WEB_DESK", if crate::system::TABLET.load(Ordering::Relaxed) { "1" } else { "0" });
+        c.env("NOXEN_WEB_DESK", if crate::system::TABLET.load(Ordering::Relaxed) { "1" } else { "0" });
         if BROWSER_STANDBY.swap(false, Ordering::Relaxed) {
-            c.env("CHEIP_WEB_STANDBY", "1");
+            c.env("NOXEN_WEB_STANDBY", "1");
         }
     } else if GPU_IMPORT.load(Ordering::Relaxed) {
         // Linux apps (GTK 4) draw with GL like the browser does: scrolling,
         // menus and animations on the GPU instead of the 1.2 GHz CPU, the
         // buffers handed over without a copy. No Vulkan on the Adreno 305
-        c.env("GDK_DISABLE", "vulkan").env("GSK_RENDERER", "gl").env("CHEIP_WL_GPU", "1");
+        c.env("GDK_DISABLE", "vulkan").env("GSK_RENDERER", "gl").env("NOXEN_WL_GPU", "1");
     } else {
         c.env("GSK_RENDERER", "cairo").env("GDK_DISABLE", "gl,vulkan");
     }
-    // A Cheip app of its own draws through the compositor: the shell's own
+    // A NOXEN app of its own draws through the compositor: the shell's own
     // screen settings (SLINT_BACKEND=linuxkms...) made it quit at once, which
     // is why the Calculator package never opened on the phone
     if packaged(app) {
-        c.env_remove("SLINT_BACKEND").env_remove("SLINT_SCALE_FACTOR").env_remove("SLINT_KMS_ROTATION").env_remove("CHEIP_RENDERER");
+        c.env_remove("SLINT_BACKEND").env_remove("SLINT_SCALE_FACTOR").env_remove("SLINT_KMS_ROTATION").env_remove("NOXEN_RENDERER");
     }
-    // open and save with the Cheip OS picker (system/portal), not GTK's own
+    // open and save with the NOXEN OS picker (system/portal), not GTK's own
     // desktop dialog; only when the portal is there, else GTK's dialog stays
-    if app != "browser" && std::path::Path::new("/usr/share/xdg-desktop-portal/portals/cheip.portal").exists() && std::path::Path::new("/usr/libexec/xdg-desktop-portal").exists() {
-        c.env("GDK_DEBUG", "portals").env("XDG_CURRENT_DESKTOP", "cheip");
+    if app != "browser" && std::path::Path::new("/usr/share/xdg-desktop-portal/portals/noxen.portal").exists() && std::path::Path::new("/usr/libexec/xdg-desktop-portal").exists() {
+        c.env("GDK_DEBUG", "portals").env("XDG_CURRENT_DESKTOP", "noxen");
     }
     // stderr in /run, to see why an app closed
     match std::fs::File::create(app_log(app)) {
@@ -1371,7 +1371,7 @@ fn spawn_app(app: &str, prog: &str, args: &[String], socket: &str) {
                         let g = ui.global::<Shell>();
                         let no_window = WL.with(|w| !w.borrow().windows.contains_key(&app_s));
                         if no_window && packaged(&app_s) {
-                            // a Cheip app of its own that did not open: say
+                            // a NOXEN app of its own that did not open: say
                             // why (the last line it wrote) and use the copy
                             // inside the shell from now on
                             let why = std::fs::read_to_string(app_log(&app_s)).ok().and_then(|t| t.lines().rev().find(|l| !l.trim().is_empty()).map(|l| l.chars().take(110).collect::<String>())).unwrap_or_default();

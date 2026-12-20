@@ -1,4 +1,4 @@
-//! The Cheip OS picker: files to upload (a site in the browser) or the
+//! The NOXEN OS picker: files to upload (a site in the browser) or the
 //! folder a download goes to. One sheet in the shell, the same folders as
 //! Files; whoever asks gets the answer through a callback.
 
@@ -180,14 +180,14 @@ pub fn wire(ui: &AppWindow) {
     });
 }
 
-/// The same picker for Linux apps: the portal helper (cheip-portal) sends
+/// The same picker for Linux apps: the portal helper (noxen-portal) sends
 /// one line of JSON {"title", "folder", "multiple", "save"} on
-/// $XDG_RUNTIME_DIR/cheip-pick.sock and gets back {"files": [...]} or
+/// $XDG_RUNTIME_DIR/noxen-pick.sock and gets back {"files": [...]} or
 /// {"files": null}
 pub fn serve() {
     use std::io::{BufRead, BufReader, Write};
     let dir = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/tmp".into());
-    let path = std::path::Path::new(&dir).join("cheip-pick.sock");
+    let path = std::path::Path::new(&dir).join("noxen-pick.sock");
     let _ = std::fs::remove_file(&path);
     let Ok(listener) = std::os::unix::net::UnixListener::bind(&path) else { return };
     std::thread::spawn(move || {

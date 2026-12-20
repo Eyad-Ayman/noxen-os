@@ -2,7 +2,7 @@ import { ListView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Kbd, Layout } from "keyboard.slint";
 import { Sys, Settings, Phone, Shell, Style, SRow, Swatch, Setup, StorageRow } from "data.slint";
-import { Icon, Icons, Shapes, StatusBar, RoundButton, PillButton, Card, Title, ListRow, Field, Switch, Slider, Segmented, AppIcon, CheipLoader, NoxenMark } from "components.slint";
+import { Icon, Icons, Shapes, StatusBar, RoundButton, PillButton, Card, Title, ListRow, Field, Switch, Slider, Segmented, AppIcon, NOXENLoader, NoxenMark } from "components.slint";
 import { LockAuth } from "screens.slint";
 import { Wm, Perf, NoxIcons } from "noxen/wm.slint";
 
@@ -108,7 +108,7 @@ component GenRow inherits GroupItem {
     if root.item.key != "" && root.item.key == Settings.busy-key: Rectangle {
         x: Sys.rtl ? (root.item.kind == 2 ? 78px : 18px) : parent.width - (root.item.kind == 2 ? 104px : 44px); y: root.item.kind == 4 ? 14px : (parent.height - 26px) / 2;
         width: 26px; height: 26px;
-        CheipLoader { size: 22px; }
+        NOXENLoader { size: 22px; }
     }
     if root.item.kind == 2: Switch {
         x: Sys.rtl ? 16px : parent.width - 68px; on: root.item.on;
@@ -496,8 +496,8 @@ export component SettingsApp inherits Rectangle {
         }
         HorizontalLayout {
             height: 48px; spacing: 8px; padding-left: 8px;
-            // Busy: the Cheip star turning, and the message (Connecting to …)
-            if Sys.wifi-on && Settings.wifi-busy: CheipLoader { size: 22px; y: 13px; }
+            // Busy: the NOXEN star turning, and the message (Connecting to …)
+            if Sys.wifi-on && Settings.wifi-busy: NOXENLoader { size: 22px; y: 13px; }
             Text {
                 text: !Sys.wifi-on ? @tr("Wi-Fi is off") : Settings.wifi-busy ? (Settings.wifi-msg != "" ? Settings.wifi-msg : @tr("Looking for networks"))
                     : (Settings.wifi-msg != "" ? Settings.wifi-msg : @tr("Available networks"));
@@ -739,7 +739,7 @@ export component SettingsApp inherits Rectangle {
             // loading: a turning wheel, then the list fades in
             if !Sys.bat-ready: Rectangle {
                 x: (parent.width - 32px) / 2; y: 90px; width: 32px; height: 32px;
-                CheipLoader { size: 28px; }
+                NOXENLoader { size: 28px; }
             }
             if Sys.bat-ready && Sys.bat-apps.length == 0: Text { x: 20px; y: 70px; width: parent.width - 40px; text: @tr("Use the ") + Sys.dev + @tr(" on battery for a while to see the apps here"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; wrap: word-wrap; }
             for b[i] in Sys.bat-apps: Rectangle {
@@ -837,7 +837,7 @@ export component SettingsApp inherits Rectangle {
                 x: sg.width - 56px; y: 16px; icon: Icons.refresh;
                 clicked => { Settings.storage-scan(); }
             }
-            if Settings.storage-busy: CheipLoader { x: sg.width - 52px; y: 20px; size: 36px; }
+            if Settings.storage-busy: NOXENLoader { x: sg.width - 52px; y: 20px; size: 36px; }
             Rectangle {
                 x: 24px; y: 108px; width: sg.width - 48px; height: 16px; border-radius: 8px; background: Theme.secondary-container; clip: true;
                 if Settings.storage-rows.length == 0: Rectangle { x: 0; width: parent.width * Settings.storage-ratio; border-radius: 8px; background: Theme.primary; }
@@ -850,7 +850,7 @@ export component SettingsApp inherits Rectangle {
         Header { text: @tr("   What uses the space"); }
         if Settings.storage-busy && Settings.storage-rows.length == 0: GroupItem {
             first: true; last: true; height: 120px;
-            CheipLoader { y: 18px; size: 48px; }
+            NOXENLoader { y: 18px; size: 48px; }
             Text {
                 x: 20px; y: 80px; width: parent.width - 40px; horizontal-alignment: center; overflow: elide;
                 text: @tr("Measuring apps and files"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px;
@@ -933,8 +933,8 @@ export component SettingsApp inherits Rectangle {
             Icon { x: 36px; y: 36px; d: Icons.update-f; size: 32px; tint: Sys.update-available ? Theme.on-primary : Theme.on-secondary-container; }
             Text { x: 100px; y: 26px; text: @tr("NOXEN OS ") + (Sys.update-available ? Sys.update-version : Sys.version); color: Theme.on-surface; font-family: Theme.display; font-size: 24px; font-weight: 500; }
             notes := Text { x: 100px; y: 58px; width: parent.width - 120px; height: self.preferred-height; text: Sys.update-state; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; wrap: word-wrap; }
-            // checking: the Cheip star turns where the button was
-            if Sys.update-progress < 0 && Sys.update-state == "Checking…": CheipLoader { x: parent.width - 56px; y: parent.height - 60px; size: 36px; }
+            // checking: the NOXEN star turns where the button was
+            if Sys.update-progress < 0 && Sys.update-state == "Checking…": NOXENLoader { x: parent.width - 56px; y: parent.height - 60px; size: 36px; }
             if Sys.update-progress < 0 && Sys.update-state != "Checking…": PillButton {
                 x: parent.width - self.width - 20px; y: parent.height - 64px;
                 label: Sys.update-ready ? @tr("Restart now") : Sys.update-available ? @tr("Download and install") : @tr("Check for update");
@@ -1402,7 +1402,7 @@ export component SettingsApp inherits Rectangle {
     if Settings.lang-busy: Rectangle {
         background: Theme.surface;
         TouchArea { }
-        CheipLoader { size: 64px; }
+        NOXENLoader { size: 64px; }
         Text { y: parent.height / 2 + 56px; width: parent.width; horizontal-alignment: center; text: @tr("Changing language…"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; }
     }
 }

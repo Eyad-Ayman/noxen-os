@@ -397,7 +397,7 @@ mod tests {
 
     #[test]
     fn listing_and_ops() {
-        let dir = std::env::temp_dir().join(format!("cheip-files-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("noxen-files-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("b-cartella")).unwrap();
         fs::write(dir.join("a.txt"), "ciao").unwrap();
@@ -415,7 +415,7 @@ mod tests {
 
     #[test]
     fn copy_move_rename() {
-        let dir = home().join(format!("cheip-files-ops-{}", std::process::id()));
+        let dir = home().join(format!("noxen-files-ops-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("src/sub")).unwrap();
         fs::create_dir_all(dir.join("dst")).unwrap();
@@ -456,7 +456,7 @@ mod tests {
         let v = parse_du_lines(du);
         assert_eq!(v[0], ("org.telegram.messenger".to_string(), 4000 * 1024));
         assert_eq!(v.len(), 2);
-        let dir = std::env::temp_dir().join(format!("cheip-usage-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("noxen-usage-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("Pictures")).unwrap();
         fs::create_dir_all(dir.join("Downloads")).unwrap();

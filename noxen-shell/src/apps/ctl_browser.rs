@@ -1,5 +1,5 @@
-//! Cheip Web, the shell side: the native bar, address field, tabs and menu
-//! drive the page engine (system/cheip-web) over its socket, one JSON line
+//! NOXEN Web, the shell side: the native bar, address field, tabs and menu
+//! drive the page engine (system/noxen-web) over its socket, one JSON line
 //! per command; the engine answers with its state after every change.
 //! History for the address suggestions lives here.
 use std::io::{BufRead, BufReader, Write};
@@ -18,19 +18,19 @@ static HISTORY: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 static QUEUED: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 
 fn sock() -> String {
-    format!("{}/cheip-web.sock", std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/run/user/0".into()))
+    format!("{}/noxen-web.sock", std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/run/user/0".into()))
 }
 
 fn history_file() -> Option<std::path::PathBuf> {
     let home = std::env::var_os("HOME")?;
-    Some(std::path::PathBuf::from(home).join(".local/share/cheip-web/history.json"))
+    Some(std::path::PathBuf::from(home).join(".local/share/noxen-web/history.json"))
 }
 
 // ---- bookmarks and home shortcuts ----
 
 fn data_file(name: &str) -> Option<std::path::PathBuf> {
     let home = std::env::var_os("HOME")?;
-    Some(std::path::PathBuf::from(home).join(".local/share/cheip-web").join(name))
+    Some(std::path::PathBuf::from(home).join(".local/share/noxen-web").join(name))
 }
 
 fn read_list(name: &str) -> Vec<Value> {
@@ -166,7 +166,7 @@ pub fn connect() {
                     }
                 });
             }
-            // a site wants files (upload): the Cheip OS picker, the answer
+            // a site wants files (upload): the NOXEN OS picker, the answer
             // goes back to the page
             if let Some(pk) = v.get("pick").cloned() {
                 let _ = slint::invoke_from_event_loop(move || {

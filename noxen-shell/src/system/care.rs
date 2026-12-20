@@ -27,7 +27,7 @@ fn runtime() -> PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir)
 }
 fn safe_file() -> PathBuf {
-    home().join(".config/cheip/safe-mode")
+    home().join(".config/noxen/safe-mode")
 }
 
 // ---- boot health, safe mode ----
@@ -290,9 +290,9 @@ pub fn checks() -> Vec<Check> {
         title: "Interface",
         detail: if safe_auto() { "It restarted 3 times in 3 minutes: running in Safe mode".into() } else if n <= 1 { "Started once since the last restart".into() } else { format!("Started {n} times in the last minutes") },
     });
-    let helper = Path::new("/usr/libexec/cheip/cheip-helper").exists();
+    let helper = Path::new("/usr/libexec/noxen/noxen-helper").exists();
     v.push(Check { level: if helper { 0 } else { 2 }, title: "System helper", detail: if helper { "In place".into() } else { "Missing: Wi-Fi, updates and installs can't work".into() } });
-    let log = Path::new("/var/log/cheip-shell.log");
+    let log = Path::new("/var/log/noxen-shell.log");
     let big = std::fs::metadata(log).map(|m| m.len()).unwrap_or(0) / 1_048_576;
     v.push(Check { level: if big > 200 { 1 } else { 0 }, title: "Logs", detail: format!("{big} MB") });
     let kernel = read("/proc/sys/kernel/osrelease").trim().to_string();
@@ -314,7 +314,7 @@ pub fn backup_dir() -> PathBuf {
 fn backed_files() -> Vec<String> {
     let h = home();
     let mut v = Vec::new();
-    for dir in [".local/share/cheip", ".config/cheip"] {
+    for dir in [".local/share/noxen", ".config/noxen"] {
         if let Ok(rd) = std::fs::read_dir(h.join(dir)) {
             for e in rd.flatten() {
                 let p = e.path();
@@ -427,7 +427,7 @@ pub fn restore(file: &Path) -> Result<usize, String> {
                 continue;
             }
             // only NOXEN's own folders, no way out of them
-            let ok = (path.starts_with(".local/share/cheip/") || path.starts_with(".config/cheip/") || path == ".local/state/noxen-battery") && !path.contains("..");
+            let ok = (path.starts_with(".local/share/noxen/") || path.starts_with(".config/noxen/") || path == ".local/state/noxen-battery") && !path.contains("..");
             if !ok {
                 return Err("The backup names a file outside NOXEN's data".into());
             }
@@ -509,7 +509,7 @@ pub fn report() -> Result<PathBuf, String> {
     }
     t.push_str(&format!("\n== Memory ==\n{} of {} used, swap {} of {}\n", gb(s.mem_used_mb), gb(s.mem_total_mb), gb(s.swap_used_mb), gb(s.swap_total_mb)));
     t.push_str(&format!("\n== Battery ==\n{}% {} {} mA\n", s.battery.unwrap_or(0), s.bat_status, s.current_ma.unwrap_or(0)));
-    let log = read("/var/log/cheip-shell.log");
+    let log = read("/var/log/noxen-shell.log");
     let tail: Vec<&str> = log.lines().rev().filter(|l| !l.contains("libinput")).take(200).collect();
     t.push_str("\n== Last interface log lines ==\n");
     for l in tail.iter().rev() {

@@ -1,4 +1,4 @@
-// Cheip OS: Skia (Ganesh GL) straight to the MDP pipe, same path as
+// NOXEN OS: Skia (Ganesh GL) straight to the MDP pipe, same path as
 // femtovg_mdp but with Skia's batching, glyph atlas and path cache, which
 // keep CPU per frame far lower than femtovg on the Cortex-A7.
 // SPDX-License-Identifier: GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0
@@ -97,18 +97,18 @@ impl SkiaMdpRendererAdapter {
         device_opener: &crate::DeviceOpener,
         requested_graphics_api: Option<&i_slint_core::graphics::RequestedGraphicsAPI>,
     ) -> Result<Box<dyn crate::fullscreenwindowadapter::FullscreenRenderer>, PlatformError> {
-        if std::env::var_os("CHEIP_FORCE_SW").is_some() || std::env::var_os("CHEIP_FEMTOVG").is_some() {
+        if std::env::var_os("NOXEN_FORCE_SW").is_some() || std::env::var_os("NOXEN_FEMTOVG").is_some() {
             return crate::renderer::femtovg_mdp::FemtoVGMdpRendererAdapter::new(device_opener, requested_graphics_api);
         }
         match Self::try_new() {
             Ok(r) => {
-                unsafe { std::env::set_var("CHEIP_RENDERER", "gpu") };
-                let _ = std::fs::write(cheip_run("cheip-renderer.txt"), "skia\n");
+                unsafe { std::env::set_var("NOXEN_RENDERER", "gpu") };
+                let _ = std::fs::write(noxen_run("noxen-renderer.txt"), "skia\n");
                 Ok(r)
             }
             Err(e) => {
                 eprintln!("Skia on the MDP pipe not available ({e}), trying FemtoVG");
-                let _ = std::fs::write(cheip_run("cheip-renderer.txt"), format!("femtovg (skia failed: {e})\n"));
+                let _ = std::fs::write(noxen_run("noxen-renderer.txt"), format!("femtovg (skia failed: {e})\n"));
                 crate::renderer::femtovg_mdp::FemtoVGMdpRendererAdapter::new(device_opener, requested_graphics_api)
             }
         }
@@ -155,7 +155,7 @@ impl crate::fullscreenwindowadapter::FullscreenRenderer for SkiaMdpRendererAdapt
         if matches!(outcome, DrawOutcome::Success) {
             self.display.present()?;
         }
-        // Same stats line as femtovg_mdp, in /run/cheip-frames.txt
+        // Same stats line as femtovg_mdp, in /run/noxen-frames.txt
         #[derive(Clone, Copy, Default)]
         struct Acc { n: u32, r: f64, c: f64, p: f64, worst: f64, gap: f64, gw: f64, last: Option<std::time::Instant> }
         thread_local! { static ACC: std::cell::Cell<Acc> = std::cell::Cell::new(Acc::default()); }
@@ -182,7 +182,7 @@ impl crate::fullscreenwindowadapter::FullscreenRenderer for SkiaMdpRendererAdapt
                     "skia frames: render {:.1} ms, present {:.1} ms, worst {:.1} ms; cpu {:.1} ms, blocked {:.1} ms, gpu wait {:.1} ms, interval {:.1} ms\n",
                     v.r / n, v.p / n, v.worst, v.c / n, (v.r - v.c).max(0.0) / n, v.gw / n, v.gap / (n - 1.0)
                 );
-                let _ = std::fs::write(cheip_run("cheip-frames.txt"), &line);
+                let _ = std::fs::write(noxen_run("noxen-frames.txt"), &line);
                 v = Acc { last: v.last, ..Acc::default() };
             }
             a.set(v);
@@ -198,6 +198,6 @@ impl crate::fullscreenwindowadapter::FullscreenRenderer for SkiaMdpRendererAdapt
 
 /// Where the frame stats go: the session's runtime folder (the shell runs as
 /// a user, /run itself is root's), /tmp when there is none
-pub(crate) fn cheip_run(name: &str) -> std::path::PathBuf {
+pub(crate) fn noxen_run(name: &str) -> std::path::PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).filter(|d| d.is_dir()).unwrap_or_else(|| std::path::PathBuf::from("/tmp")).join(name)
 }

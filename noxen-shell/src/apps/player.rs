@@ -155,7 +155,7 @@ impl Player {
                 .build(),
         );
         playbin.set_property("video-sink", &bin);
-        if let Ok(name) = std::env::var("CHEIP_AUDIO_SINK") {
+        if let Ok(name) = std::env::var("NOXEN_AUDIO_SINK") {
             if let Ok(a) = gst::ElementFactory::make(&name).build() {
                 playbin.set_property("audio-sink", &a);
             }
@@ -243,7 +243,7 @@ mod tests {
 
     #[test]
     fn plays_video_frames_and_reaches_eos() {
-        let dir = std::env::temp_dir().join(format!("cheip-player-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("noxen-player-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let src = dir.join("clip.mp4");
         let ok = Command::new("ffmpeg")
@@ -255,7 +255,7 @@ mod tests {
         if !ok || !media::gst_ready() {
             return;
         }
-        std::env::set_var("CHEIP_AUDIO_SINK", "fakesink");
+        std::env::set_var("NOXEN_AUDIO_SINK", "fakesink");
         let (tx, rx) = mpsc::channel();
         let tx = std::sync::Mutex::new(tx);
         let mut p = Player::new(480, move |w, h, data| {

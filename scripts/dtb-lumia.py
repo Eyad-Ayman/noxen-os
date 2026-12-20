@@ -9,7 +9,7 @@ Usage: dtb-lumia.py in.dtb out.dtb
 2. Wi-Fi: the msm8226 dtsi already describes the Pronto core and the WCN3660
    radio but leaves them disabled. Enable them with the PM8226 supplies used by
    the reference design (same as other MSM8926 phones) and the firmware the
-   cheip-firmware service copies from the Windows partition.
+   noxen-firmware service copies from the Windows partition.
 ...
 6. Audio: the WCD9306 codec on the SLIMbus (driver in kernel/0008), its MCLK
    pin, supplies and speaker boost, and a QDSP6 sound card ("Lumia 735").
@@ -278,11 +278,11 @@ def add_voice(dts):
         return dts
     # The card waits for every DAI it names: without the q6voice modules for
     # the running kernel it would never come up, speaker included
-    # Off until the modem runs: switched on by /var/lib/cheip/voice
+    # Off until the modem runs: switched on by /var/lib/noxen/voice
     kver = os.uname().release
-    if not os.environ.get("CHEIP_VOICE") and not (
-            os.path.exists("/var/lib/cheip/voice")
-            and os.path.exists(f"/lib/modules/{kver}/extra/cheip/q6voice-dai.ko")):
+    if not os.environ.get("NOXEN_VOICE") and not (
+            os.path.exists("/var/lib/noxen/voice")
+            and os.path.exists(f"/lib/modules/{kver}/extra/noxen/q6voice-dai.ko")):
         return dts
     taken = set()
     i = dts.index("remoteproc@fe200000 {")
@@ -413,7 +413,7 @@ def main():
 
     # --- 3b. CPU up to 1.19 GHz (MSM8926): upstream stops the table at
     # 787.2 MHz although the A7 PLL table goes to 1.4 GHz. The shell caps the
-    # speed at 787.2 MHz again at boot until /var/lib/cheip/cpu-fast exists
+    # speed at 787.2 MHz again at boot until /var/lib/noxen/cpu-fast exists
     # (tested on the phone first: a wrong voltage would hang it)
     # --- 3b'. Overclock (0.6.13): 1.3, 1.4, 1.5 and 1.6 GHz as "turbo" steps (the
     # A7 PLL table in the same device tree goes to 1.78 GHz). The kernel
@@ -440,7 +440,7 @@ def main():
     # Lumia 735 (03/12), before any guard could run: never written into the
     # device tree any more, and taken out of older ones
     UNSAFE_DT = False
-    if UNSAFE_DT and os.path.exists("/var/lib/cheip/deepsleep") and "qcom,idle-state-spc" not in dts:
+    if UNSAFE_DT and os.path.exists("/var/lib/noxen/deepsleep") and "qcom,idle-state-spc" not in dts:
         spc_ph = max(used | {0x100}) + 0x50
         used.add(spc_ph)
         def cpus(body):
@@ -452,7 +452,7 @@ def main():
             dts, _ = edit_node(dts, r"^\tcpus \{", cpus)
         except (Exception, SystemExit) as e:
             print(f"deep sleep not added: {e}", file=sys.stderr)
-    elif (not UNSAFE_DT or not os.path.exists("/var/lib/cheip/deepsleep")) and "qcom,idle-state-spc" in dts:
+    elif (not UNSAFE_DT or not os.path.exists("/var/lib/noxen/deepsleep")) and "qcom,idle-state-spc" in dts:
         dts = re.sub(r"\n\t*cpu-idle-states = <0x[0-9a-f]+>;", "", dts)
         dts = re.sub(r"\n\t*idle-states \{\s*spc \{[^}]*\};\s*\};", "", dts)
 
@@ -477,16 +477,16 @@ def main():
     # 0002 registers the GPU as a headless msm device
     # Graphics overclock (Settings > System > Overclock, applied at the next
     # restart): the Adreno 305 core clock comes from the RPM; one step above
-    # the stock 450 MHz. Off again by itself after a crash (cheip-helper)
+    # the stock 450 MHz. Off again by itself after a crash (noxen-helper)
     def gpu(b):
         b = set_prop(b, "status", '"okay"')
-        if UNSAFE_DT and os.path.exists("/var/lib/cheip/oc-gpu") and "opp-533333333" not in b:
+        if UNSAFE_DT and os.path.exists("/var/lib/noxen/oc-gpu") and "opp-533333333" not in b:
             i = b.index("opp-table {")
             e = block(b, i)
             t = b[i:e]
             t = t[:-3] + "\n\t\t\t\topp-533333333 {\n\t\t\t\t\topp-hz = <0x00 0x1fca0555>;\n\t\t\t\t};\n" + t[-3:]
             b = b[:i] + t + b[e:]
-        elif (not UNSAFE_DT or not os.path.exists("/var/lib/cheip/oc-gpu")) and "opp-533333333" in b:
+        elif (not UNSAFE_DT or not os.path.exists("/var/lib/noxen/oc-gpu")) and "opp-533333333" in b:
             # overclock switched off: the extra step goes away again
             b = re.sub(r"\n\t*opp-533333333 \{[^}]*\};", "", b)
         return b
@@ -498,7 +498,7 @@ def main():
 
     # --- 5. Audio DSP (LPASS / ADSP) and its APR services ---------------------
     # The msm8226 dtsi describes the ADSP but leaves it disabled. Windows keeps
-    # its firmware (qcadsp8626.mbn) in MainOS: cheip-firmware copies it. The
+    # its firmware (qcadsp8626.mbn) in MainOS: noxen-firmware copies it. The
     # codec (WCD9306) sits behind it on SLIMbus (DSDT \_SB.ADSP.SLM1 at
     # 0xfe12f000, IRQ 163), so the DSP and APR have to run first.
     try:
@@ -639,7 +639,7 @@ def main():
 
     # --- 7. Modem (MSS, Hexagon Q6) ------------------------------------------
     # Supplies as the mainline msm8926 boards (htc-memul): MX on L3, PLL on L8,
-    # the modem's own rail on S5. Firmware from Windows (cheip-firmware copies
+    # the modem's own rail on S5. Firmware from Windows (noxen-firmware copies
     # it only once the modem is switched on): qcdsp1v28926.mbn is the MBA,
     # qcdsp28926.mbn the modem itself (one ELF, segments inside). Without the
     # files the remoteproc just fails to start, nothing else changes

@@ -108,7 +108,7 @@ pub fn fmt_duration(secs: u64) -> String {
 
 pub fn cache_dir() -> PathBuf {
     let base = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).unwrap_or_else(|| files::home().join(".cache"));
-    base.join("cheip/thumbs")
+    base.join("noxen/thumbs")
 }
 
 /// Percorso della miniatura in cache: cambia se il file viene modificato
@@ -348,7 +348,7 @@ mod tests {
     use std::io::Write;
 
     fn tmp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("cheip-media-{}-{name}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("noxen-media-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d

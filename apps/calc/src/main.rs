@@ -1,7 +1,7 @@
-//! Cheip Calculator, the first Cheip app that runs as its own program: a
+//! NOXEN Calculator, the first NOXEN app that runs as its own program: a
 //! package from the Store (installed, removed and updated on its own). The
 //! shell shows its window like the browser's; the colours follow the shell's
-//! theme through $XDG_RUNTIME_DIR/cheip-theme.txt.
+//! theme through $XDG_RUNTIME_DIR/noxen-theme.txt.
 
 slint::include_modules!();
 
@@ -55,8 +55,8 @@ fn main() -> Result<(), slint::PlatformError> {
     // the shell's compositor finds the window by this id (set before the
     // window exists)
     slint::BackendSelector::new().select()?;
-    if let Err(e) = slint::set_xdg_app_id("org.cheipos.calc") {
-        eprintln!("cheip-calc: app id: {e}");
+    if let Err(e) = slint::set_xdg_app_id("org.noxenos.calc") {
+        eprintln!("noxen-calc: app id: {e}");
     }
     let ui = CalcWindow::new()?;
     let seen = RefCell::new(load_theme(&ui));

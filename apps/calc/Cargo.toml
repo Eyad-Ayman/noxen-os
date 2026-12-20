@@ -1,13 +1,13 @@
 [package]
-name = "cheip-calc"
+name = "noxen-calc"
 version = "1.0.0"
 edition = "2021"
-description = "Cheip OS Calculator, a Store app that runs as its own program"
+description = "NOXEN OS Calculator, a Store app that runs as its own program"
 license = "GPL-3.0-or-later"
 build = "build.rs"
 
 [[bin]]
-name = "cheip-calc"
+name = "noxen-calc"
 path = "src/main.rs"
 
 [dependencies]

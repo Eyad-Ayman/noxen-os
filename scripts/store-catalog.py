@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cheip Store catalog: a curated list of Android apps from F-Droid (newest
+"""NOXEN Store catalog: a curated list of Android apps from F-Droid (newest
 build that runs on a 32-bit ARM phone with Android 13), plus the phones sold
 in the shop. Written to site/store/catalog.json by the site workflow.
 Usage: store-catalog.py OUT.json"""
@@ -34,10 +34,10 @@ APPS = [
     ("io.github.muntashirakon.AppManager", "Developer"),
 ]
 PHONES = [
-    {"name": "Lumia 735", "price": "€99", "note": "Preorder offer, with a 32 GB card", "url": "https://cheipstudio-cmyk.github.io/cheip-os/#shop"},
-    {"name": "Lumia 640", "price": "€89", "note": "With a 32 GB card", "url": "https://cheipstudio-cmyk.github.io/cheip-os/#shop"},
-    {"name": "Lumia 650", "price": "€119", "note": "With a 32 GB card", "url": "https://cheipstudio-cmyk.github.io/cheip-os/#shop"},
-    {"name": "Lumia 830", "price": "€129", "note": "With a 32 GB card", "url": "https://cheipstudio-cmyk.github.io/cheip-os/#shop"},
+    {"name": "Lumia 735", "price": "€99", "note": "Preorder offer, with a 32 GB card", "url": "https://eyad-ayman.github.io/noxen-os/#shop"},
+    {"name": "Lumia 640", "price": "€89", "note": "With a 32 GB card", "url": "https://eyad-ayman.github.io/noxen-os/#shop"},
+    {"name": "Lumia 650", "price": "€119", "note": "With a 32 GB card", "url": "https://eyad-ayman.github.io/noxen-os/#shop"},
+    {"name": "Lumia 830", "price": "€129", "note": "With a 32 GB card", "url": "https://eyad-ayman.github.io/noxen-os/#shop"},
 ]
 REPO = "https://f-droid.org/repo"
 MAX_SDK = 33  # LineageOS 20 in Waydroid
@@ -49,8 +49,8 @@ def text(v, lang="en-US"):
     return v or ""
 
 
-SITE = "https://cheipstudio-cmyk.github.io/cheip-os/store/icons"
-SHOTS = "https://cheipstudio-cmyk.github.io/cheip-os/store/shots"
+SITE = "https://eyad-ayman.github.io/noxen-os/store/icons"
+SHOTS = "https://eyad-ayman.github.io/noxen-os/store/shots"
 
 
 def plain(desc, limit=900):

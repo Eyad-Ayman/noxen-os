@@ -20,7 +20,7 @@ pub struct VEntry {
 
 pub use crate::vfs_data::FILES;
 
-pub const HOME: &str = "/home/cheip";
+pub const HOME: &str = "/home/noxen";
 
 pub fn find(p: &Path) -> Option<&'static VEntry> {
     FILES.iter().find(|e| Path::new(e.path) == p)

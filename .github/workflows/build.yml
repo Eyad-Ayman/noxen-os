@@ -1,0 +1,55 @@
+# NOXEN OS for the Galaxy Tab A 10.1 LTE (SM-T585): the shell, the packages,
+# the flashable images and the signed OTA packages, as a GitHub release.
+# Run it from the Actions tab, or push a tag like v1.0.0.
+name: Build NOXEN OS
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+concurrency:
+  group: build
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq kpartx zstd
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: noxen-shell
+          shared-key: aarch64-gtaxllte
+      - name: NOXEN shell (aarch64, Skia GPU)
+        run: |
+          mkdir -p prebuilt
+          sh devices/samsung-gtaxllte/build-shell.sh prebuilt/noxen-shell-aarch64
+      - name: postmarketOS image with NOXEN OS
+        env:
+          NOXEN_OUT: ${{ github.workspace }}/out
+          NOXEN_APK_KEY: ${{ secrets.NOXEN_APK_KEY }}
+          # first-boot password of "user"; change it on the tablet with passwd
+          PMOS_PASSWORD: "147147"
+        run: devices/samsung-gtaxllte/build.sh
+      - name: Logs if it failed
+        if: failure()
+        run: tail -n 300 ~/.local/var/pmbootstrap/log.txt || true
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(tr -d ' \n' < RELEASE)
+          TAG=v$V
+          [ "${GITHUB_REF_TYPE}" = tag ] && TAG=${GITHUB_REF_NAME}
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "NOXEN OS $V" --notes "NOXEN OS $V for the Galaxy Tab A 10.1 LTE (SM-T585)."
+          gh release upload "$TAG" --clobber out/boot.img out/samsung-gtaxllte.img.zst out/SHA256SUMS out/ota/*
+      - name: Publish the website and the OTA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml

@@ -1,6 +1,6 @@
 # pmaports' temp/libcamera (libcamera 0.8.0, versioned 9999 + 0.8.0), cut
 # down to what the Galaxy Tab A 10.1 (2016) needs: the simple pipeline with
-# the software ISP, the GStreamer source for the Cheip camera app, and a
+# the software ISP, the GStreamer source for the NOXEN camera app, and a
 # patch that lets it drive the Exynos7870 CSIS receiver and the S5K4H5YC
 # sensor. build.sh puts it in place of
 # temp/libcamera; pkgrel starts at 100 so it wins over the binary package.

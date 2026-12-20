@@ -179,7 +179,7 @@ mod imp {
             let Some(uri) = crate::media::file_uri(&path) else { return };
             let Ok(pb) = gst::ElementFactory::make("playbin").property("uri", &uri).build() else { return };
             pb.set_property("volume", volume.clamp(0.0, 1.0) as f64);
-            if let Ok(name) = std::env::var("CHEIP_AUDIO_SINK") {
+            if let Ok(name) = std::env::var("NOXEN_AUDIO_SINK") {
                 if let Ok(a) = gst::ElementFactory::make(&name).build() {
                     pb.set_property("audio-sink", &a);
                 }

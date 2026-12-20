@@ -81,7 +81,7 @@ impl super::Surface for OpenGLSurface {
         "opengl"
     }
 
-    // Cheip OS: redraw only what changed (the previous frames' dirty areas
+    // NOXEN OS: redraw only what changed (the previous frames' dirty areas
     // come from EGL's buffer age; an unknown age redraws everything). Off
     // unless SLINT_SKIA_PARTIAL_RENDERING is set, as on the software surface
     fn use_partial_rendering(&self) -> bool {
@@ -147,13 +147,13 @@ impl super::Surface for OpenGLSurface {
         );
         skia_canvas.restore();
         result?;
-        cheip_cache_care(gr_context);
+        noxen_cache_care(gr_context);
 
         if let Some(pre_present_callback) = pre_present_callback.borrow_mut().as_mut() {
             pre_present_callback();
         }
 
-        // Cheip OS: graphics memory full for a moment (Android or the browser
+        // NOXEN OS: graphics memory full for a moment (Android or the browser
         // holding the carveout) used to end the shell ("out of memory" on
         // swap). Drop the GPU caches and skip the frame; give up only if it
         // keeps failing for a few seconds
@@ -234,7 +234,7 @@ impl super::Surface for OpenGLSurface {
                     ),
                 },
                 skia_safe::ColorType::RGBA8888,
-                // Cheip OS patch: the only borrowed textures in the shell are
+                // NOXEN OS patch: the only borrowed textures in the shell are
                 // Wayland app pictures, premultiplied by the protocol. Read as
                 // unpremultiplied, every soft edge (popup shadows, rounded
                 // corners, antialiased glyphs on a clear layer) came out dark
@@ -318,20 +318,20 @@ impl OpenGLSurface {
         if resolves_multisampled_r8_on_cpu(&gl) {
             options.internal_multisample_count = 0;
         }
-        // Cheip OS: Skia's own multisampled passes for paths (4 samples by
-        // default) can be set per device: CHEIP_SKIA_MSAA=0 draws paths with
+        // NOXEN OS: Skia's own multisampled passes for paths (4 samples by
+        // default) can be set per device: NOXEN_SKIA_MSAA=0 draws paths with
         // coverage anti-aliasing instead (measured on the Mali-T830)
-        if let Some(n) = std::env::var("CHEIP_SKIA_MSAA").ok().and_then(|v| v.trim().parse::<i32>().ok()) {
+        if let Some(n) = std::env::var("NOXEN_SKIA_MSAA").ok().and_then(|v| v.trim().parse::<i32>().ok()) {
             options.internal_multisample_count = n.clamp(0, 16);
         }
         let mut gr_context =
             skia_safe::gpu::direct_contexts::make_gl(gl_interface, Some(&options)).ok_or_else(|| {
                 "Skia Renderer: Internal Error: Could not create Skia Direct Context from GL interface".to_string()
             })?;
-        // Cheip OS: GPU memory on the phone comes from a small CMA pool; keep
-        // Skia's texture cache well under it (CHEIP_SKIA_CACHE_MB, default 32:
+        // NOXEN OS: GPU memory on the phone comes from a small CMA pool; keep
+        // Skia's texture cache well under it (NOXEN_SKIA_CACHE_MB, default 32:
         // 48 left too little of the carveout for Android, 04/12)
-        let mb: usize = std::env::var("CHEIP_SKIA_CACHE_MB").ok().and_then(|v| v.parse().ok()).unwrap_or(32);
+        let mb: usize = std::env::var("NOXEN_SKIA_CACHE_MB").ok().and_then(|v| v.parse().ok()).unwrap_or(32);
         gr_context.set_resource_cache_limit(mb << 20);
 
         let width: i32 = size.width.try_into().map_err(|e| {
@@ -602,12 +602,12 @@ fn resolves_multisampled_r8_on_cpu(gl: &glow::Context) -> bool {
     !renders_to_texture
 }
 
-/// Cheip OS: Skia's GPU cache. Textures not drawn for a minute are given
+/// NOXEN OS: Skia's GPU cache. Textures not drawn for a minute are given
 /// back (checked every 5 s), so a cache sized for smooth frames does not
-/// hold memory the rest of the system needs. With CHEIP_FRAME_STATS=1, a
+/// hold memory the rest of the system needs. With NOXEN_FRAME_STATS=1, a
 /// line a second: the most it held after a frame, against its limit. Near
 /// the limit, textures are thrown out and uploaded again frame after frame
-fn cheip_cache_care(ctx: &mut skia_safe::gpu::DirectContext) {
+fn noxen_cache_care(ctx: &mut skia_safe::gpu::DirectContext) {
     use std::cell::Cell;
     use std::time::{Duration, Instant};
     thread_local! {
@@ -621,7 +621,7 @@ fn cheip_cache_care(ctx: &mut skia_safe::gpu::DirectContext) {
         LAST_CLEAN.with(|c| c.set(Some(now)));
         ctx.perform_deferred_cleanup(Duration::from_secs(60), None);
     }
-    if !*STATS_ON.get_or_init(|| std::env::var_os("CHEIP_FRAME_STATS").is_some()) {
+    if !*STATS_ON.get_or_init(|| std::env::var_os("NOXEN_FRAME_STATS").is_some()) {
         return;
     }
     let u = ctx.resource_cache_usage();

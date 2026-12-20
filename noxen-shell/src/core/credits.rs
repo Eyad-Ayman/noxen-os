@@ -1,4 +1,4 @@
-//! Who helps make Cheip OS (credits.json, built in): at the bottom of each
+//! Who helps make NOXEN OS (credits.json, built in): at the bottom of each
 //! app's info page and in Settings > About
 
 #[derive(serde::Deserialize)]

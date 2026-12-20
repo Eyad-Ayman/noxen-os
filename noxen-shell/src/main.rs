@@ -18,7 +18,7 @@ fn main() -> Result<(), slint::PlatformError> {
     unsafe {
         // MCL_ONFAULT = 4: lock pages as they are used, no prefault
         if libc::mlockall(libc::MCL_CURRENT | libc::MCL_FUTURE | 4) != 0 {
-            eprintln!("cheip-shell: mlockall failed, the shell may be swapped out");
+            eprintln!("noxen-shell: mlockall failed, the shell may be swapped out");
         }
         // The key of the saved passwords lives in this process once the
         // phone is unlocked: another program of the same user must not be
@@ -40,7 +40,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     freed += b - a;
                 }
             }
-            eprintln!("cheip-shell: {} MB of LLVM unlocked", freed >> 20);
+            eprintln!("noxen-shell: {} MB of LLVM unlocked", freed >> 20);
         });
     }
     noxen_shell::controller::display_size_env();
@@ -49,23 +49,23 @@ fn main() -> Result<(), slint::PlatformError> {
     let safe = noxen_shell::care::note_start();
     noxen_shell::lab::note_boot();
     // NOXEN: redraw only what changed (a clock tick no longer repaints the
-    // whole wallpaper). ~/.config/cheip/no-partial turns it off, Safe mode too
+    // whole wallpaper). ~/.config/noxen/no-partial turns it off, Safe mode too
     #[cfg(feature = "native")]
     {
-        let off = safe || std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join(".config/cheip/no-partial").exists()).unwrap_or(false);
+        let off = safe || std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join(".config/noxen/no-partial").exists()).unwrap_or(false);
         if !off {
             if std::env::var_os("SLINT_SKIA_PARTIAL_RENDERING").is_none() {
                 std::env::set_var("SLINT_SKIA_PARTIAL_RENDERING", "1");
             }
-            i_slint_renderer_skia::cheip_partial(true);
+            i_slint_renderer_skia::noxen_partial(true);
         }
     }
     let ui = AppWindow::new()?;
     // Which renderer really runs: SLINT_BACKEND asks, the GPU adapter answers
-    // in CHEIP_RENDERER (it falls back to the CPU when the GPU path fails)
+    // in NOXEN_RENDERER (it falls back to the CPU when the GPU path fails)
     let backend = std::env::var("SLINT_BACKEND").unwrap_or_default();
-    let on_cpu = backend.contains("software") || std::env::var("CHEIP_RENDERER").map(|r| r == "software").unwrap_or(false);
-    eprintln!("cheip-shell: backend {backend}, renderer {}", if on_cpu { "CPU" } else { "GPU" });
+    let on_cpu = backend.contains("software") || std::env::var("NOXEN_RENDERER").map(|r| r == "software").unwrap_or(false);
+    eprintln!("noxen-shell: backend {backend}, renderer {}", if on_cpu { "CPU" } else { "GPU" });
     if on_cpu || safe {
         // Software rendering: instant transitions, flat shadows
         ui.global::<noxen_shell::Theme>().set_lite(true);
@@ -74,16 +74,16 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.global::<noxen_shell::Theme>().set_flat(true);
     }
     // test switches for frame timing runs (see Sys.icon-cache)
-    if let Some(n) = std::env::var("CHEIP_ANIM_EXP").ok().and_then(|v| v.parse::<i32>().ok()) {
+    if let Some(n) = std::env::var("NOXEN_ANIM_EXP").ok().and_then(|v| v.parse::<i32>().ok()) {
         ui.global::<noxen_shell::Shell>().set_anim_exp(n);
     }
-    if std::env::var("CHEIP_ICON_CACHE").is_ok_and(|v| v == "0") {
+    if std::env::var("NOXEN_ICON_CACHE").is_ok_and(|v| v == "0") {
         ui.global::<noxen_shell::Sys>().set_icon_cache(false);
     }
-    if std::env::var_os("CHEIP_NO_WALLPAPER").is_some() {
+    if std::env::var_os("NOXEN_NO_WALLPAPER").is_some() {
         ui.global::<noxen_shell::Sys>().set_no_wallpaper(true);
     }
-    if std::env::var_os("CHEIP_BENCH").is_some() {
+    if std::env::var_os("NOXEN_BENCH").is_some() {
         bench(&ui);
     }
     // The whole shell stays locked in RAM, heap included. 0.6.26 unlocked the
@@ -101,11 +101,11 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.run()
 }
 
-/// CHEIP_BENCH=1: a speed test with no touch at all, the same every time.
+/// NOXEN_BENCH=1: a speed test with no touch at all, the same every time.
 /// 15 s after the start (the shell opens on the lock screen): 8 s of the
 /// lock screen following a finger up and down (it moves and fades), then
 /// unlock, and 8 s of the controls panel pulled down and up over the home.
-/// "bench: ..." lines in the log mark each part (CHEIP_FRAME_STATS=1 gives
+/// "bench: ..." lines in the log mark each part (NOXEN_FRAME_STATS=1 gives
 /// the timings in between)
 fn bench(ui: &noxen_shell::AppWindow) {
     use noxen_shell::Shell;

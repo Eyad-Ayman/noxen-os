@@ -1,0 +1,15 @@
+#!/bin/sh
+# Adds the NOXEN OS update (OTA) repository and turns on the base services
+repo="https://eyad-ayman.github.io/noxen-os/ota/stable"
+/usr/libexec/noxen/noxen-migrate 2>/dev/null || true
+grep -qxF "$repo" /etc/apk/repositories 2>/dev/null || echo "$repo" >> /etc/apk/repositories
+rc-update add networkmanager default >/dev/null 2>&1 || true
+rc-update add modemmanager default >/dev/null 2>&1 || true
+rc-update add bluetooth default >/dev/null 2>&1 || true
+rc-update add noxen-shell default >/dev/null 2>&1 || true
+rc-update add noxen-bootcheck default >/dev/null 2>&1 || true
+rc-update add noxen-firmware default >/dev/null 2>&1 || true
+rc-update add noxen-usb default >/dev/null 2>&1 || true
+# no text login on the screen: the shell uses it
+sed -i "s/^tty1::/#tty1::/" /etc/inittab 2>/dev/null || true
+exit 0

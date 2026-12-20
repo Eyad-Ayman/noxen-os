@@ -7,8 +7,8 @@
 //! - Ultra Lite: Turbo clocks and the shell draws less: no shadows, no
 //!   blur, no wallpaper picture, no animations that follow the finger
 //!
-//! The clocks are set by the helper (`cheip-helper speed <mode>`, as root);
-//! the mode is kept in the shell's preferences and in /var/lib/cheip
+//! The clocks are set by the helper (`noxen-helper speed <mode>`, as root);
+//! the mode is kept in the shell's preferences and in /var/lib/noxen
 
 use std::cell::Cell;
 
@@ -27,11 +27,11 @@ thread_local! {
 
 fn pref_path() -> std::path::PathBuf {
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_else(|| "/tmp".into());
-    home.join(".config/cheip/speed-mode")
+    home.join(".config/noxen/speed-mode")
 }
 
 fn saved_mode() -> i32 {
-    let s = std::fs::read_to_string(pref_path()).ok().or_else(|| std::fs::read_to_string("/var/lib/cheip/speed-mode").ok()).unwrap_or_default();
+    let s = std::fs::read_to_string(pref_path()).ok().or_else(|| std::fs::read_to_string("/var/lib/noxen/speed-mode").ok()).unwrap_or_default();
     NAMES.iter().position(|n| *n == s.trim()).map(|i| i as i32).unwrap_or(1)
 }
 

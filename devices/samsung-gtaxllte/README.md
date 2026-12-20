@@ -26,6 +26,6 @@
 1. Boot plain postmarketOS (console), reach `ssh user@172.16.42.1` over USB.
 2. Touch (STM FTS, i2c `0x49`, IRQ `gpa0-4`).
 3. SD card, battery/charger (SM5703), Wi-Fi (Qualcomm SDIO), GPU (Panfrost).
-4. Cheip OS on top (needs an aarch64 build job).
+4. NOXEN OS on top (needs an aarch64 build job).
 
 One change per boot. Nothing writes to the tablet without asking its owner.

@@ -228,10 +228,10 @@ pub struct Store {
 impl Store {
     pub fn data_dir() -> PathBuf {
         if let Some(x) = std::env::var_os("XDG_DATA_HOME") {
-            return PathBuf::from(x).join("cheip");
+            return PathBuf::from(x).join("noxen");
         }
         let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/tmp"));
-        home.join(".local/share/cheip")
+        home.join(".local/share/noxen")
     }
 
     pub fn open(dir: PathBuf) -> Self {
@@ -721,7 +721,7 @@ mod tests {
 
     #[test]
     fn save_and_reload() {
-        let dir = std::env::temp_dir().join(format!("cheip-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("noxen-test-{}", std::process::id()));
         let mut s = Store::open(dir.clone());
         s.upsert_note(-1, "Prova", "Corpo", 5);
         s.save();

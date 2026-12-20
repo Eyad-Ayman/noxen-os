@@ -64,7 +64,7 @@ pub fn battery() -> Option<(i32, bool)> {
 /// Estimated battery current in mA: screen off ~60 mA, on ~230 mA plus the
 /// processor's share
 fn est_load_ma() -> f64 {
-    if Path::new("/run/cheip-screen-off").exists() {
+    if Path::new("/run/noxen-screen-off").exists() {
         return 60.0;
     }
     230.0 + 420.0 * cpu_busy()
@@ -135,7 +135,7 @@ static GAUGE: std::sync::Mutex<Option<Gauge>> = std::sync::Mutex::new(None);
 
 fn gauge_file() -> Option<PathBuf> {
     let home = std::env::var_os("HOME")?;
-    Some(PathBuf::from(home).join(".local/state/cheip-gauge"))
+    Some(PathBuf::from(home).join(".local/state/noxen-gauge"))
 }
 
 /// Battery current from the PMIC IADC, in mA, for one channel
@@ -321,7 +321,7 @@ pub fn vbat_mv() -> Option<i32> {
             }
         }
         // Channels with a label file (spmi-vadc). The battery's own sense line
-        // (vbat_sns, added by Cheip OS to the device tree) first: vph_pwr is the
+        // (vbat_sns, added by NOXEN OS to the device tree) first: vph_pwr is the
         // system rail and on the charger it shows the charger, not the battery.
         for want in ["vbat", "vph"] {
             for f in fs::read_dir(d.path()).ok()?.flatten() {
@@ -354,7 +354,7 @@ pub fn vbat_mv() -> Option<i32> {
 
 /// Battery numbers for Settings > Battery. Charge and current come from the
 /// PMIC gauge when it answers; health and cycles from the battery driver when
-/// it has them, otherwise cycles are counted by Cheip OS itself
+/// it has them, otherwise cycles are counted by NOXEN OS itself
 #[derive(Clone, Default, Debug)]
 pub struct PowerInfo {
     /// charge left in mAh (gauge), None without a current sensor
@@ -364,7 +364,7 @@ pub struct PowerInfo {
     pub capacity_mah: f64,
     pub health: Option<i32>,
     pub cycles: Option<f64>,
-    /// true: counted by Cheip OS (the battery does not report them)
+    /// true: counted by NOXEN OS (the battery does not report them)
     pub cycles_counted: bool,
 }
 
@@ -372,7 +372,7 @@ static POWER_EMA: std::sync::Mutex<Option<(f64, web_time::Instant, f64)>> = std:
 
 fn cycles_file() -> Option<PathBuf> {
     let home = std::env::var_os("HOME")?;
-    Some(PathBuf::from(home).join(".local/state/cheip-cycles"))
+    Some(PathBuf::from(home).join(".local/state/noxen-cycles"))
 }
 
 pub fn power_info() -> PowerInfo {
@@ -500,7 +500,7 @@ pub fn clock_info() -> ClockInfo {
 
 /// Battery Saver as the system has it (the helper keeps this flag)
 pub fn saver_on() -> bool {
-    Path::new("/var/lib/cheip/saver").exists()
+    Path::new("/var/lib/noxen/saver").exists()
 }
 
 /// (usata MB, totale MB)
@@ -767,16 +767,16 @@ pub fn run(cmd: &str, args: &[&str]) -> bool {
 
 /// Azioni che richiedono root: passano dall'helper con regola doas
 pub fn helper(args: &[&str]) -> bool {
-    let mut full = vec!["/usr/libexec/cheip/cheip-helper"];
+    let mut full = vec!["/usr/libexec/noxen/noxen-helper"];
     full.extend_from_slice(args);
     run("doas", &full)
 }
 
-/// A marker file of Cheip OS in /var/lib/cheip, set or cleared. The shell
+/// A marker file of NOXEN OS in /var/lib/noxen, set or cleared. The shell
 /// is a normal user and that folder is root's: the helper does it (only the
 /// few names it knows)
 pub fn flag(name: &str, on: bool) -> bool {
-    let p = Path::new("/var/lib/cheip").join(name);
+    let p = Path::new("/var/lib/noxen").join(name);
     let direct = if on { fs::write(&p, b"1").is_ok() } else { !p.exists() || fs::remove_file(&p).is_ok() };
     direct || helper(&["flag", if on { "set" } else { "clear" }, name])
 }
@@ -852,7 +852,7 @@ pub fn has_windows_boot() -> bool {
 
 /// The helper's output (Android queries): None when it failed
 pub fn helper_out(args: &[&str]) -> Option<String> {
-    let mut full = vec!["/usr/libexec/cheip/cheip-helper"];
+    let mut full = vec!["/usr/libexec/noxen/noxen-helper"];
     full.extend_from_slice(args);
     let o = Command::new("doas").args(&full).output().ok()?;
     o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
@@ -865,7 +865,7 @@ fn android_ime_once() {
         return;
     }
     let Some(home) = std::env::var_os("HOME") else { return };
-    let flag = PathBuf::from(home).join(".local/state/cheip-android-ime");
+    let flag = PathBuf::from(home).join(".local/state/noxen-android-ime");
     if flag.exists() {
         return;
     }
@@ -1048,7 +1048,7 @@ pub fn diag_line(shell_cpu: Option<f32>) -> String {
             read_trim("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor").unwrap_or_default()),
         None => "no cpufreq".into(),
     };
-    let smp = read_trim("/var/log/cheip-smp.txt").unwrap_or_default();
+    let smp = read_trim("/var/log/noxen-smp.txt").unwrap_or_default();
     let load = read_trim("/proc/loadavg").map(|l| l.split_whitespace().take(3).collect::<Vec<_>>().join(" ")).unwrap_or_default();
     let names = |c: &str| class_dirs(c).iter().filter_map(|d| d.file_name().map(|n| n.to_string_lossy().to_string())).collect::<Vec<_>>().join(",");
     let shell = shell_cpu.map(|c| format!(" | shell {c:.0}%")).unwrap_or_default();
@@ -1300,7 +1300,7 @@ pub fn wifi_scan() -> Vec<WifiNet> {
         .unwrap_or_default()
 }
 
-/// What Battery Saver does on this phone, the same plan cheip-helper
+/// What Battery Saver does on this phone, the same plan noxen-helper
 /// applies: (cores left on, cores in all, top speed in kHz). One cluster:
 /// half the cores; big.LITTLE: only the slowest cluster. Top speed: the
 /// highest step at or below 67% of that cluster's own top
@@ -1367,7 +1367,7 @@ pub fn wifi_connect(ssid: &str, password: &str) -> Result<(), String> {
         use std::io::Write;
         let ssid_line = ssid.replace(['\n', '\r'], " ");
         let mut child = Command::new("doas")
-            .args(["-n", "/usr/libexec/cheip/cheip-helper", "wifi-connect"])
+            .args(["-n", "/usr/libexec/noxen/noxen-helper", "wifi-connect"])
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped())
@@ -1387,7 +1387,7 @@ pub fn wifi_connect(ssid: &str, password: &str) -> Result<(), String> {
             Err("Connection failed".into())
         };
     }
-    let file = format!("/etc/NetworkManager/system-connections/cheip-{uuid}.nmconnection");
+    let file = format!("/etc/NetworkManager/system-connections/noxen-{uuid}.nmconnection");
     let body = format!(
         "[connection]\nid={}\nuuid={uuid}\ntype=wifi\nautoconnect=true\n\n[wifi]\nmode=infrastructure\nssid={bytes}\n\n[wifi-security]\nkey-mgmt=wpa-psk\npsk={psk}\n\n[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\n",
         ssid.replace(['\n', '\r'], " ")
@@ -1578,7 +1578,7 @@ pub struct BtDev {
 fn btctl(args: &[&str]) -> String {
     // through the helper (root): as the user, scan and pair were refused by
     // BlueZ and the device list stayed empty
-    let mut full = vec!["-n", "/usr/libexec/cheip/cheip-helper", "btctl"];
+    let mut full = vec!["-n", "/usr/libexec/noxen/noxen-helper", "btctl"];
     full.extend_from_slice(args);
     let out = Command::new("doas").args(&full).output();
     match out {
@@ -1623,7 +1623,7 @@ pub fn bt_scan(secs: u32) {
 fn btctl_session(steps: &[(&str, u64)], total: u64) -> String {
     use std::io::Write;
     let mut cmd = Command::new("doas");
-    cmd.args(["-n", "/usr/libexec/cheip/cheip-helper", "btctl", "--agent", "NoInputNoOutput"]);
+    cmd.args(["-n", "/usr/libexec/noxen/noxen-helper", "btctl", "--agent", "NoInputNoOutput"]);
     let Ok(mut child) = cmd.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn() else {
         return String::new();
     };
@@ -1725,8 +1725,8 @@ pub const ASOUND_CONF: &str = "/etc/asound.conf";
 /// there. `bt`: the Bluetooth headphones, else the phone's own sound card
 pub fn asound_mark(bt: Option<&str>) -> String {
     match bt {
-        Some(mac) => format!("# Cheip OS: sound goes to Bluetooth {mac}"),
-        None => "# Cheip OS: sound goes to the phone, v2".into(),
+        Some(mac) => format!("# NOXEN OS: sound goes to Bluetooth {mac}"),
+        None => "# NOXEN OS: sound goes to the phone, v2".into(),
     }
 }
 

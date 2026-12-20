@@ -1,4 +1,4 @@
-// Cheip OS (Lumia MSM8x26): GPU frames straight to the screen.
+// NOXEN OS (Lumia MSM8x26): GPU frames straight to the screen.
 //
 // The screen is driven by the display pipe the UEFI left running (MDP5
 // RGB_0, video mode panel); Linux only has simpledrm on top of it. The
@@ -121,8 +121,8 @@ fn flip_thread(mdp: usize, rx: mpsc::Receiver<FlipJob>, shown: Arc<AtomicU64>) {
     type Destroy = unsafe extern "C" fn(*const std::ffi::c_void, *const std::ffi::c_void) -> u32;
     let w = |off: usize, v: u32| unsafe { std::ptr::write_volatile((mdp + off) as *mut u32, v) };
     // Shortest time between two flips: one 60 Hz refresh plus a margin, so a
-    // vsync always falls between them. CHEIP_FLIP_US overrides it
-    let flip_us: u64 = std::env::var("CHEIP_FLIP_US").ok().and_then(|v| v.parse().ok()).unwrap_or(17_000);
+    // vsync always falls between them. NOXEN_FLIP_US overrides it
+    let flip_us: u64 = std::env::var("NOXEN_FLIP_US").ok().and_then(|v| v.parse().ok()).unwrap_or(17_000);
     let mut last_flush: Option<std::time::Instant> = None;
     let mut prev_seq: u64 = 0;
     let drop_sync = |j: &FlipJob| {
@@ -225,7 +225,7 @@ impl MdpDisplay {
             tx: RefCell::new(None),
             thread: RefCell::new(None),
         };
-        // Cheip OS: frame rate choices (the panel runs at 60 Hz)
+        // NOXEN OS: frame rate choices (the panel runs at 60 Hz)
         crate::display::default_panel_refresh_hz(60);
         if d.read(SRC0_ADDR) == 0 {
             return Err("MDP display: the RGB_0 pipe is not scanning out".into());
@@ -238,7 +238,7 @@ impl MdpDisplay {
         let base = d.mdp.as_mut_ptr() as usize;
         let shown = d.shown.clone();
         let t = std::thread::Builder::new()
-            .name("cheip-flip".into())
+            .name("noxen-flip".into())
             .spawn(move || flip_thread(base, rx, shown))
             .map_err(|e| format!("MDP display: flip thread: {e}"))?;
         *d.tx.borrow_mut() = Some(tx);

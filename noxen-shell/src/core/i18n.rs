@@ -1,5 +1,5 @@
 //! Words the Rust code shows (Settings rows, page titles), translated with
-//! the same files as the interface: translations/<lang>/LC_MESSAGES/cheip-shell.po,
+//! the same files as the interface: translations/<lang>/LC_MESSAGES/noxen-shell.po,
 //! built into the program (build.rs lists them). The interface's own words
 //! (@tr in the .slint files) are switched by Slint itself.
 

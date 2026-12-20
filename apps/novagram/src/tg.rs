@@ -262,7 +262,7 @@ pub fn trf(s: &str, args: &[&str]) -> String {
 
 pub fn data_dir() -> PathBuf {
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/tmp"));
-    home.join(".local/share/cheip-novagram")
+    home.join(".local/share/noxen-novagram")
 }
 
 fn api_file() -> PathBuf {
@@ -2023,8 +2023,8 @@ async fn run(mut rx: mpsc::UnboundedReceiver<Cmd>, tx: mpsc::UnboundedSender<Cmd
         };
         let session = Arc::new(FileSession::open(data_dir().join("session.json")));
         let params = ConnectionParams {
-            device_model: std::fs::read_to_string("/proc/device-tree/model").map(|m| m.trim_end_matches('\0').trim().to_string()).ok().filter(|m| !m.is_empty()).unwrap_or_else(|| "Cheip OS device".into()),
-            system_version: "Cheip OS".into(),
+            device_model: std::fs::read_to_string("/proc/device-tree/model").map(|m| m.trim_end_matches('\0').trim().to_string()).ok().filter(|m| !m.is_empty()).unwrap_or_else(|| "NOXEN OS device".into()),
+            system_version: "NOXEN OS".into(),
             app_version: env!("CARGO_PKG_VERSION").into(),
             ..Default::default()
         };

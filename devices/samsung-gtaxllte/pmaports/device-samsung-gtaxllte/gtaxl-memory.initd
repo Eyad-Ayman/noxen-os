@@ -12,7 +12,7 @@ description="More memory: zram and swap on USERDATA"
 depend() {
 	need localmount
 	after postmarketos-zram-swap swapfile
-	before cheip-shell sshd waydroid-container
+	before noxen-shell sshd waydroid-container
 }
 
 start() {
@@ -35,7 +35,7 @@ start() {
 	m=/mnt/userdata
 	mkdir -p $m
 	if [ -e $d ] && { mountpoint -q $m || mount -o noatime,nodev,nosuid $d $m; } && mountpoint -q $m; then
-		f=$m/cheip-swap
+		f=$m/noxen-swap
 		free=$(df -k $m | awk 'NR==2 {print $4}')
 		if [ ! -e $f ] && [ "${free:-0}" -gt 4194304 ]; then
 			fallocate -l 3G $f && chmod 600 $f && mkswap $f >/dev/null || rm -f $f
@@ -46,29 +46,29 @@ start() {
 		# apps, /opt, /usr/local. Moved over once, then bound in place;
 		# without USERDATA they simply stay where they are
 		for dir in home var/lib/waydroid var/lib/flatpak opt usr/local; do
-			t=$m/cheip-root/$dir
+			t=$m/noxen-root/$dir
 			mkdir -p "/$dir"
 			mountpoint -q "/$dir" && continue
-			if [ ! -e "$t/.cheip-moved" ]; then
-				mkdir -p "$t" && cp -a "/$dir/." "$t/" && touch "$t/.cheip-moved" || continue
+			if [ ! -e "$t/.noxen-moved" ]; then
+				mkdir -p "$t" && cp -a "/$dir/." "$t/" && touch "$t/.noxen-moved" || continue
 			fi
 			mount --bind "$t" "/$dir"
 		done
 		# Samsung's video codec firmware, kept here (not shipped): the MFC
 		# loads it when a player first opens it
-		echo -n $m/cheip-firmware > /sys/module/firmware_class/parameters/path 2>/dev/null
-		mkdir -p $m/cheip-storage
+		echo -n $m/noxen-firmware > /sys/module/firmware_class/parameters/path 2>/dev/null
+		mkdir -p $m/noxen-storage
 		for h in /home/*; do
 			[ -d "$h" ] || continue
 			u=$(stat -c %U "$h")
-			mkdir -p "$m/cheip-storage/$u" && chown "$u": "$m/cheip-storage/$u"
-			[ -e "$h/Storage" ] || ln -s "$m/cheip-storage/$u" "$h/Storage"
+			mkdir -p "$m/noxen-storage/$u" && chown "$u": "$m/noxen-storage/$u"
+			[ -e "$h/Storage" ] || ln -s "$m/noxen-storage/$u" "$h/Storage"
 		done
 	fi
 	eend 0
 }
 
 stop() {
-	swapoff /mnt/userdata/cheip-swap 2>/dev/null
+	swapoff /mnt/userdata/noxen-swap 2>/dev/null
 	return 0
 }

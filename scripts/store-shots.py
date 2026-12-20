@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Store pictures of the Cheip apps, from the shell's own screenshots.
+"""Store pictures of the NOXEN apps, from the shell's own screenshots.
 
-Usage: store-shots.py OUT SHOTDIR...   (SHOTDIR: cheip-screens output folders)
+Usage: store-shots.py OUT SHOTDIR...   (SHOTDIR: noxen-screens output folders)
 Writes OUT/<app>-<n>.jpg at 360x640, the size the Store page shows.
 """
 import glob

@@ -240,7 +240,7 @@ pub fn ping_router() -> String {
 }
 
 pub fn log_tail(n: usize) -> Vec<String> {
-    let log = read("/var/log/cheip-shell.log");
+    let log = read("/var/log/noxen-shell.log");
     let mut v: Vec<String> = log.lines().rev().filter(|l| !l.contains("libinput") && !l.trim().is_empty()).take(n).map(|l| l.chars().take(160).collect()).collect();
     v.reverse();
     v
@@ -248,7 +248,7 @@ pub fn log_tail(n: usize) -> Vec<String> {
 
 /// (crashes in the log, the last one's place and message)
 pub fn crashes() -> (usize, String) {
-    let log = read("/var/log/cheip-shell.log");
+    let log = read("/var/log/noxen-shell.log");
     let lines: Vec<&str> = log.lines().collect();
     let idx: Vec<usize> = lines.iter().enumerate().filter(|(_, l)| l.contains("panicked at")).map(|(i, _)| i).collect();
     let last = idx.last().map(|&i| {
@@ -295,7 +295,7 @@ pub fn security(lock_type: i32) -> Vec<(&'static str, u8, String)> {
     v.push(("Remote login (SSH)", if ssh { 1 } else { 0 }, if ssh { "Running: reachable over the USB cable and the network with its key".into() } else { "Off".into() }));
     let adb = running(&["adbd"]);
     v.push(("Android debugging", if adb { 1 } else { 0 }, if adb { "Running".into() } else { "Off".into() }));
-    let vault = std::env::var_os("HOME").map(|h| Path::new(&h).join(".local/share/cheip/vault.json").exists()).unwrap_or(false);
+    let vault = std::env::var_os("HOME").map(|h| Path::new(&h).join(".local/share/noxen/vault.json").exists()).unwrap_or(false);
     v.push(("Saved passwords", 0, if vault { "Encrypted on the tablet".into() } else { "None saved".into() }));
     let n = crate::care::backups().len();
     v.push(("Backups", if n == 0 { 1 } else { 0 }, if n == 0 { "None yet: make one in Backup & restore".into() } else { format!("{n} on the tablet") }));

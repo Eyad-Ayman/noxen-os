@@ -60,7 +60,7 @@ web-time = "1"
 # process (override: Skia, Mesa and GLib allocate through it too)
 mimalloc = { version = "0.1", default-features = false, features = ["override"], optional = true }
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-18", "image-default-formats"] }
-# the app picture drawn small (SNAPSHOT_SCALE_PERCENT, Cheip OS patch)
+# the app picture drawn small (SNAPSHOT_SCALE_PERCENT, NOXEN OS patch)
 i-slint-renderer-skia = { version = "=1.19.1", default-features = false, optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -72,7 +72,7 @@ url = "2"
 percent-encoding = "2"
 # Solo per gli screenshot headless: il backend del telefono abilita già i decoder
 i-slint-core = { version = "=1.19.1", features = ["image-decoders"], optional = true }
-# Cheip OS patch (vendor/): turn the screen at runtime for auto-rotate
+# NOXEN OS patch (vendor/): turn the screen at runtime for auto-rotate
 i-slint-backend-linuxkms = { version = "=1.19.1", default-features = false, optional = true }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
 gstreamer = { version = "0.25", optional = true }
@@ -108,7 +108,7 @@ strip = true
 # unwind: a panic in a background reader must not take the whole interface down
 panic = "unwind"
 
-# Cheip OS: linuxkms with double-buffered dumb buffers (partial redraws on the phone)
+# NOXEN OS: linuxkms with double-buffered dumb buffers (partial redraws on the phone)
 [patch.crates-io]
 i-slint-backend-linuxkms = { path = "vendor/i-slint-backend-linuxkms-1.19.1" }
 i-slint-renderer-skia = { path = "vendor/i-slint-renderer-skia-1.19.1" }

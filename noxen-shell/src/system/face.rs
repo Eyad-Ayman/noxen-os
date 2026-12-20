@@ -1,5 +1,5 @@
 //! Face unlock (NOXEN): the front camera on the lock screen, the frames to a
-//! small OpenCV helper (/usr/libexec/cheip/noxen-face) that finds a face and
+//! small OpenCV helper (/usr/libexec/noxen/noxen-face) that finds a face and
 //! compares it with the one saved at set-up. A match opens the padlock: the
 //! next swipe up skips the PIN. Less safe than the PIN (a good photo can fool
 //! one camera), so the PIN always works and Settings says so.
@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use crate::camera::{self, CamInfo, Preview};
 
-const SCRIPT: &str = "/usr/libexec/cheip/noxen-face";
+const SCRIPT: &str = "/usr/libexec/noxen/noxen-face";
 const MODEL: &str = "/usr/share/noxen-face/face_recognition_sface_2021dec_int8.onnx";
 
 /// A new look (or stop) makes the one running give up
@@ -32,7 +32,7 @@ pub fn available() -> bool {
 
 fn face_file() -> PathBuf {
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| "/tmp".into());
-    home.join(".local/share/cheip/face.npy")
+    home.join(".local/share/noxen/face.npy")
 }
 
 pub fn enrolled() -> bool {

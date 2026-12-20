@@ -7,7 +7,7 @@
 
 #[cfg(target_os = "linux")]
 mod fullscreenwindowadapter;
-// Cheip OS: frame timing (CHEIP_FRAME_STATS=1)
+// NOXEN OS: frame timing (NOXEN_FRAME_STATS=1)
 #[cfg(target_os = "linux")]
 #[allow(dead_code)]
 mod frame_stats;
@@ -67,7 +67,7 @@ mod dlopen;
 
 #[cfg(target_os = "linux")]
 mod display;
-/// Cheip OS: turn the screen at runtime (auto-rotate)
+/// NOXEN OS: turn the screen at runtime (auto-rotate)
 #[cfg(target_os = "linux")]
 pub use display::set_runtime_rotation;
 pub use display::{frame_rate, hold_full_rate, note_input, panel_refresh_hz, set_frame_rate};

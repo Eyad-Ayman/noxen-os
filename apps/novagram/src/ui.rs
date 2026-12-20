@@ -358,7 +358,7 @@ fn jump(ui: &Win, v: &View, id: i32) -> bool {
     true
 }
 
-/// "github.com/cheipstudio-cmyk" out of an address
+/// "github.com/noxenstudio-cmyk" out of an address
 fn site_of(u: &str) -> String {
     let t = u.trim_start_matches("https://").trim_start_matches("http://").trim_start_matches("www.");
     let t = t.trim_end_matches('/');
@@ -860,7 +860,7 @@ pub fn demo(ui: &Win) {
     };
     let chats = vec![
         c(1, "Saved Messages", "Photo, cover idea for the 735", 300, 0, 4, true, true),
-        c(2, "Cheip OS", "Marco: aarch64 build is green on my Poco", 420, 12, 1, true, false),
+        c(2, "NOXEN OS", "Marco: aarch64 build is green on my Poco", 420, 12, 1, true, false),
         c(3, "Tom", "Porto io il pane, tu pensa al dolce", 3600, 2, 0, false, false),
         c(4, "Fred", "The pins look right now, thanks", 3 * 3600, 0, 0, false, true),
         c(5, "postmarketOS", "v25.12 is out with new device ports", 26 * 3600, 48, 2, false, false),
@@ -894,7 +894,7 @@ pub fn demo(ui: &Win) {
     msgs.push(MsgRow { voice: true, secs: 14, wave: tg::unpack_wave(&tg::pack_wave(&[3, 8, 14, 20, 26, 31, 22, 12, 18, 27, 30, 24, 15, 9, 16, 23, 28, 19, 11, 6, 13, 21, 25, 17, 10, 7, 12, 9, 5, 3])), media: "Voice message".into(), ..m(7, false, "", 300, "Lena", "") });
     msgs.push(MsgRow { reply: 7, reacts: vec![("🔥".into(), 4, true), ("👍".into(), 2, false)], ..m(8, true, "Sounds good, the modem patch goes in 0.6.37", 240, "", "") });
     msgs.push(MsgRow { file: true, reacts: vec![("❤️".into(), 3, false)], ..m(9, false, "", 200, "Marco", "File: lumia-735-modem.log") });
-    msgs.push(MsgRow { links: vec!["https://cheipstudio.org/cheip-os".into()], keys: 1, buttons: vec![vec!["Changelog".into(), "Download".into()], vec!["Open the site".into()]], ..m(10, false, "Cheip OS 0.6.37 is ready for testing: cheipstudio.org/cheip-os", 120, "Cheip Bot", "") });
+    msgs.push(MsgRow { links: vec!["https://eyad-ayman.github.io/noxen-os/noxen-os".into()], keys: 1, buttons: vec![vec!["Changelog".into(), "Download".into()], vec!["Open the site".into()]], ..m(10, false, "NOXEN OS 0.6.37 is ready for testing: eyad-ayman.github.io/noxen-os/noxen-os", 120, "NOXEN Bot", "") });
     msgs.insert(3, MsgRow { id: 30, service: true, text: "Lena pinned a message".into(), day: tg::day_label(now - 87000), date: now - 87000, ..Default::default() });
     let app = ui.global::<Nova>();
     app.set_auth(if std::env::var("NOVA_DEMO").as_deref() == Ok("login") { 1 } else { 4 });
@@ -908,7 +908,7 @@ pub fn demo(ui: &Win) {
     if std::env::var("NOVA_DEMO").as_deref() == Ok("chat") || ui.window().size().width >= 1400 {
         v.open = 2;
         v.msgs = msgs;
-        app.set_chat_name("Cheip OS".into());
+        app.set_chat_name("NOXEN OS".into());
         app.set_chat_sub("Group".into());
         app.set_chat_initial("C".into());
         app.set_chat_hue(hue(2));
@@ -924,7 +924,7 @@ pub fn demo(ui: &Win) {
     if mode == "select" || mode == "rec" || mode == "new" || mode == "pick" {
         v.open = 2;
         v.msgs = msgs_demo.clone();
-        app.set_chat_name("Cheip OS".into());
+        app.set_chat_name("NOXEN OS".into());
         app.set_chat_sub("Group".into());
         app.set_chat_initial("C".into());
         app.set_chat_hue(hue(2));
@@ -955,7 +955,7 @@ pub fn demo(ui: &Win) {
             push_people(ui, &v);
         }
         "pick" => {
-            app.set_share_what("https://cheipstudio.org/cheip-os".into());
+            app.set_share_what("https://eyad-ayman.github.io/noxen-os/noxen-os".into());
             app.set_picking(1);
             push_all(ui, &v);
         }
@@ -973,7 +973,7 @@ pub fn start(ui: &Win, notify: fn(&Win, &str, &str)) {
     if TX.with(|t| t.borrow().is_some()) {
         return;
     }
-    // the host may keep the app offline (Cheip OS: Settings > Apps > Network)
+    // the host may keep the app offline (NOXEN OS: Settings > Apps > Network)
     if NET_OK.get().is_some_and(|ok| !ok()) {
         ui.global::<Nova>().set_error(tg::tr("Network is turned off for Novagram in Settings > Apps").into());
         return;
@@ -1382,7 +1382,7 @@ pub fn wire(ui: &Win, notify: fn(&Win, &str, &str)) {
     app.on_play(move |mid| {
         let Some(ui) = w.upgrade() else { return };
         let Some(h) = HOST.get() else {
-            toast(&ui, &tg::tr("Voice messages play in Novagram on Cheip OS"));
+            toast(&ui, &tg::tr("Voice messages play in Novagram on NOXEN OS"));
             return;
         };
         let vw = view();

@@ -72,7 +72,7 @@ fn get_json(url: &str) -> Option<Value> {
     if !crate::perms::allowed("radio", "net") {
         return None;
     }
-    ureq::get(url).set("User-Agent", "CheipOS/0.5 (radio)").timeout(std::time::Duration::from_secs(20)).call().ok()?.into_json().ok()
+    ureq::get(url).set("User-Agent", "NOXENOS/0.5 (radio)").timeout(std::time::Duration::from_secs(20)).call().ok()?.into_json().ok()
 }
 #[cfg(not(feature = "native"))]
 fn get_json(_url: &str) -> Option<Value> {
@@ -81,7 +81,7 @@ fn get_json(_url: &str) -> Option<Value> {
 
 #[cfg(feature = "native")]
 fn get_text(url: &str) -> Option<String> {
-    ureq::get(url).set("User-Agent", "CheipOS/0.5 (podcasts)").timeout(std::time::Duration::from_secs(30)).call().ok()?.into_string().ok()
+    ureq::get(url).set("User-Agent", "NOXENOS/0.5 (podcasts)").timeout(std::time::Duration::from_secs(30)).call().ok()?.into_string().ok()
 }
 #[cfg(not(feature = "native"))]
 fn get_text(_url: &str) -> Option<String> {
@@ -638,7 +638,7 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
 /// Sample rows for the screenshots
 pub fn preview(ui: &AppWindow) {
     let t = |a: &str, b: &str, s: u64| Track { path: PathBuf::from(a), title: a.into(), artist: b.into(), secs: s, cover: None };
-    TRACKS.with(|x| *x.borrow_mut() = vec![t("Blue Hour", "Lena Moro", 214), t("Lago Maggiore", "Ticino Sound", 187), t("Nightstand", "Cheip Trio", 241), t("Seven Thirty-Five", "Lumia Beats", 198), t("Old Phones, New Tricks", "Second Dream", 222)]);
+    TRACKS.with(|x| *x.borrow_mut() = vec![t("Blue Hour", "Lena Moro", 214), t("Lago Maggiore", "Ticino Sound", 187), t("Nightstand", "NOXEN Trio", 241), t("Seven Thirty-Five", "Lumia Beats", 198), t("Old Phones, New Tricks", "Second Dream", 222)]);
     ORDER.with(|o| *o.borrow_mut() = (0..5).collect());
     let s = |n: &str, d: &str| Station { name: n.into(), sub: d.into(), url: String::new(), icon: String::new() };
     STATIONS.with(|x| *x.borrow_mut() = vec![s("BBC World Service", "news, talk"), s("Radio Paradise", "eclectic, rock"), s("FIP", "jazz, groove"), s("KEXP", "indie, alternative"), s("SomaFM Groove Salad", "ambient, chill")]);

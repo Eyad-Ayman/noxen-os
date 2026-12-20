@@ -96,7 +96,7 @@ fn open(key: &[u8; 32], data: &[u8]) -> Option<Vec<u8>> {
 /// The code used when there is no screen lock: this installation's id
 fn device_code() -> String {
     let id = ["/etc/machine-id", "/var/lib/dbus/machine-id"].iter().find_map(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
-    format!("cheip-os-device:{}", id.trim())
+    format!("noxen-os-device:{}", id.trim())
 }
 
 fn load() -> Option<File> {

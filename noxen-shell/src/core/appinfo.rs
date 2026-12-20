@@ -1,5 +1,5 @@
-//! Versions of the Cheip apps. They all live in the one shell package, so an
-//! app's update arrives with a Cheip OS update; each app still has its own
+//! Versions of the NOXEN apps. They all live in the one shell package, so an
+//! app's update arrives with a NOXEN OS update; each app still has its own
 //! version, notes and page. `apps.json` is the source: built into the shell
 //! (what is installed) and copied into the OTA manifest (what is new).
 
@@ -28,7 +28,7 @@ fn parse(v: &Value) -> HashMap<String, Info> {
 
 static LOCAL: Lazy<HashMap<String, Info>> = Lazy::new(|| parse(&serde_json::from_str(include_str!("../../apps.json")).unwrap_or(Value::Null)));
 
-/// Versions in the newest Cheip OS on the server (empty until checked)
+/// Versions in the newest NOXEN OS on the server (empty until checked)
 static REMOTE: Mutex<Option<HashMap<String, Info>>> = Mutex::new(None);
 
 pub fn local(id: &str) -> Info {
@@ -49,7 +49,7 @@ fn newer(a: &str, b: &str) -> bool {
     p(a) > p(b)
 }
 
-/// The newer version of this app in the next Cheip OS, if there is one
+/// The newer version of this app in the next NOXEN OS, if there is one
 pub fn update(id: &str) -> Option<Info> {
     let r = REMOTE.lock().unwrap_or_else(|e| e.into_inner());
     let r = r.as_ref()?.get(id)?;

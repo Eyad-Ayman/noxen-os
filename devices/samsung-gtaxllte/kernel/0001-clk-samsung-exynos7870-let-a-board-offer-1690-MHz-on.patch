@@ -1,5 +1,5 @@
 From c36377ac1239d56e92c6db0f261e59aed360e13b Mon Sep 17 00:00:00 2001
-From: Eyad Ayman <eyad@cheip-os.local>
+From: Eyad Ayman <eyad@noxen-os.local>
 Date: Fri, 11 Dec 2026 20:01:39 +0200
 Subject: [PATCH] clk: samsung: exynos7870: let a board offer 1690 MHz on the
  CPU clusters

@@ -1,17 +1,17 @@
 #!/bin/sh
 # Build postmarketOS for the Galaxy Tab A 10.1 LTE (samsung-gtaxllte) with
-# this folder's kernel and device packages: plain console, or Cheip OS.
+# this folder's kernel and device packages: plain console, or NOXEN OS.
 # Runs in GitHub Actions (.github/workflows/gtaxllte.yml) or on any Linux PC.
 #
 # Inputs:
-#   CHEIP_OUT       where to put the results (default: <repo>/out-gtaxllte)
+#   NOXEN_OUT       where to put the results (default: <repo>/out-gtaxllte)
 #   PMOS_PASSWORD   password of the "user" account on the tablet
-#   PMOS_SSH_KEYS   optional: glob of ssh public keys for "user" (Cheip OS
+#   PMOS_SSH_KEYS   optional: glob of ssh public keys for "user" (NOXEN OS
 #                   runs dropbear with keys only, no password logins)
-#   CHEIP_UI        console (default) or cheip: the Cheip OS shell, from
-#                   <repo>/prebuilt/cheip-shell-aarch64 (build-shell.sh)
+#   NOXEN_UI        console (default) or noxen: the NOXEN OS shell, from
+#                   <repo>/prebuilt/noxen-shell-aarch64 (build-shell.sh)
 #
-# Output in $CHEIP_OUT:
+# Output in $NOXEN_OUT:
 #   boot.img                  kernel + initramfs + DT image, for the BOOT partition
 #   samsung-gtaxllte.img.zst  root filesystem image
 #   SHA256SUMS
@@ -19,10 +19,10 @@ set -eu
 
 DEVICE_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$DEVICE_DIR/../.." && pwd)"
-CHEIP_OUT="${CHEIP_OUT:-$REPO_ROOT/out-gtaxllte}"
+NOXEN_OUT="${NOXEN_OUT:-$REPO_ROOT/out-gtaxllte}"
 : "${PMOS_PASSWORD:?set PMOS_PASSWORD}"
 PMB_VERSION="${PMB_VERSION:-3.13.0}"
-CHEIP_UI="${CHEIP_UI:-console}"
+NOXEN_UI="${NOXEN_UI:-noxen}"
 
 export PATH="$HOME/.local/bin:$PATH"
 if ! command -v pmbootstrap >/dev/null; then
@@ -46,33 +46,47 @@ cp -r "$DEVICE_DIR/pmaports/device-samsung-gtaxllte" "$APORTS/device/testing/"
 rm -rf "$APORTS/temp/libcamera"
 cp -r "$DEVICE_DIR/pmaports/libcamera" "$APORTS/device/testing/"
 # mesa with the panfrost BO cache cap (LineageOS), pkgrel 100 over Alpine's:
-# only with CHEIP_MESA=1. Alpine's mesa needs rustc, which the aarch64 build
+# only with NOXEN_MESA=1. Alpine's mesa needs rustc, which the aarch64 build
 # chroot lacked, and it builds for hours under qemu (build 37 failed, 12/12)
-[ "${CHEIP_MESA:-0}" = 1 ] && cp -r "$DEVICE_DIR/pmaports/mesa" "$APORTS/device/testing/"
+[ "${NOXEN_MESA:-0}" = 1 ] && cp -r "$DEVICE_DIR/pmaports/mesa" "$APORTS/device/testing/"
 mkdir -p "$KDIR"
 cp "$DEVICE_DIR/kernel/"* "$KDIR/"
 
 pmbootstrap config device samsung-gtaxllte
+# Packages signed with the NOXEN OS key (NOXEN_APK_KEY, a GitHub secret), so
+# the OTA repository verifies on the tablet; without it a throwaway test key
+WORK="$(pmbootstrap config work)"
+mkdir -p "$WORK/config_abuild" "$WORK/config_apk_keys"
+if [ -n "${NOXEN_APK_KEY:-}" ]; then
+	printf '%s\n' "$NOXEN_APK_KEY" > "$WORK/config_abuild/noxen-os.rsa"
+	cp "$REPO_ROOT/keys/noxen-os.rsa.pub" "$WORK/config_abuild/noxen-os.rsa.pub"
+	cp "$REPO_ROOT/keys/noxen-os.rsa.pub" "$WORK/config_apk_keys/noxen-os.rsa.pub"
+	echo 'PACKAGER_PRIVKEY="/home/pmos/.abuild/noxen-os.rsa"' > "$WORK/config_abuild/abuild.conf"
+	chmod 600 "$WORK/config_abuild/noxen-os.rsa"
+	sudo chown -R 12345:12345 "$WORK/config_abuild" 2>/dev/null || true
+else
+	echo "warning: NOXEN_APK_KEY not set, packages signed with a test key" >&2
+fi
 pmbootstrap build --arch aarch64 libcamera
-[ "${CHEIP_MESA:-0}" = 1 ] && pmbootstrap build --arch aarch64 mesa
-if [ "$CHEIP_UI" = cheip ]; then
-	# The Cheip OS packages as the release builds them, with the aarch64 shell
-	# cross-compiled beforehand (the APKBUILD installs prebuilt/cheip-shell-$CARCH)
-	test -x "$REPO_ROOT/prebuilt/cheip-shell-aarch64" || { echo "run build-shell.sh first" >&2; exit 1; }
+[ "${NOXEN_MESA:-0}" = 1 ] && pmbootstrap build --arch aarch64 mesa
+if [ "$NOXEN_UI" = noxen ]; then
+	# The NOXEN OS packages as the release builds them, with the aarch64 shell
+	# cross-compiled beforehand (the APKBUILD installs prebuilt/noxen-shell-$CARCH)
+	test -x "$REPO_ROOT/prebuilt/noxen-shell-aarch64" || { echo "run build-shell.sh first" >&2; exit 1; }
 	VER="$(tr -d ' \n' < "$REPO_ROOT/RELEASE")"
-	rm -rf "$APORTS/cheip"; mkdir -p "$APORTS/cheip"
-	cp -r "$REPO_ROOT/packaging/cheip-shell" "$REPO_ROOT/packaging/postmarketos-ui-cheip" "$APORTS/cheip/"
-	sed -i "s/^pkgver=.*/pkgver=$VER/" "$APORTS/cheip/cheip-shell/APKBUILD" "$APORTS/cheip/postmarketos-ui-cheip/APKBUILD"
+	rm -rf "$APORTS/noxen"; mkdir -p "$APORTS/noxen"
+	cp -r "$REPO_ROOT/packaging/noxen-shell" "$REPO_ROOT/packaging/postmarketos-ui-noxen" "$APORTS/noxen/"
+	sed -i "s/^pkgver=.*/pkgver=$VER/" "$APORTS/noxen/noxen-shell/APKBUILD" "$APORTS/noxen/postmarketos-ui-noxen/APKBUILD"
 	# --add-file takes the last --prefix before it plus the file's basename
 	(cd "$REPO_ROOT" && git archive --format=tar.gz \
-		--prefix="cheip-os-$VER/prebuilt/" --add-file=prebuilt/cheip-shell-aarch64 \
-		--prefix="cheip-os-$VER/" -o "$APORTS/cheip/cheip-shell/cheip-os-$VER.tar.gz" HEAD)
-	cp "$REPO_ROOT/keys/cheip-os.rsa.pub" "$APORTS/cheip/postmarketos-ui-cheip/"
-	pmbootstrap checksum cheip-shell postmarketos-ui-cheip
+		--prefix="noxen-os-$VER/prebuilt/" --add-file=prebuilt/noxen-shell-aarch64 \
+		--prefix="noxen-os-$VER/" -o "$APORTS/noxen/noxen-shell/noxen-os-$VER.tar.gz" HEAD)
+	cp "$REPO_ROOT/keys/noxen-os.rsa.pub" "$APORTS/noxen/postmarketos-ui-noxen/"
+	pmbootstrap checksum noxen-shell postmarketos-ui-noxen
 	# The prebuilt shell can change while RELEASE (pkgver) stays the same:
-	# without --force pmbootstrap would keep an older cheip-shell package
-	pmbootstrap build --force --arch aarch64 cheip-shell
-	pmbootstrap config ui cheip
+	# without --force pmbootstrap would keep an older noxen-shell package
+	pmbootstrap build --force --arch aarch64 noxen-shell
+	pmbootstrap config ui noxen
 else
 	pmbootstrap config ui console
 fi
@@ -85,19 +99,28 @@ fi
 pmbootstrap config service_manager openrc
 
 pmbootstrap install --password "$PMOS_PASSWORD"
+# the NOXEN OS packages, for the OTA repository
+mkdir -p "$NOXEN_OUT/ota"
+find "$WORK/packages" -name "noxen-*.apk" -o -name "postmarketos-ui-noxen-*.apk" -o -name "device-samsung-gtaxllte-*.apk" | xargs -r cp -t "$NOXEN_OUT/ota/"
+# signed index of the OTA repository (apk on the tablet checks it with keys/noxen-os.rsa.pub)
+if [ -n "${NOXEN_APK_KEY:-}" ]; then
+	sudo rm -rf "$WORK/chroot_native/tmp/ota" && sudo cp -r "$NOXEN_OUT/ota" "$WORK/chroot_native/tmp/ota"
+	pmbootstrap chroot --add=abuild,apk-tools -- sh -c 'cd /tmp/ota && apk index --allow-untrusted -o APKINDEX.tar.gz *.apk && abuild-sign -k /home/pmos/.abuild/noxen-os.rsa APKINDEX.tar.gz'
+	sudo cp "$WORK/chroot_native/tmp/ota/APKINDEX.tar.gz" "$NOXEN_OUT/ota/"
+fi
 pmbootstrap export /tmp/pmos-export
 
-mkdir -p "$CHEIP_OUT"
-cp -L /tmp/pmos-export/boot.img "$CHEIP_OUT/boot.img"
+mkdir -p "$NOXEN_OUT"
+cp -L /tmp/pmos-export/boot.img "$NOXEN_OUT/boot.img"
 
 # The tablet's BOOT partition (mmcblk0p9) is 32 MiB: never ship a bigger boot.img
 BOOT_MAX=33554432
-BOOT_SIZE=$(stat -c %s "$CHEIP_OUT/boot.img")
+BOOT_SIZE=$(stat -c %s "$NOXEN_OUT/boot.img")
 echo "boot.img: $BOOT_SIZE bytes (BOOT partition: $BOOT_MAX)"
 if [ "$BOOT_SIZE" -gt "$BOOT_MAX" ]; then
 	echo "ERROR: boot.img is bigger than the BOOT partition" >&2
 	exit 1
 fi
-zstd -19 -T0 -f -o "$CHEIP_OUT/samsung-gtaxllte.img.zst" /tmp/pmos-export/samsung-gtaxllte.img
-cd "$CHEIP_OUT" && sha256sum boot.img samsung-gtaxllte.img.zst > SHA256SUMS
-ls -l "$CHEIP_OUT"
+zstd -19 -T0 -f -o "$NOXEN_OUT/samsung-gtaxllte.img.zst" /tmp/pmos-export/samsung-gtaxllte.img
+cd "$NOXEN_OUT" && sha256sum boot.img samsung-gtaxllte.img.zst > SHA256SUMS
+ls -l "$NOXEN_OUT"

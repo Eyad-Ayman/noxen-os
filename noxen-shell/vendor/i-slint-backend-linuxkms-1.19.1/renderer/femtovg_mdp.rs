@@ -211,8 +211,8 @@ unsafe impl i_slint_renderer_femtovg::opengl::OpenGLInterface for GlContextWrapp
                 fenced = true;
                 // eglSwapBuffers submits the frame anyway (and with it the
                 // fence): an extra glFlush here split every frame into two GPU
-                // batches. CHEIP_GL_FLUSH=1 brings it back for comparison
-                if flush != 0 && std::env::var_os("CHEIP_GL_FLUSH").is_some() {
+                // batches. NOXEN_GL_FLUSH=1 brings it back for comparison
+                if flush != 0 && std::env::var_os("NOXEN_GL_FLUSH").is_some() {
                     let flush: extern "C" fn() = unsafe { std::mem::transmute(flush) };
                     flush();
                 }
@@ -309,23 +309,23 @@ impl FemtoVGMdpRendererAdapter {
         requested_graphics_api: Option<&i_slint_core::graphics::RequestedGraphicsAPI>,
     ) -> Result<Box<dyn crate::fullscreenwindowadapter::FullscreenRenderer>, PlatformError> {
         // The session asks for software after a GPU session crashed
-        if std::env::var_os("CHEIP_FORCE_SW").is_some() {
+        if std::env::var_os("NOXEN_FORCE_SW").is_some() {
             if let Err(e) = crate::display::mdpdisplay::restore_simpledrm() {
                 eprintln!("MDP restore: {e}");
             }
             // Tell the shell it is on the CPU after all: lite mode (instant
             // transitions, small redraws) instead of GPU-sized animations
-            unsafe { std::env::set_var("CHEIP_RENDERER", "software") };
+            unsafe { std::env::set_var("NOXEN_RENDERER", "software") };
             return crate::renderer::sw::SoftwareRendererAdapter::new(device_opener, requested_graphics_api);
         }
         match Self::try_new() {
             Ok(r) => {
-                unsafe { std::env::set_var("CHEIP_RENDERER", "gpu") };
+                unsafe { std::env::set_var("NOXEN_RENDERER", "gpu") };
                 Ok(r)
             }
             Err(e) => {
                 eprintln!("GPU to screen not available ({e}), using the software renderer");
-                unsafe { std::env::set_var("CHEIP_RENDERER", "software") };
+                unsafe { std::env::set_var("NOXEN_RENDERER", "software") };
                 let _ = crate::display::mdpdisplay::restore_simpledrm();
                 crate::renderer::sw::SoftwareRendererAdapter::new(device_opener, requested_graphics_api)
             }
@@ -417,7 +417,7 @@ impl crate::fullscreenwindowadapter::FullscreenRenderer for FemtoVGMdpRendererAd
                     "frames: render {:.1} ms, present {:.1} ms, worst {:.1} ms; cpu {:.1} ms, blocked {:.1} ms, swap {:.1} ms (flush {:.1}, eglswap {:.1}), gpu wait {:.1} ms, interval {:.1} ms\n",
                     v.r / n, v.p / n, v.worst, v.c / n, (v.r - v.c).max(0.0) / n, v.s / n, v.fl / n, v.eg / n, v.gw / n, v.gap / (n - 1.0)
                 );
-                let _ = std::fs::write(cheip_run("cheip-frames.txt"), &line);
+                let _ = std::fs::write(noxen_run("noxen-frames.txt"), &line);
                 v = Acc { last: v.last, ..Acc::default() };
             }
             a.set(v);
@@ -432,6 +432,6 @@ impl crate::fullscreenwindowadapter::FullscreenRenderer for FemtoVGMdpRendererAd
 
 /// Where the frame stats go: the session's runtime folder (the shell runs as
 /// a user, /run itself is root's), /tmp when there is none
-pub(crate) fn cheip_run(name: &str) -> std::path::PathBuf {
+pub(crate) fn noxen_run(name: &str) -> std::path::PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).filter(|d| d.is_dir()).unwrap_or_else(|| std::path::PathBuf::from("/tmp")).join(name)
 }

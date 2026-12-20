@@ -34,7 +34,7 @@ pub fn wire(ui: &Win) {
 pub fn forget() {
     ui::stop();
     if let Some(h) = std::env::var_os("HOME") {
-        let _ = std::fs::remove_dir_all(std::path::PathBuf::from(h).join(".config/cheip-code"));
+        let _ = std::fs::remove_dir_all(std::path::PathBuf::from(h).join(".config/noxen-code"));
     }
 }
 

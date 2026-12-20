@@ -3,7 +3,7 @@
 
 Plugged in while off, the Samsung bootloader starts the kernel in its
 charge mode (androidboot.mode=charger in the device tree's bootargs; the
-kernel's own command line is forced, so only /chosen has it). Cheip OS then
+kernel's own command line is forced, so only /chosen has it). NOXEN OS then
 started in full (12/12). Instead, from the boot runlevel, this shows the
 battery on the screen and nothing else starts:
 

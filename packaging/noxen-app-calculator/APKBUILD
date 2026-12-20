@@ -1,0 +1,25 @@
+# Maintainer: Eyad Ayman
+# A NOXEN app that runs as its own program: installed, removed and updated
+# from the Store on its own. Its version is its own (raise pkgver to send an
+# update of this app alone); the source is the NOXEN OS release tarball
+pkgname=noxen-app-calculator
+pkgver=1.0.0
+pkgrel=0
+_osver=0
+pkgdesc="NOXEN OS Calculator"
+url="https://eyad-ayman.github.io/noxen-os"
+arch="armv7 aarch64"
+license="GPL-3.0-or-later"
+depends="libxkbcommon wayland-libs-client fontconfig freetype"
+# dependencies are listed above: the build chroot has none of them installed
+options="!check !strip !tracedeps"
+source="noxen-os-$_osver.tar.gz"
+builddir="$srcdir/noxen-os-$_osver"
+
+build() {
+	[ -x prebuilt/noxen-calc-$CARCH ]
+}
+
+package() {
+	install -Dm755 prebuilt/noxen-calc-$CARCH "$pkgdir"/usr/bin/noxen-calc
+}

@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=NOXEN OS
+Description=NOXEN OS boot logo
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/noxen
+ScriptFile=/usr/share/plymouth/themes/noxen/noxen.script

@@ -13,17 +13,17 @@ pub struct GbmDisplay {
     gbm_device: gbm::Device<SharedFd>,
     surface_format: drm::buffer::DrmFourcc,
     display_takes_modifiers: bool,
-    /// Cheip OS: a frame rendered while the previous one still waited for
+    /// NOXEN OS: a frame rendered while the previous one still waited for
     /// its flip. The GPU starts on it at once instead of after that flip
     /// (triple buffering); it goes on the screen at the next flip
     queued: std::cell::RefCell<Option<(gbm::BufferObject<OwnedFramebufferHandle>, drm::control::framebuffer::Handle)>>,
     queue: bool,
 }
 
-/// Frames queued behind a flip in flight (CHEIP_KMS_QUEUE=0: wait for
+/// Frames queued behind a flip in flight (NOXEN_KMS_QUEUE=0: wait for
 /// the flip before each swap, as Slint does)
 pub fn queue_frames() -> bool {
-    std::env::var("CHEIP_KMS_QUEUE").map(|v| v != "0").unwrap_or(true)
+    std::env::var("NOXEN_KMS_QUEUE").map(|v| v != "0").unwrap_or(true)
 }
 
 impl GbmDisplay {

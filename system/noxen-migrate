@@ -1,0 +1,47 @@
+#!/bin/sh
+# One-time move from the system NOXEN OS grew out of (its files used the
+# old name "cheip"). Runs as root from the package's post-install and
+# post-upgrade; does nothing once done or on a fresh install.
+# Settings, data and services keep working under the new names.
+OLD=cheip
+DONE=/var/lib/noxen/migrated
+[ -e "$DONE" ] && exit 0
+mkdir -p /var/lib/noxen
+
+# system state: settings, backups, the shell's env file
+if [ -d "/var/lib/$OLD" ]; then
+	for e in "/var/lib/$OLD"/* "/var/lib/$OLD"/.[!.]*; do
+		[ -e "$e" ] || continue
+		n=$(basename "$e")
+		[ -e "/var/lib/noxen/$n" ] || mv "$e" "/var/lib/noxen/$n"
+	done
+	rmdir "/var/lib/$OLD" 2>/dev/null
+fi
+[ -f /var/lib/noxen/shell.env ] && sed -i "s/CHEIP_/NOXEN_/g" /var/lib/noxen/shell.env
+[ -d "/etc/$OLD" ] && [ ! -e /etc/noxen ] && mv "/etc/$OLD" /etc/noxen
+
+# every user's data (~/.local/share/<old>, ~/.config/<old>, ...)
+for H in /home/* /root; do
+	[ -d "$H" ] || continue
+	for d in .local/share .config .cache .local/state; do
+		if [ -d "$H/$d/$OLD" ] && [ ! -e "$H/$d/noxen" ]; then
+			mv "$H/$d/$OLD" "$H/$d/noxen"
+		fi
+	done
+done
+
+# services: the new ones in the runlevels the old ones were in
+for s in shell bootcheck firmware usb; do
+	for lvl in default boot sysinit; do
+		if [ -e "/etc/runlevels/$lvl/$OLD-$s" ]; then
+			rm -f "/etc/runlevels/$lvl/$OLD-$s"
+			[ -e "/etc/init.d/noxen-$s" ] && ln -sf "/etc/init.d/noxen-$s" "/etc/runlevels/$lvl/noxen-$s"
+		fi
+	done
+done
+
+# updates come from the NOXEN OS repository only
+sed -i "/$OLD-os\/ota/d; /${OLD}studio/d" /etc/apk/repositories 2>/dev/null
+
+date > "$DONE"
+exit 0
