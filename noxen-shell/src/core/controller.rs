@@ -2949,7 +2949,7 @@ fn set_pref_ui(ui: &AppWindow, k: &str, v: i32) {
 pub fn set_lite_pref(ui: &AppWindow, on: bool) {
     let software = std::env::var("SLINT_BACKEND").map(|b| b.contains("software")).unwrap_or(false)
         || std::env::var("CHEIP_RENDERER").map(|r| r == "software").unwrap_or(false);
-    ui.global::<Theme>().set_lite(on || software);
+    ui.global::<Theme>().set_lite(on || software || crate::care::safe_mode());
 }
 
 /// Display size: small, default, large. A step of this screen's own scale
@@ -4430,6 +4430,9 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         ui.global::<Sys>().set_screen_timeout(timeout);
         if s.store.data.prefs.get("noanim").map(|v| v == "1").unwrap_or(false) {
             set_lite_pref(ui, true);
+        }
+        if s.store.data.prefs.get("contrast").map(|v| v == "1").unwrap_or(false) {
+            crate::style::set_contrast(ui, true);
         }
         ui.global::<Style>().set_labels(s.store.data.prefs.get("labels").map(|v| v == "1").unwrap_or(false));
         // Battery Saver as the system left it (it survives a reboot)

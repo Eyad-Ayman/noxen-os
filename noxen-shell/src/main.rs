@@ -39,11 +39,14 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     noxen_shell::controller::display_size_env();
+    // NOXEN boot health: a crash loop (3 starts in 3 minutes) or the switch
+    // in Settings starts the interface in Safe mode
+    let safe = noxen_shell::care::note_start();
     // NOXEN: redraw only what changed (a clock tick no longer repaints the
-    // whole wallpaper). ~/.config/cheip/no-partial turns it off
+    // whole wallpaper). ~/.config/cheip/no-partial turns it off, Safe mode too
     #[cfg(feature = "native")]
     {
-        let off = std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join(".config/cheip/no-partial").exists()).unwrap_or(false);
+        let off = safe || std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join(".config/cheip/no-partial").exists()).unwrap_or(false);
         if !off {
             if std::env::var_os("SLINT_SKIA_PARTIAL_RENDERING").is_none() {
                 std::env::set_var("SLINT_SKIA_PARTIAL_RENDERING", "1");
@@ -57,7 +60,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let backend = std::env::var("SLINT_BACKEND").unwrap_or_default();
     let on_cpu = backend.contains("software") || std::env::var("CHEIP_RENDERER").map(|r| r == "software").unwrap_or(false);
     eprintln!("cheip-shell: backend {backend}, renderer {}", if on_cpu { "CPU" } else { "GPU" });
-    if on_cpu {
+    if on_cpu || safe {
         // Software rendering: instant transitions, flat shadows
         ui.global::<noxen_shell::Theme>().set_lite(true);
     } else if backend.contains("femtovg") || backend.contains("skia") {

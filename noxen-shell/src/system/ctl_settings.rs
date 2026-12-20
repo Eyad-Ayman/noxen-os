@@ -90,6 +90,152 @@ fn bt_scan(ui: &AppWindow) {
 thread_local! {
     /// the device list was asked for since the Bluetooth page opened
     static BT_ASKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// NOXEN System Monitor: refreshes its page while it is on screen
+    static MON_TIMER: std::cell::RefCell<Option<slint::Timer>> = const { std::cell::RefCell::new(None) };
+    /// NOXEN backup to put back: tapped once, a second tap restores
+    static RESTORE_ARMED: std::cell::RefCell<Option<usize>> = const { std::cell::RefCell::new(None) };
+    /// NOXEN Focus session: its end, whether it turned Do Not Disturb on, its timer
+    static FOCUS: std::cell::RefCell<Option<(std::time::Instant, bool, slint::Timer)>> = const { std::cell::RefCell::new(None) };
+}
+
+// ---- NOXEN care pages ----
+
+fn monitor_rows() -> Vec<SRow> {
+    let s = crate::care::sample();
+    let mut v = vec![
+        h("Processor"),
+        val("", "Load", &match s.cpu { Some(c) => format!("{c:.0}%  ·  {} cores on, {} MHz now", s.cores_online, s.cpu_mhz), None => "Measuring…".into() }),
+        val("", "Waiting work", &format!("{:.2} (more than {} means it is busy)", s.load1, s.cores_online)),
+        h("Memory"),
+        val("", "RAM", &format!("{} of {} in use", crate::care::gb(s.mem_used_mb), crate::care::gb(s.mem_total_mb))),
+        val("", "RAM swap", &if s.swap_total_mb > 0 { format!("{} of {} in use", crate::care::gb(s.swap_used_mb), crate::care::gb(s.swap_total_mb)) } else { "Off".into() }),
+        h("Storage"),
+        val("", "System", &format!("{} free of {}", crate::care::gb(s.disk_free_mb), crate::care::gb(s.disk_total_mb))),
+    ];
+    if s.home_total_mb != s.disk_total_mb {
+        v.push(val("", "Your files", &format!("{} free of {}", crate::care::gb(s.home_free_mb), crate::care::gb(s.home_total_mb))));
+    }
+    v.push(h("Temperature and battery"));
+    v.push(val("", "Hottest part", &s.temp_max.map(|t| format!("{t:.0} °C")).unwrap_or_else(|| "Not reported".into())));
+    if let Some(b) = s.battery {
+        let cur = s.current_ma.map(|c| format!(", {} mA", c.abs())).unwrap_or_default();
+        v.push(val("", "Battery", &format!("{b}% · {}{cur}", crate::i18n::tr(if s.bat_status.is_empty() { "Unknown" } else { &s.bat_status }))));
+    }
+    if let Some(t) = s.temp_battery {
+        v.push(val("", "Battery temperature", &format!("{t:.0} °C")));
+    }
+    v.push(val("", "On for", &crate::care::uptime_words(s.uptime_s)));
+    v.push(note("Read every 2 seconds while this page is open, and never in the background. Load and current are estimates"));
+    v
+}
+
+fn health_rows(i: &Icons<'_>) -> Vec<SRow> {
+    let mut v = vec![h("Checks")];
+    for c in crate::care::checks() {
+        let tag = ["OK", "Check", "Problem"][c.level as usize];
+        v.push(val("", c.title, &format!("{}: {}", crate::i18n::tr(tag), c.detail)));
+    }
+    v.push(note("Only reads: nothing is changed or repaired by itself"));
+    v.push(h("Safe mode"));
+    let now = crate::care::safe_mode();
+    v.push(sw(
+        "x:safemode",
+        "Start in Safe mode",
+        if crate::care::safe_auto() { "On now by itself: the interface restarted 3 times in 3 minutes" } else if now { "On now: whole-screen drawing and the lightest effects" } else { "Whole-screen drawing and the lightest effects, for when something goes wrong. Your data stays as it is" },
+        crate::care::safe_next(),
+    ));
+    v.push(act("act:restartshell", "Restart the interface", "Open apps close. Takes a few seconds", i.get_restart()));
+    v.push(h("Report"));
+    v.push(act("act:report", "Save a diagnostic report", "A text file with the checks and the last log lines, addresses and network names taken out. Saved in Documents, NOXEN Backups; nothing is sent", i.get_doc_f()));
+    v
+}
+
+fn backup_rows(i: &Icons<'_>) -> Vec<SRow> {
+    let mut v = vec![
+        act("act:backup", "Back up now", "Settings, home screen, notes, calendar, alarms, contacts and saved passwords (still encrypted)", i.get_backup_f()),
+        note("Saved in Documents, NOXEN Backups. Copy it to a computer or SD card to keep it safe"),
+        h("Restore"),
+    ];
+    let list = crate::care::backups();
+    if list.is_empty() {
+        v.push(val("", "No backups yet", ""));
+    }
+    let armed = RESTORE_ARMED.with(|r| *r.borrow());
+    for (n, (p, kb)) in list.iter().take(12).enumerate() {
+        let name = p.file_name().map(|f| f.to_string_lossy().trim_end_matches(".tar.gz").to_string()).unwrap_or_default();
+        let sub = if armed == Some(n) { "Tap again: every file is checked first, your data now is backed up, then the interface restarts".to_string() } else { format!("{kb} KB") };
+        v.push(act(&format!("rst:{n}"), &name, &sub, i.get_history_f()));
+    }
+    v
+}
+
+fn focus_rows(i: &Icons<'_>) -> Vec<SRow> {
+    let left = FOCUS.with(|f| f.borrow().as_ref().map(|(end, _, _)| end.saturating_duration_since(std::time::Instant::now())));
+    match left {
+        Some(d) => vec![
+            val("", "Focus session on", &format!("{} min left. Alerts are silent (Do Not Disturb)", d.as_secs().div_ceil(60))),
+            act("act:focusstop", "End now", "", i.get_stop_f()),
+        ],
+        None => vec![
+            note("Turns Do Not Disturb on for a while, then back off by itself. Alarms still ring"),
+            act("focus:25", "25 minutes", "", i.get_timer_f()),
+            act("focus:50", "50 minutes", "", i.get_timer_f()),
+            act("focus:90", "90 minutes", "", i.get_timer_f()),
+        ],
+    }
+}
+
+/// The Monitor page refreshes itself every 2 s while it is on screen
+fn monitor_timer(on: bool) {
+    if !on {
+        MON_TIMER.with(|t| t.borrow_mut().take());
+        return;
+    }
+    if MON_TIMER.with(|t| t.borrow().is_some()) {
+        return;
+    }
+    let tm = slint::Timer::default();
+    tm.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(2), || {
+        let Some(ui) = crate::controller::ui_handle() else { return };
+        let sh = ui.global::<crate::Shell>();
+        let top = STACK.with(|s| s.borrow().last().cloned());
+        #[cfg(feature = "native")]
+        let off = crate::ctl_wl::standby();
+        #[cfg(not(feature = "native"))]
+        let off = false;
+        if off || !sh.get_app_open() || sh.get_app_id().as_str() != "settings" || top.as_deref() != Some("monitor") {
+            // closed, another page or the screen off: no more readings
+            slint::Timer::single_shot(std::time::Duration::ZERO, || monitor_timer(false));
+            return;
+        }
+        refresh(&ui);
+    });
+    MON_TIMER.with(|t| *t.borrow_mut() = Some(tm));
+}
+
+fn focus_start(min: u64) {
+    let Some(ui) = crate::controller::ui_handle() else { return };
+    let dnd = shared().map(|st| st.borrow().toggle_on("dnd")).unwrap_or(false);
+    // Do Not Disturb on, unless it already was (then it stays on after)
+    if !dnd {
+        ui.global::<Sys>().invoke_toggle("dnd".into());
+    }
+    let tm = slint::Timer::default();
+    tm.start(slint::TimerMode::SingleShot, std::time::Duration::from_secs(min * 60), || focus_end(true));
+    FOCUS.with(|f| *f.borrow_mut() = Some((std::time::Instant::now() + std::time::Duration::from_secs(min * 60), !dnd, tm)));
+    toast(&ui, &format!("{} {min} {}", crate::i18n::tr("Focus for"), crate::i18n::tr("minutes")));
+    refresh(&ui);
+}
+
+fn focus_end(done: bool) {
+    let Some((_, ours, _)) = FOCUS.with(|f| f.borrow_mut().take()) else { return };
+    let Some(ui) = crate::controller::ui_handle() else { return };
+    let dnd = shared().map(|st| st.borrow().toggle_on("dnd")).unwrap_or(false);
+    if ours && dnd {
+        ui.global::<Sys>().invoke_toggle("dnd".into());
+    }
+    toast(&ui, if done { "Focus session done" } else { "Focus session ended" });
+    refresh(&ui);
 }
 
 fn bt_job(ui: &AppWindow, job: impl FnOnce() -> Option<String> + Send + 'static) {
@@ -768,7 +914,11 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
         }
         "notifications" => {
             // Do Not Disturb, then every app with its own switch
-            let mut v = vec![sw("t:dnd", "Do Not Disturb", "Silences calls and alerts", t("dnd")), h("Apps")];
+            let mut v = vec![
+                sw("t:dnd", "Do Not Disturb", "Silences calls and alerts", t("dnd")),
+                nav("nav:focus", "Focus session", &FOCUS.with(|f| f.borrow().as_ref().map(|(e, _, _)| format!("{} min left", e.saturating_duration_since(std::time::Instant::now()).as_secs().div_ceil(60)))).unwrap_or_else(|| "Quiet for 25, 50 or 90 minutes".into()), i.get_timer_f()),
+                h("Apps"),
+            ];
             for (id, name, _) in crate::controller::SYSTEM_APPS.iter().filter(|a| !crate::controller::removed(a.0)) {
                 let on = !crate::controller::notif_off(st, id);
                 // Settings speaks for the system: updates of Cheip OS, Android starting
@@ -816,7 +966,12 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
         }
         "a11y" => ("Accessibility".into(), vec![
             sw("p:noanim", "Remove animations", crate::system::dev_str("Instant transitions, smoother on this phone"), pb(st, "noanim", false)),
+            sw("p:contrast", "High contrast", "Text at full strength, clearer lines and secondary text", pb(st, "contrast", false)),
         ]),
+        "monitor" => ("System Monitor".into(), monitor_rows()),
+        "health" => ("Health check".into(), health_rows(&i)),
+        "backup" => ("Backup & restore".into(), backup_rows(&i)),
+        "focus" => ("Focus session".into(), focus_rows(&i)),
         "security" => ("Security & privacy".into(), vec![
             h("Device unlock"),
             nav("nav:lockscreen", "Lock screen", lock_label(st), i.get_lock_f()),
@@ -856,6 +1011,11 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
                 nav("nav:keyboard", "Keyboard", "Vibration, key popup", i.get_keyboard_f()),
                 nav("nav:datetime", "Date & time", &ui.global::<Settings>().get_timezone(), i.get_clock_f()),
                 nav("nav:update", "System update", "", i.get_update_f()),
+                // NOXEN care
+                h("Care & recovery"),
+                nav("nav:monitor", "System Monitor", "Processor, memory, storage, temperature", i.get_dashboard_f()),
+                nav("nav:health", "Health check", if crate::care::safe_mode() { "Safe mode is on" } else { "Checks, Safe mode, diagnostic report" }, i.get_shield_f()),
+                nav("nav:backup", "Backup & restore", "Your settings, home and data in one file", i.get_backup_f()),
                 // memory: the choice first, then what it does right now
                 h("Memory"),
                 sl("sl:zram", &format!("RAM swap: {}", mb_label(zram_steps()[zram_step(st)])), zram_step(st) as f32 / 4.0),
@@ -1223,6 +1383,10 @@ fn show(ui: &AppWindow, st: &State) {
             if p != "devices" {
                 BT_ASKED.with(|b| b.set(false));
             }
+            if p != "backup" {
+                RESTORE_ARMED.with(|r| *r.borrow_mut() = None);
+            }
+            monitor_timer(p == "monitor");
             let (title, rows) = build(ui, st, &p);
             g.set_title(crate::system::dev_text(&crate::i18n::tr(&title)).into());
             g.set_rows(model(rows));
@@ -1252,7 +1416,7 @@ pub fn push_page(ui: &AppWindow, st: &State, page: &str) {
 }
 
 /// Pages made of generated rows: their rows are searched one by one
-const GEN_PAGES: [&str; 18] = ["themes", "multitask", "speed", "network", "devices", "apps", "notifications", "display", "nightlight", "security", "lockscreen", "location", "system", "gestures", "datetime", "reset", "developer", "about"];
+const GEN_PAGES: [&str; 23] = ["themes", "multitask", "speed", "network", "devices", "apps", "notifications", "display", "nightlight", "security", "lockscreen", "location", "system", "gestures", "datetime", "reset", "developer", "about", "a11y", "health", "backup", "focus", "monitor"];
 /// Hand-made pages: searched by title and these words
 const CUSTOM_INDEX: [(&str, &str, &str); 12] = [
     ("wifi", "Wi-Fi", "internet wireless network password connect"),
@@ -1639,6 +1803,59 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                 g.set_choice_items(slint::ModelRc::new(slint::VecModel::from(list.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())));
                 g.set_choice_open(true);
             }
+        } else if key == "act:backup" {
+            if s.live && !busy_now() {
+                busy_then("act:backup", || {
+                    Some(match crate::care::backup("") {
+                        Ok(_) => "Backup saved in Documents, NOXEN Backups".to_string(),
+                        Err(e) => format!("{}: {e}", crate::i18n::tr("Backup failed")),
+                    })
+                });
+            }
+        } else if key == "act:report" {
+            if s.live && !busy_now() {
+                busy_then("act:report", || {
+                    Some(match crate::care::report() {
+                        Ok(_) => "Report saved in Documents, NOXEN Backups".to_string(),
+                        Err(e) => format!("{}: {e}", crate::i18n::tr("Report failed")),
+                    })
+                });
+            }
+        } else if key == "act:restartshell" {
+            if s.live {
+                s.store.save();
+                toast(&ui, "Restarting the interface…");
+                slint::Timer::single_shot(std::time::Duration::from_millis(700), || crate::care::restart_interface());
+            }
+        } else if let Some(n) = key.strip_prefix("rst:").and_then(|n| n.parse::<usize>().ok()) {
+            if RESTORE_ARMED.with(|r| *r.borrow()) != Some(n) {
+                RESTORE_ARMED.with(|r| *r.borrow_mut() = Some(n));
+                show(&ui, &s);
+            } else if s.live {
+                RESTORE_ARMED.with(|r| *r.borrow_mut() = None);
+                if let Some((file, _)) = crate::care::backups().into_iter().nth(n) {
+                    match crate::care::restore(&file) {
+                        Ok(_) => {
+                            // the restored data is read at the next start: no
+                            // save from this one may write over it
+                            toast(&ui, "Restored: the interface restarts");
+                            slint::Timer::single_shot(std::time::Duration::from_millis(900), || crate::care::restart_interface());
+                        }
+                        Err(e) => {
+                            toast(&ui, &format!("{}: {}", crate::i18n::tr("Nothing changed"), crate::i18n::tr(&e)));
+                            show(&ui, &s);
+                        }
+                    }
+                }
+            }
+        } else if let Some(m) = key.strip_prefix("focus:").and_then(|m| m.parse::<u64>().ok()) {
+            drop(s);
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || focus_start(m));
+            return;
+        } else if key == "act:focusstop" {
+            drop(s);
+            slint::Timer::single_shot(std::time::Duration::ZERO, || focus_end(false));
+            return;
         } else if key == "act:web" || key == "act:github" {
             let url = if key == "act:web" { "https://eyad-ayman.github.io/" } else { "https://github.com/Eyad-Ayman" };
             toast(&ui, url.trim_start_matches("https://").trim_end_matches('/'));
@@ -1894,6 +2111,10 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
             }
         } else if key == "x:remote" {
             crate::system::flag("remote-on", on);
+        } else if key == "x:safemode" {
+            crate::care::set_safe_next(on);
+            toast(&ui, if on { "Safe mode from the next start: Restart the interface" } else { "Safe mode off from the next start" });
+            refresh(&ui);
         } else if key == "x:overclock" {
             if let Some(st) = shared() {
                 let mut s = st.borrow_mut();
@@ -1943,6 +2164,9 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                 }
                 if k == "noanim" {
                     crate::controller::set_lite_pref(&ui, on);
+                }
+                if k == "contrast" {
+                    crate::style::set_contrast(&ui, on);
                 }
                 if k.starts_with("nx_") {
                     drop(s);

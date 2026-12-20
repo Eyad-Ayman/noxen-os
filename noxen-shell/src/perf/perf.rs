@@ -56,7 +56,7 @@ fn apply(ui: &AppWindow, mode: i32, save: bool) {
         // NOXEN: the wallpaper stays (the screen redraws only what changed,
         // so a still picture costs nothing while you use it)
     } else if let Some((lite, nowp)) = BEFORE.with(|b| b.take()) {
-        theme.set_lite(lite);
+        theme.set_lite(lite || crate::care::safe_mode());
         sys.set_no_wallpaper(nowp);
     }
     // Battery Saver: 30 frames a second; the others as the Display page says
@@ -117,7 +117,7 @@ pub fn thermal_check(ui: &AppWindow) {
         // it was off before the heat (it is only turned on when off):
         // off again, unless Ultra Lite was chosen meanwhile
         if ui.global::<Perf>().get_mode() != 3 {
-            theme.set_lite(false);
+            theme.set_lite(crate::care::safe_mode());
         }
     }
 }

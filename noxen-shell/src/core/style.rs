@@ -62,6 +62,19 @@ pub fn set_look(prefs: &std::collections::BTreeMap<String, String>) -> bool {
     old.theme != theme || old.accent != accent
 }
 
+thread_local! {
+    /// NOXEN accessibility: high contrast (Settings > Accessibility)
+    static CONTRAST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// High contrast on or off: the colours are painted again
+pub fn set_contrast(ui: &AppWindow, on: bool) {
+    let was = CONTRAST.with(|c| c.replace(on));
+    if was != on {
+        reapply(ui);
+    }
+}
+
 /// Paint again with the new theme
 pub fn reapply(ui: &AppWindow) {
     if let Some((d, w, p, k)) = LAST.with(|l| l.get()) {
@@ -555,6 +568,14 @@ pub fn apply(ui: &AppWindow, dark: bool, wp: i32, palette: i32, kind: i32) {
         t.set_inverse_primary(mix(acc, if dark { 0x000000 } else { 0xffffff }, 0.3));
     }
     let _ = NOXEN_NIGHT;
+    // high contrast: text at full strength, secondary text and lines close
+    // to it, so nothing is told by a faint grey alone
+    if CONTRAST.with(|c| c.get()) {
+        t.set_on_surface(hex(if dark { 0xffffff } else { 0x000000 }));
+        t.set_on_surface_variant(mix(c[6], c[5], 0.75));
+        t.set_outline(mix(c[7], c[5], 0.7));
+        t.set_outline_variant(mix(c[7], c[5], 0.45));
+    }
     if amoled {
         amoled_overrides(&t, lumia(palette));
     }
