@@ -162,6 +162,9 @@ export component StatusBar inherits Rectangle {
             if Sys.notif-icons.length > 4: Rectangle { width: 4px; height: 4px; border-radius: 2px; background: root.fg; y: 12px; }
         }
         Rectangle { }
+        if Sys.sb-extra != "": Text {
+            text: Sys.sb-extra; color: root.fg; font-family: Theme.body; font-size: 11px; font-weight: 600; vertical-alignment: center;
+        }
         if Sys.ringer == 1: Icon { d: Icons.vibrate-f; size: 15px; tint: root.fg; y: 6.5px; }
         if Sys.ringer == 2: Icon { d: Icons.bell-off-f; size: 15px; tint: root.fg; y: 6.5px; }
         if Sys.wifi-on && Sys.has-wifi && Sys.wifi-connected: Icon { d: Sys.wifi-level >= 4 ? Icons.wifi-4 : Sys.wifi-level == 3 ? Icons.wifi-3 : Sys.wifi-level == 2 ? Icons.wifi-2 : Icons.wifi-1; size: 15px; tint: root.fg; y: 6.5px; }
@@ -179,7 +182,7 @@ export component StatusBar inherits Rectangle {
                 }
             }
         }
-        if Sys.has-battery && root.pct: Text {
+        if Sys.has-battery && (root.pct || Sys.sb-pct): Text {
             text: Sys.battery + "%"; color: root.fg; font-family: Theme.body; font-size: 13px; font-weight: 600; vertical-alignment: center;
         }
         if Sys.has-battery: Battery { y: (28px - self.height) / 2; fg: root.fg; }

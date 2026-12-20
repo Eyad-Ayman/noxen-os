@@ -35,6 +35,32 @@ pub const CURATED: &[Curated] = &[
     Curated { pkg: "dino", name: "Dino", summary: "Chat over XMPP", category: "Social", desktop: "im.dino.Dino", about: "Modern XMPP chat with encryption, group chats and file sharing.", hidden: false },
     Curated { pkg: "komikku", name: "Komikku", summary: "Read manga and comics", category: "Books", desktop: "info.febvre.Komikku", about: "Reads manga, webtoons and comics from many online sources or from files, made for phones.", hidden: false },
     Curated { pkg: "solanum", name: "Solanum", summary: "Focus timer", category: "Tools", desktop: "org.gnome.Solanum", about: "Work in short focused sessions with breaks in between, the Pomodoro way.", hidden: false },
+    // the NOXEN app list: everyday, creative and system tools
+    Curated { pkg: "gnome-sound-recorder", name: "Recorder", summary: "Record your voice and sounds", category: "Tools", desktop: "org.gnome.SoundRecorder", about: "Records from the microphone and keeps the recordings in a list you can play, rename and share.", hidden: false },
+    Curated { pkg: "celluloid", name: "Video Player", summary: "Play videos with subtitles", category: "Video", desktop: "io.github.celluloid_player.Celluloid", about: "Plays almost any video file, with subtitles, audio tracks and playback speed.", hidden: false },
+    Curated { pkg: "showtime", name: "Showtime", summary: "A simple video player", category: "Video", desktop: "org.gnome.Showtime", about: "Watch a video with nothing in the way: play, seek, subtitles.", hidden: false },
+    Curated { pkg: "file-roller", name: "Archive Manager", summary: "Open and make ZIP, RAR, 7z", category: "Tools", desktop: "org.gnome.FileRoller", about: "Opens and extracts ZIP, RAR, 7z and TAR files, and packs your files into one.", hidden: false },
+    Curated { pkg: "gnome-contacts", name: "Contacts", summary: "People and their numbers", category: "Tools", desktop: "org.gnome.Contacts", about: "Keeps names, phone numbers, emails and addresses.", hidden: false },
+    Curated { pkg: "errands", name: "Errands", summary: "A simple task list", category: "Productivity", desktop: "io.github.mrvladus.List", about: "Tasks and sub-tasks with due dates and colors, kept on the tablet.", hidden: false },
+    Curated { pkg: "planify", name: "Planify", summary: "Projects and tasks", category: "Productivity", desktop: "io.github.alainm23.planify", about: "Projects, boards and lists of tasks, with dates and reminders.", hidden: false },
+    Curated { pkg: "papers", name: "Document Viewer", summary: "Read PDF files", category: "Books", desktop: "org.gnome.Papers", about: "Opens PDF documents with search, zoom and annotations.", hidden: false },
+    Curated { pkg: "rnote", name: "Rnote", summary: "Draw and write by hand", category: "Creative", desktop: "com.github.flxzt.rnote", about: "An endless canvas for handwritten notes, sketches and whiteboards, with shapes and layers.", hidden: false },
+    Curated { pkg: "xournalpp", name: "Xournal++", summary: "Handwritten notes on PDFs", category: "Creative", desktop: "com.github.xournalpp.xournalpp", about: "Write by hand on pages and on PDF files, then save them as PDF.", hidden: false },
+    Curated { pkg: "drawing", name: "Drawing", summary: "A simple paint app", category: "Creative", desktop: "com.github.maoschanz.drawing", about: "Draw and edit pictures: pencil, shapes, text, crop and rotate. Good for screenshots.", hidden: false },
+    Curated { pkg: "pinta", name: "Pinta", summary: "Edit pictures", category: "Creative", desktop: "com.github.PintaProject.Pinta", about: "Layers, effects and adjustments for photos and drawings.", hidden: false },
+    Curated { pkg: "gcolor3", name: "Color Picker", summary: "Pick and save colors", category: "Creative", desktop: "nl.hjdskes.gcolor3", about: "Choose colors and keep a palette of them, with their codes.", hidden: false },
+    Curated { pkg: "font-manager", name: "Font Manager", summary: "See and manage fonts", category: "Creative", desktop: "org.gnome.FontManager", about: "Preview every font on the tablet, compare them and add new ones.", hidden: false },
+    Curated { pkg: "apostrophe", name: "Apostrophe", summary: "Write in Markdown", category: "Productivity", desktop: "org.gnome.gitlab.somas.Apostrophe", about: "A calm Markdown editor with a live preview and export to PDF and HTML.", hidden: false },
+    Curated { pkg: "decoder", name: "Decoder", summary: "Make and scan QR codes", category: "Tools", desktop: "com.belmoussaoui.Decoder", about: "Turns text and links into QR codes, and reads QR codes from pictures.", hidden: false },
+    Curated { pkg: "pdfarranger", name: "PDF Arranger", summary: "Merge and split PDFs", category: "Productivity", desktop: "com.github.jeromerobert.pdfarranger", about: "Join PDF files, split them, turn and reorder their pages.", hidden: false },
+    Curated { pkg: "curtail", name: "Curtail", summary: "Make pictures smaller", category: "Creative", desktop: "com.github.huluti.Curtail", about: "Compresses PNG, JPEG and WebP pictures, keeping them looking the same.", hidden: false },
+    Curated { pkg: "metadata-cleaner", name: "Metadata Cleaner", summary: "See and remove file details", category: "Tools", desktop: "fr.romainvigier.MetadataCleaner", about: "Shows the hidden details in pictures and documents (place, device, author) and removes them.", hidden: false },
+    Curated { pkg: "obfuscate", name: "Obfuscate", summary: "Hide parts of a picture", category: "Creative", desktop: "com.belmoussaoui.Obfuscate", about: "Blur or cover names, numbers and faces in a screenshot before you share it.", hidden: false },
+    Curated { pkg: "kooha", name: "Kooha", summary: "Record the screen", category: "Video", desktop: "io.github.seadve.Kooha", about: "Records the screen to a video file, with or without sound.", hidden: false },
+    Curated { pkg: "baobab", name: "Disk Usage", summary: "See what fills your storage", category: "System", desktop: "org.gnome.baobab", about: "A map of your folders by size, to find what takes the space.", hidden: false },
+    Curated { pkg: "resources", name: "Resources", summary: "Processes, memory and more", category: "System", desktop: "net.nokyan.Resources", about: "Processor, memory, storage and every running program, with graphs.", hidden: false },
+    Curated { pkg: "gnome-disk-utility", name: "Disks", summary: "Storage, partitions and SD cards", category: "System", desktop: "org.gnome.DiskUtility", about: "Shows every disk and partition, checks them and formats SD cards and USB sticks.", hidden: false },
+    Curated { pkg: "wike", name: "Wike", summary: "Read Wikipedia", category: "Books", desktop: "com.github.hugolabe.Wike", about: "Wikipedia in many languages, with bookmarks and history.", hidden: false },
     Curated { pkg: "gnome-mines", name: "Mines", summary: "Clear the field, mind the mines", category: "Games", desktop: "org.gnome.Mines", about: "The puzzle of the hidden mines, in small, medium and large fields.", hidden: true },
 ];
 
@@ -48,7 +74,13 @@ pub fn by_id(id: &str) -> Option<&'static Curated> {
 }
 
 fn desktop_path(c: &Curated) -> PathBuf {
-    PathBuf::from(format!("/usr/share/applications/{}.desktop", c.desktop))
+    let p = PathBuf::from(format!("/usr/share/applications/{}.desktop", c.desktop));
+    if p.exists() {
+        return p;
+    }
+    // a package may name its desktop file differently in a newer version:
+    // the one it brought, from the package list
+    repo_desktop(c.pkg).map(|d| PathBuf::from(format!("/usr/share/applications/{d}.desktop"))).filter(|p| p.exists()).unwrap_or(p)
 }
 
 pub fn installed(c: &Curated) -> bool {

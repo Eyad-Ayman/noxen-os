@@ -129,6 +129,199 @@ fn monitor_rows() -> Vec<SRow> {
     v
 }
 
+// ---- NOXEN Advanced Lab ----
+
+thread_local! {
+    /// status bar extras chosen (RAM, heat, network) and the memory warning
+    static LAB_FLAGS: std::cell::Cell<(bool, bool, bool, bool)> = const { std::cell::Cell::new((false, false, false, true)) };
+    static LAB_TICK: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+static PING: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// The Lab's own prefs: Restore defaults turns all of these off
+const LAB_PREFS: [&str; 6] = ["sb_pct", "sb_ram", "sb_temp", "sb_net", "lab_extradim", "extradim"];
+
+/// The Lab's choices on screen (at start and after each change)
+pub fn lab_apply(ui: &AppWindow, st: &State) {
+    let p = |k: &str| st.store.data.prefs.get(k).map(|v| v == "1").unwrap_or(false);
+    let sys = ui.global::<Sys>();
+    sys.set_sb_pct(p("sb_pct"));
+    let lvl: f32 = st.store.data.prefs.get("extradim").and_then(|v| v.parse().ok()).unwrap_or(0.4);
+    sys.set_dim_alpha(if p("lab_extradim") { 0.15 + 0.5 * lvl.clamp(0.0, 1.0) } else { 0.0 });
+    let flags = (p("sb_ram"), p("sb_temp"), p("sb_net"), st.store.data.prefs.get("lab_psi").map(|v| v != "0").unwrap_or(true));
+    LAB_FLAGS.with(|f| f.set(flags));
+    if !(flags.0 || flags.1 || flags.2) {
+        sys.set_sb_extra("".into());
+    }
+}
+
+/// Every second with the screen on (the shell's clock tick)
+pub fn lab_tick(ui: &AppWindow) {
+    let n = LAB_TICK.with(|t| {
+        let n = t.get().wrapping_add(1);
+        t.set(n);
+        n
+    });
+    let (ram, temp, net, psi) = LAB_FLAGS.with(|f| f.get());
+    if (ram || temp || net) && n % 2 == 0 {
+        ui.global::<Sys>().set_sb_extra(crate::lab::status_text(ram, temp, net).into());
+    }
+    if n % 60 == 1 {
+        crate::lab::note_memory();
+    }
+    if psi && n % 15 == 7 && crate::lab::psi_alert() {
+        if let Some(st) = shared() {
+            if let Ok(mut st) = st.try_borrow_mut() {
+                crate::controller::post(ui, &mut st, "settings", "Memory is running short", "Apps are waiting for memory. Close the ones you are not using", crate::feedback::Sound::Notification);
+            }
+        }
+    }
+}
+
+fn lab_rows(i: &Icons<'_>) -> Vec<SRow> {
+    vec![
+        note("Pro settings for this tablet. Only what its kernel and drivers really support is here, and Restore defaults at the bottom puts the Lab's changes back"),
+        nav("nav:lab_perf", "Performance Engine", "Speed modes, memory, start time, a report", i.get_chip_f()),
+        nav("nav:lab_visual", "Visual Engine", "Animations, contrast, Extra dim, display", i.get_palette_f()),
+        nav("nav:lab_ui", "System UI Mods", "Status bar extras, gestures, lock screen", i.get_tune_f()),
+        nav("nav:lab_kernel", "Kernel Controls", "Processor governor, storage scheduler, RAM swap", i.get_code_f()),
+        nav("nav:lab_hw", "Hardware Controls", "Sensors, display, audio, USB, network", i.get_devices_f()),
+        nav("nav:lab_sec", "Privacy & Security", "Protection status of the tablet", i.get_security_f()),
+        nav("nav:lab_dev", "Developer Tools", "Processes, services, crashes, logs", i.get_dashboard_f()),
+        h("Recovery"),
+        nav("nav:health", "Safe mode and health check", if crate::care::safe_mode() { "Safe mode is on" } else { "If something goes wrong" }, i.get_shield_f()),
+        act("act:labreset", "Restore defaults", "Turns off the status bar extras and Extra dim, and puts the processor and storage back as the speed mode sets them", i.get_restart()),
+    ]
+}
+
+fn lab_perf_rows(st: &State, i: &Icons<'_>) -> Vec<SRow> {
+    let mode = std::fs::read_to_string(std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default().join(".config/cheip/speed-mode")).or_else(|_| std::fs::read_to_string("/var/lib/cheip/speed-mode")).unwrap_or_default();
+    let mode = match mode.trim() { "turbo" => "Turbo", "saver" => "Battery Saver", "lite" => "Ultra Lite", _ => "Balanced" };
+    let mut v = vec![
+        h("Profiles"),
+        nav("nav:speed", "Speed mode", mode, i.get_bolt_f()),
+        h("Memory"),
+        val("", "Memory pressure", &match crate::lab::psi_memory() { Some(p) if p >= 10.0 => format!("High: apps waited {p:.0}% of the last 10 seconds"), Some(p) => format!("Low ({p:.1}%)"), None => "Not reported by this kernel".into() }),
+        val("", "Memory use history", &match crate::lab::memory_history() { Some((lo, avg, hi, n)) => format!("{lo}% to {hi}%, {avg}% on average, over {n} min"), None => "Measured once a minute with the screen on".into() }),
+        sw("p:lab_psi", "Warn when memory runs short", "A notification when apps keep waiting for memory", pb(st, "lab_psi", true)),
+        h("Start"),
+        val("", "Start time", &crate::lab::boot_seconds().map(|s| format!("{s} s from power on to the interface")).unwrap_or_else(|| "Measured at the next start".into())),
+        h("Optimization report"),
+    ];
+    let saver = mode == "Battery Saver";
+    for (lvl, t) in crate::lab::optimization_report(saver, mode == "Ultra Lite") {
+        v.push(val("", ["Good", "Tip", "Fix"][lvl.min(2) as usize], &t));
+    }
+    v.push(nav("nav:monitor", "System Monitor", "Live processor, memory and temperature", i.get_dashboard_f()));
+    v
+}
+
+fn lab_kernel_rows() -> Vec<SRow> {
+    let mut v = vec![h("Processor governor")];
+    let (govs, cur) = crate::lab::governors();
+    if govs.is_empty() {
+        v.push(off("Processor governor", "This kernel offers no choice"));
+    }
+    for g in &govs {
+        v.push(radio(&format!("gov:{g}"), match g.as_str() { "schedutil" => "schedutil: follows the work", "ondemand" => "ondemand: speeds up under load", "performance" => "performance: always the top speed", "powersave" => "powersave: always the lowest speed", _ => g }, *g == cur));
+    }
+    v.push(note("Until the next restart or speed mode change: the speed mode chooses it again"));
+    v.push(h("Storage scheduler"));
+    let (ios, cur) = crate::lab::io_scheds();
+    for g in &ios {
+        v.push(radio(&format!("io:{g}"), match g.as_str() { "none" => "none: straight to the storage (fastest on flash)", "mq-deadline" => "mq-deadline: no request waits too long", "kyber" => "kyber: keeps reads quick", "bfq" => "bfq: fair between apps", _ => g }, *g == cur));
+    }
+    if ios.is_empty() {
+        v.push(off("Storage scheduler", "Not offered by this kernel"));
+    }
+    v.push(h("RAM swap (ZRAM)"));
+    v.push(nav("nav:system", "RAM swap size", "In Settings, System, Memory", "".into()));
+    v.push(h("Kernel"));
+    for (k, t) in crate::lab::kernel_info() {
+        if !t.is_empty() {
+            v.push(val("", k, &t));
+        }
+    }
+    v.push(h("Partitions"));
+    for (n, mb, m) in crate::lab::partitions() {
+        if mb >= 16 || !m.is_empty() {
+            v.push(val("", &n, &format!("{}{}", crate::care::gb(mb), if m.is_empty() { String::new() } else { format!(" · {m}") })));
+        }
+    }
+    v.push(note("Read only: partitions are never changed from here"));
+    v
+}
+
+fn lab_hw_rows(i: &Icons<'_>) -> Vec<SRow> {
+    let mut v = vec![h("Sensors")];
+    let sens = crate::lab::sensors();
+    if sens.is_empty() {
+        v.push(val("", "No sensors found", ""));
+    }
+    for (n, r) in sens {
+        v.push(val("", &n, &r));
+    }
+    v.push(h("Display"));
+    for (n, r) in crate::lab::display_info() {
+        v.push(val("", &n, &r));
+    }
+    v.push(h("Audio"));
+    let cards = crate::lab::audio_cards();
+    if cards.is_empty() {
+        v.push(val("", "No sound card found", ""));
+    }
+    for c in cards {
+        v.push(val("", &c, ""));
+    }
+    v.push(h("USB"));
+    for d in crate::lab::usb_devices() {
+        v.push(val("", &d, ""));
+    }
+    v.push(nav("nav:devices", "Connected devices", "Bluetooth, USB mode, screen cast", i.get_devices_f()));
+    v.push(h("Network"));
+    for (n, r) in crate::lab::net_info() {
+        v.push(val("", &n, &r));
+    }
+    let ping = PING.lock().map(|p| p.clone()).unwrap_or_default();
+    v.push(act("act:ping", "Test the connection", if ping.is_empty() { "Four pings to the router: delay and loss" } else { &ping }, i.get_wifi_f()));
+    v
+}
+
+fn lab_sec_rows(st: &State, i: &Icons<'_>) -> Vec<SRow> {
+    let mut v = vec![h("Protection status")];
+    for (t, lvl, d) in crate::lab::security(lock_type(st)) {
+        v.push(val("", t, &format!("{}: {d}", ["OK", "Note", "Risk"][lvl.min(2) as usize])));
+    }
+    v.push(nav("nav:security", "Security & privacy", "Screen lock, saved passwords", i.get_security_f()));
+    v.push(nav("nav:backup", "Backup & restore", "Every file checked before it is restored", i.get_backup_f()));
+    v.push(note("No account, no ads, no tracking: nothing about you leaves the tablet"));
+    v
+}
+
+fn lab_dev_rows(i: &Icons<'_>) -> Vec<SRow> {
+    let mut v = vec![h("Biggest processes")];
+    for (n, pid, mb) in crate::lab::processes(12) {
+        v.push(val("", &n, &format!("{mb} MB · pid {pid}")));
+    }
+    v.push(h("Services running"));
+    let sv = crate::lab::services();
+    v.push(val("", &format!("{} services", sv.len()), &sv.join(", ")));
+    v.push(h("Crashes"));
+    let (n, last) = crate::lab::crashes();
+    v.push(val("", "Interface crashes in the log", &if n == 0 { "None".to_string() } else { format!("{n}. Last: {last}") }));
+    v.push(h("System properties"));
+    for (k, t) in crate::lab::properties() {
+        v.push(val("", k, &t));
+    }
+    v.push(h("Recent log"));
+    for l in crate::lab::log_tail(15) {
+        v.push(note(&l));
+    }
+    v.push(act("act:report", "Save a diagnostic report", "Checks and the last log lines, private details taken out", i.get_doc_f()));
+    v.push(nav("nav:developer", "Developer options", "", i.get_code_f()));
+    v
+}
+
 fn health_rows(i: &Icons<'_>) -> Vec<SRow> {
     let mut v = vec![h("Checks")];
     for c in crate::care::checks() {
@@ -969,6 +1162,38 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
             sw("p:contrast", "High contrast", "Text at full strength, clearer lines and secondary text", pb(st, "contrast", false)),
         ]),
         "monitor" => ("System Monitor".into(), monitor_rows()),
+        "lab" => ("NOXEN Advanced Lab".into(), lab_rows(&i)),
+        "lab_perf" => ("Performance Engine".into(), lab_perf_rows(st, &i)),
+        "lab_visual" => ("Visual Engine".into(), vec![
+            h("Motion"),
+            sw("p:noanim", "Remove animations", "Instant transitions, lighter on the processor", pb(st, "noanim", false)),
+            nav("nav:speed", "Visual effects kill switch", "Ultra Lite: no blur, no wallpaper picture, the lightest drawing", i.get_bolt_f()),
+            h("Readability"),
+            sw("p:contrast", "High contrast", "Text at full strength, clearer lines", pb(st, "contrast", false)),
+            sw("p:lab_extradim", "Extra dim", "Darker than the lowest brightness, for reading at night", pb(st, "lab_extradim", false)),
+            sl("sl:extradim", "Extra dim strength", st.store.data.prefs.get("extradim").and_then(|v| v.parse().ok()).unwrap_or(0.4)),
+            nav("nav:nightlight", "Night Light and reading", &night_label(st), i.get_nightlight_f()),
+            h("Display"),
+            nav("nav:display", "Display size, timeout, frame rate", "", i.get_brightness_f()),
+            nav("nav:style", "Accent color, OLED black, icon shape, corners", "", i.get_palette_f()),
+            off("Grayscale and saturation", "Needs a colour filter in the display driver, which this tablet's does not have"),
+        ]),
+        "lab_ui" => ("System UI Mods".into(), vec![
+            h("Status bar"),
+            sw("p:sb_pct", "Battery percentage", "The number beside the battery", pb(st, "sb_pct", false)),
+            sw("p:sb_ram", "Memory in use", "RAM used, as a percentage", pb(st, "sb_ram", false)),
+            sw("p:sb_temp", "Processor temperature", "The hottest part, in °C", pb(st, "sb_temp", false)),
+            sw("p:sb_net", "Network speed", "Download and upload together, per second", pb(st, "sb_net", false)),
+            note("Read every 2 seconds while the screen is on, never with it off"),
+            h("More"),
+            nav("nav:gestures", "Gestures and power button", "", i.get_gesture_f()),
+            nav("nav:lockscreen", "Lock screen shortcuts and clock", "", i.get_lock_f()),
+            nav("nav:multitask", "Navigation and windows", "", i.get_tabs_f()),
+        ]),
+        "lab_kernel" => ("Kernel Controls".into(), lab_kernel_rows()),
+        "lab_hw" => ("Hardware Controls".into(), lab_hw_rows(&i)),
+        "lab_sec" => ("Privacy & Security".into(), lab_sec_rows(st, &i)),
+        "lab_dev" => ("Developer Tools".into(), lab_dev_rows(&i)),
         "health" => ("Health check".into(), health_rows(&i)),
         "backup" => ("Backup & restore".into(), backup_rows(&i)),
         "focus" => ("Focus session".into(), focus_rows(&i)),
@@ -1011,6 +1236,8 @@ fn build(ui: &AppWindow, st: &State, page: &str) -> (String, Vec<SRow>) {
                 nav("nav:keyboard", "Keyboard", "Vibration, key popup", i.get_keyboard_f()),
                 nav("nav:datetime", "Date & time", &ui.global::<Settings>().get_timezone(), i.get_clock_f()),
                 nav("nav:update", "System update", "", i.get_update_f()),
+                h("For advanced users"),
+                nav("nav:lab", "NOXEN Advanced Lab", "Performance, kernel, hardware, status bar, developer tools", i.get_tune_f()),
                 // NOXEN care
                 h("Care & recovery"),
                 nav("nav:monitor", "System Monitor", "Processor, memory, storage, temperature", i.get_dashboard_f()),
@@ -1416,7 +1643,9 @@ pub fn push_page(ui: &AppWindow, st: &State, page: &str) {
 }
 
 /// Pages made of generated rows: their rows are searched one by one
-const GEN_PAGES: [&str; 23] = ["themes", "multitask", "speed", "network", "devices", "apps", "notifications", "display", "nightlight", "security", "lockscreen", "location", "system", "gestures", "datetime", "reset", "developer", "about", "a11y", "health", "backup", "focus", "monitor"];
+// (the Lab pages that read processes, logs or the network are found by
+// their titles on the Lab page: built on every letter typed they would lag)
+const GEN_PAGES: [&str; 27] = ["lab", "lab_visual", "lab_ui", "lab_kernel", "themes", "multitask", "speed", "network", "devices", "apps", "notifications", "display", "nightlight", "security", "lockscreen", "location", "system", "gestures", "datetime", "reset", "developer", "about", "a11y", "health", "backup", "focus", "monitor"];
 /// Hand-made pages: searched by title and these words
 const CUSTOM_INDEX: [(&str, &str, &str); 12] = [
     ("wifi", "Wi-Fi", "internet wireless network password connect"),
@@ -1812,6 +2041,50 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                     })
                 });
             }
+        } else if let Some(g) = key.strip_prefix("gov:") {
+            if s.live && !busy_now() {
+                let g = g.to_string();
+                busy_while(&key, move || {
+                    sys::helper(&["governor", &g]);
+                });
+            }
+        } else if let Some(g) = key.strip_prefix("io:") {
+            if s.live && !busy_now() {
+                let g = g.to_string();
+                busy_while(&key, move || {
+                    sys::helper(&["iosched", &g]);
+                });
+            }
+        } else if key == "act:ping" {
+            if s.live && !busy_now() {
+                busy_then("act:ping", || {
+                    let r = crate::lab::ping_router();
+                    if let Ok(mut p) = PING.lock() {
+                        *p = r;
+                    }
+                    None
+                });
+            }
+        } else if key == "act:labreset" {
+            for k in LAB_PREFS {
+                s.store.data.prefs.remove(k);
+            }
+            s.store.data.prefs.remove("lab_psi");
+            s.store.save();
+            lab_apply(&ui, &s);
+            if s.live {
+                // the speed mode sets the governor again; the storage back to none
+                let mode = std::fs::read_to_string("/var/lib/cheip/speed-mode").unwrap_or_default().trim().to_string();
+                let mode = if mode.is_empty() { "balanced".to_string() } else { mode };
+                busy_then("act:labreset", move || {
+                    sys::helper(&["speed", &mode]);
+                    sys::helper(&["iosched", "none"]);
+                    Some("Advanced Lab back to defaults".to_string())
+                });
+            } else {
+                toast(&ui, "Advanced Lab back to defaults");
+                show(&ui, &s);
+            }
         } else if key == "act:report" {
             if s.live && !busy_now() {
                 busy_then("act:report", || {
@@ -2168,6 +2441,9 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                 if k == "contrast" {
                     crate::style::set_contrast(&ui, on);
                 }
+                if k.starts_with("sb_") || k == "lab_extradim" || k == "lab_psi" {
+                    lab_apply(&ui, &s);
+                }
                 if k.starts_with("nx_") {
                     drop(s);
                     crate::wm::pref_changed(&ui, k, on);
@@ -2242,6 +2518,16 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                 ui.global::<Sys>().invoke_set_display_size(step);
             }
             refresh(&ui);
+            return;
+        }
+        if key.as_str() == "sl:extradim" {
+            if let Some(st) = crate::controller::shared() {
+                if let Ok(mut st) = st.try_borrow_mut() {
+                    st.store.data.prefs.insert("extradim".into(), format!("{v:.2}"));
+                    st.store.save();
+                    lab_apply(&ui, &st);
+                }
+            }
             return;
         }
         if key.as_str() == "sl:nightlevel" {

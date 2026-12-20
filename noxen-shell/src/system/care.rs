@@ -166,6 +166,22 @@ fn battery_dir() -> Option<PathBuf> {
     std::fs::read_dir("/sys/class/power_supply").ok()?.flatten().map(|e| e.path()).find(|p| read(p.join("type")).trim() == "Battery")
 }
 
+/// The hottest thermal zone, °C
+pub fn sample_temp() -> Option<f32> {
+    let mut temp_max: Option<f32> = None;
+    if let Ok(rd) = std::fs::read_dir("/sys/class/thermal") {
+        for e in rd.flatten() {
+            if let Ok(v) = read(e.path().join("temp")).trim().parse::<f32>() {
+                let c = if v > 1000.0 { v / 1000.0 } else { v };
+                if c > 0.0 && c < 150.0 {
+                    temp_max = Some(temp_max.map_or(c, |t: f32| t.max(c)));
+                }
+            }
+        }
+    }
+    temp_max
+}
+
 pub fn sample() -> Snap {
     // two readings a moment apart (a page built twice) say nothing: the
     // load is taken over at least half a second of all cores
@@ -188,17 +204,7 @@ pub fn sample() -> Snap {
     let (df, dt) = disk("/");
     let h = home();
     let (hf, ht) = disk(&h.to_string_lossy());
-    let mut temp_max: Option<f32> = None;
-    if let Ok(rd) = std::fs::read_dir("/sys/class/thermal") {
-        for e in rd.flatten() {
-            if let Ok(v) = read(e.path().join("temp")).trim().parse::<f32>() {
-                let c = if v > 1000.0 { v / 1000.0 } else { v };
-                if c > 0.0 && c < 150.0 {
-                    temp_max = Some(temp_max.map_or(c, |t: f32| t.max(c)));
-                }
-            }
-        }
-    }
+    let temp_max = sample_temp();
     let bd = battery_dir();
     let bread = |f: &str| bd.as_ref().map(|d| read(d.join(f)).trim().to_string()).unwrap_or_default();
     let cores_online = (0..16).filter(|i| Path::new(&format!("/sys/devices/system/cpu/cpu{i}")).exists() && read(format!("/sys/devices/system/cpu/cpu{i}/online")).trim() != "0").count().max(1);

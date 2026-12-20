@@ -4434,6 +4434,7 @@ pub fn wire(ui: &AppWindow, store: Store, now: NaiveDateTime, live: bool) -> Sha
         if s.store.data.prefs.get("contrast").map(|v| v == "1").unwrap_or(false) {
             crate::style::set_contrast(ui, true);
         }
+        crate::ctl_settings::lab_apply(ui, &s);
         ui.global::<Style>().set_labels(s.store.data.prefs.get("labels").map(|v| v == "1").unwrap_or(false));
         // Battery Saver as the system left it (it survives a reboot)
         let saver = s.live && sys::saver_on();
@@ -4585,6 +4586,11 @@ pub fn start_timers(ui: &AppWindow, st: &Shared) -> Vec<slint::Timer> {
                 }
             }
             push_clock(&ui, Local::now().naive_local());
+            // Advanced Lab: the status bar extras every 2 s, memory once a
+            // minute (screen on only: the off tick returned above)
+            if !ui.global::<Shell>().get_screen_off() {
+                crate::ctl_settings::lab_tick(&ui);
+            }
             // Night Light on its schedule: checked every 30 s
             thread_local! { static NL: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
             if NL.with(|t| { let n = t.get().wrapping_add(1); t.set(n); n % 30 == 1 }) {

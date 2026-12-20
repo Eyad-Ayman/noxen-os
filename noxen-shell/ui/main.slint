@@ -1120,6 +1120,10 @@ export component AppWindow inherits Window {
         background: #ffa64d.with-alpha(Sys.night-alpha);
         animate background { duration: 1200ms; easing: Theme.ease; }
     }
+    // Extra dim: darker than the lowest brightness, touches go through
+    if Sys.dim-alpha > 0.001 && !Shell.capturing: Rectangle {
+        background: #000000.with-alpha(Sys.dim-alpha);
+    }
     // Rounded screen corners: four black quarter rounds over everything
     // (touches go through), like a newer tablet's screen
     if Wm.corners > 0px: Rectangle {

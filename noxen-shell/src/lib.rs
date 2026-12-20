@@ -70,6 +70,7 @@ pub mod bat_learn;
 // NOXEN: System Monitor, health check, Safe mode, backup, report
 #[path = "system/care.rs"]
 pub mod care;
+pub mod lab;
 #[path = "system/ctl_audio.rs"]
 pub mod ctl_audio;
 #[path = "system/sensorproxy.rs"]

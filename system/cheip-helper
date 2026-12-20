@@ -1371,6 +1371,19 @@ PY
 		sync; umount "$m"
 		setsid sh -c 'sleep 2; reboot' >/dev/null 2>&1 &
 		;;
+	iosched)
+		# Advanced Lab: the storage scheduler, only one the kernel lists for
+		# the internal storage (until the next start)
+		case "${2:-}" in
+			none|mq-deadline|kyber|bfq) ;;
+			*) echo "iosched: none|mq-deadline|kyber|bfq" >&2; exit 2 ;;
+		esac
+		for q in /sys/block/mmcblk*/queue/scheduler /sys/block/sd*/queue/scheduler; do
+			[ -w "$q" ] || continue
+			case "$q" in *boot*|*rpmb*) continue ;; esac
+			grep -qw "$2" "$q" && echo "$2" > "$q" || true
+		done
+		;;
 	power)
 		# Boot files right before any restart (an update may have regenerated
 		# them), but never in the way of the restart itself: 0.6.16 hung here

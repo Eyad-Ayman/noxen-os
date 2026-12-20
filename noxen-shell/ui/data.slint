@@ -229,6 +229,12 @@ export global Sys {
     in-out property <bool> touch-vib: true;
     // Night Light: strength of the amber layer over everything (0 = off)
     in property <float> night-alpha: 0;
+    // Advanced Lab: Extra dim (a black layer, darker than the lowest
+    // brightness), the status bar extras (RAM, heat, network speed as one
+    // short text) and the battery percentage there
+    in property <float> dim-alpha: 0;
+    in property <string> sb-extra: "";
+    in property <bool> sb-pct: false;
     // Suoni: 0 squillo, 1 vibrazione, 2 silenzioso
     in-out property <int> ringer: 0;
     in-out property <int> ringtone: 0;

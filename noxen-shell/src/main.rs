@@ -42,6 +42,7 @@ fn main() -> Result<(), slint::PlatformError> {
     // NOXEN boot health: a crash loop (3 starts in 3 minutes) or the switch
     // in Settings starts the interface in Safe mode
     let safe = noxen_shell::care::note_start();
+    noxen_shell::lab::note_boot();
     // NOXEN: redraw only what changed (a clock tick no longer repaints the
     // whole wallpaper). ~/.config/cheip/no-partial turns it off, Safe mode too
     #[cfg(feature = "native")]
