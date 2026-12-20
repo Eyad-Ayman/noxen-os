@@ -2,32 +2,70 @@
 # One-time move from the system NOXEN OS grew out of (its files used the
 # old name "cheip"). Runs as root from the package's post-install and
 # post-upgrade; does nothing once done or on a fresh install.
-# Settings, data and services keep working under the new names.
+# Settings, data, the USERDATA folders and the services keep working under
+# the new names; the old USERDATA names stay as links, so a boot image that
+# still names them (kernel command line) finds everything.
 OLD=cheip
 DONE=/var/lib/noxen/migrated
 [ -e "$DONE" ] && exit 0
 mkdir -p /var/lib/noxen
 
-# system state: settings, backups, the shell's env file
-if [ -d "/var/lib/$OLD" ]; then
-	for e in "/var/lib/$OLD"/* "/var/lib/$OLD"/.[!.]*; do
-		[ -e "$e" ] || continue
-		n=$(basename "$e")
-		[ -e "/var/lib/noxen/$n" ] || mv "$e" "/var/lib/noxen/$n"
-	done
-	rmdir "/var/lib/$OLD" 2>/dev/null
-fi
-[ -f /var/lib/noxen/shell.env ] && sed -i "s/CHEIP_/NOXEN_/g" /var/lib/noxen/shell.env
-[ -d "/etc/$OLD" ] && [ ! -e /etc/noxen ] && mv "/etc/$OLD" /etc/noxen
+# move $1 to $2; when both are folders, move what $2 lacks, one entry at a time
+merge() {
+	if [ ! -e "$2" ] && [ ! -L "$2" ]; then
+		mv "$1" "$2"
+	elif [ -d "$1" ] && [ ! -L "$1" ] && [ -d "$2" ]; then
+		for e in "$1"/* "$1"/.[!.]*; do
+			[ -e "$e" ] || [ -L "$e" ] || continue
+			merge "$e" "$2/$(basename "$e")"
+		done
+		rmdir "$1" 2>/dev/null
+	fi
+	return 0
+}
 
-# every user's data (~/.local/share/<old>, ~/.config/<old>, ...)
-for H in /home/* /root; do
-	[ -d "$H" ] || continue
-	for d in .local/share .config .cache .local/state; do
-		if [ -d "$H/$d/$OLD" ] && [ ! -e "$H/$d/noxen" ]; then
-			mv "$H/$d/$OLD" "$H/$d/noxen"
+# system state: settings, backups, the shell's env file
+[ -d "/var/lib/$OLD" ] && merge "/var/lib/$OLD" /var/lib/noxen
+[ -f /var/lib/noxen/shell.env ] && sed -i "s/CHEIP_/NOXEN_/g" /var/lib/noxen/shell.env
+[ -d "/etc/$OLD" ] && merge "/etc/$OLD" /etc/noxen
+
+# USERDATA (swap, the folders moved off the system, firmware, Storage):
+# renamed on the same disk (instant, safe while in use), old name kept as a link
+m=/mnt/userdata
+if mountpoint -q $m 2>/dev/null; then
+	for n in swap root firmware storage; do
+		if [ -e "$m/$OLD-$n" ] && [ ! -L "$m/$OLD-$n" ] && [ ! -e "$m/noxen-$n" ]; then
+			# a swap file in use cannot be renamed: the new name links to it
+			mv "$m/$OLD-$n" "$m/noxen-$n" 2>/dev/null && ln -s "noxen-$n" "$m/$OLD-$n" ||
+				ln -s "$OLD-$n" "$m/noxen-$n"
 		fi
 	done
+	find "$m/noxen-root/" -maxdepth 4 -name ".$OLD-moved" 2>/dev/null | while read -r f; do
+		mv "$f" "${f%/*}/.noxen-moved"
+	done
+fi
+
+# every user's data: ~/.local/share/<old>*, ~/.config/<old>*, ... and the
+# home's Storage link
+for H in /home/* /root; do
+	[ -d "$H" ] || continue
+	for d in .local/share .config .cache .local/state .local/share/applications; do
+		for e in "$H/$d/$OLD"*; do
+			[ -e "$e" ] || continue
+			b=$(basename "$e")
+			merge "$e" "$H/$d/noxen${b#$OLD}"
+		done
+	done
+	# paths saved inside settings files (wallpaper, pictures, shortcuts)
+	for d in "$H/.local/share/noxen" "$H/.config/noxen" "$H/.local/share/applications"; do
+		[ -d "$d" ] || continue
+		find "$d" -maxdepth 2 -type f \( -name "*.json" -o -name "*.conf" -o -name "*.ini" -o -name "*.desktop" -o -name "*.txt" \) -size -2M \
+			-exec sed -i "s#\([/.]\)$OLD\([-/_]\)#\1noxen\2#g" {} + 2>/dev/null
+	done
+	l="$H/Storage"
+	if [ -L "$l" ] && readlink "$l" | grep -q "$OLD-storage"; then
+		ln -sfn "$(readlink "$l" | sed "s#$OLD-storage#noxen-storage#")" "$l"
+	fi
 done
 
 # services: the new ones in the runlevels the old ones were in
@@ -41,7 +79,9 @@ for s in shell bootcheck firmware usb; do
 done
 
 # updates come from the NOXEN OS repository only
+R=https://eyad-ayman.github.io/noxen-os/ota/stable
 sed -i "/$OLD-os\/ota/d; /${OLD}studio/d" /etc/apk/repositories 2>/dev/null
+grep -qxF "$R" /etc/apk/repositories 2>/dev/null || echo "$R" >> /etc/apk/repositories
 
 date > "$DONE"
 exit 0
