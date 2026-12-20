@@ -79,7 +79,11 @@ fn desktop_path(c: &Curated) -> PathBuf {
         return p;
     }
     // a package may name its desktop file differently in a newer version:
-    // the one it brought, from the package list
+    // the one it brought, from the package list (installed ones only: the
+    // lookup is a cached map, but most of the list is not installed)
+    if !installed_set().contains(c.pkg) {
+        return p;
+    }
     repo_desktop(c.pkg).map(|d| PathBuf::from(format!("/usr/share/applications/{d}.desktop"))).filter(|p| p.exists()).unwrap_or(p)
 }
 
@@ -392,19 +396,35 @@ pub fn installed_set() -> std::collections::HashSet<String> {
     v
 }
 
-/// The desktop file an installed package brought (its home screen entry)
+static DESKTOPS: std::sync::Mutex<Option<(Option<std::time::SystemTime>, std::collections::HashMap<String, String>)>> = std::sync::Mutex::new(None);
+
+/// The desktop file an installed package brought (its home screen entry).
+/// The package list is read once and again only when it changes: read for
+/// every app on every refresh it held the interface for seconds after a tap
+/// (perf, 20/12/2026)
 pub fn repo_desktop(pkg: &str) -> Option<String> {
-    let text = std::fs::read_to_string("/lib/apk/db/installed").ok()?;
-    let rec = text.split("\n\n").find(|r| r.lines().any(|l| l == format!("P:{pkg}")))?;
-    let mut dir = "";
-    for l in rec.lines() {
-        if let Some(d) = l.strip_prefix("F:") {
-            dir = d;
-        } else if let Some(f) = l.strip_prefix("R:") {
-            if dir == "usr/share/applications" && f.ends_with(".desktop") {
-                return Some(f.trim_end_matches(".desktop").to_string());
+    let db = Path::new("/lib/apk/db/installed");
+    let m = std::fs::metadata(db).and_then(|m| m.modified()).ok();
+    let mut g = DESKTOPS.lock().unwrap_or_else(|e| e.into_inner());
+    if g.as_ref().map(|(s, _)| *s != m).unwrap_or(true) {
+        let text = std::fs::read_to_string(db).unwrap_or_default();
+        let mut map = std::collections::HashMap::new();
+        for rec in text.split("\n\n") {
+            let mut name = "";
+            let mut dir = "";
+            for l in rec.lines() {
+                if let Some(p) = l.strip_prefix("P:") {
+                    name = p;
+                } else if let Some(d) = l.strip_prefix("F:") {
+                    dir = d;
+                } else if let Some(f) = l.strip_prefix("R:") {
+                    if dir == "usr/share/applications" && f.ends_with(".desktop") && !name.is_empty() {
+                        map.entry(name.to_string()).or_insert_with(|| f.trim_end_matches(".desktop").to_string());
+                    }
+                }
             }
         }
+        *g = Some((m, map));
     }
-    None
+    g.as_ref().and_then(|(_, map)| map.get(pkg).cloned())
 }
