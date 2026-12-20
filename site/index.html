@@ -1,170 +1,410 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NOXEN OS: a fast Linux system for the Galaxy Tab A 10.1</title>
-<meta name="description" content="NOXEN OS turns the Samsung Galaxy Tab A 10.1 (SM-T585) into a fast Linux tablet: 60 fps interface, Linux and Android apps, signed OTA updates and an Advanced Lab.">
+<meta name="description" content="NOXEN OS turns the Samsung Galaxy Tab A 10.1 (SM-T585) into a fast Linux tablet: its own 60 fps interface on the GPU, Linux, Android and Windows apps, Screen Cast, and signed updates over the air.">
+<meta name="theme-color" content="#07080d">
+<meta property="og:title" content="NOXEN OS">
+<meta property="og:description" content="A fast Linux system with its own interface for the Galaxy Tab A 10.1 (SM-T585).">
+<meta property="og:image" content="img/home.png">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
+<div class="bg" aria-hidden="true"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div><div class="grid"></div></div>
 
-<header class="nav">
-  <a class="brand" href="#"><img src="favicon.svg" alt="" width="28" height="28"> NOXEN OS</a>
-  <nav>
-    <a href="#features">Features</a>
-    <a href="#lab">Advanced Lab</a>
-    <a href="#ota">Updates</a>
-    <a href="#install">Install</a>
-    <a class="gh" href="https://github.com/Eyad-Ayman/noxen-os">GitHub</a>
-  </nav>
+<header class="nav" id="top">
+  <div class="wrap nav-in">
+    <a class="brand" href="#top"><svg class="logo"><use href="assets/icons.svg#logo"/></svg><span>NOXEN OS</span></a>
+    <nav class="links" id="links">
+      <a href="#features" data-i="nav.features">Features</a>
+      <a href="#speed" data-i="nav.speed">Speed</a>
+      <a href="#apps" data-i="nav.apps">Apps</a>
+      <a href="#lab" data-i="nav.lab">Advanced Lab</a>
+      <a href="#ota" data-i="nav.ota">Updates</a>
+      <a href="#install" data-i="nav.install">Install</a>
+      <a href="#faq" data-i="nav.faq">FAQ</a>
+    </nav>
+    <div class="nav-act">
+      <button class="lang" id="lang" type="button" aria-label="Language">العربية</button>
+      <a class="gh" href="https://github.com/Eyad-Ayman/noxen-os" aria-label="GitHub"><svg><use href="assets/icons.svg#github"/></svg></a>
+      <button class="burger" id="burger" type="button" aria-label="Menu"><svg><use href="assets/icons.svg#menu"/></svg></button>
+    </div>
+  </div>
 </header>
 
+<main>
 <section class="hero">
-  <div class="hero-text">
-    <p class="tag">For the Samsung Galaxy Tab A 10.1 (2016) LTE · SM-T585</p>
-    <h1>Your old tablet,<br><span class="grad">fast again.</span></h1>
-    <p class="lead">NOXEN OS is a light Linux system with its own interface. It runs at 60 fps on the tablet's GPU, installs Linux and Android apps, and updates itself over the air.</p>
-    <div class="cta">
-      <a class="btn primary" href="https://github.com/Eyad-Ayman/noxen-os/releases/latest">Download <span id="ver"></span></a>
-      <a class="btn" href="#install">How to install</a>
+  <div class="wrap hero-in">
+    <div class="hero-text">
+      <p class="pill"><span class="dot"></span><span data-i="hero.pill">For the Samsung Galaxy Tab A 10.1 (2016) LTE, SM-T585</span></p>
+      <h1 data-i="hero.title">Your old tablet,<br><span class="grad">fast again.</span></h1>
+      <p class="lead" data-i="hero.lead">NOXEN OS replaces the tablet's old Android with a light, modern Linux system and an interface written from scratch for this exact device. It runs at 60 frames per second on the GPU, installs Linux, Android and Windows apps, mirrors your phone or laptop, and updates itself over the air with signed packages.</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/Eyad-Ayman/noxen-os/releases/latest"><svg><use href="assets/icons.svg#download"/></svg><span data-i="hero.dl">Download</span><span class="ver" id="ver">1.0.0</span></a>
+        <a class="btn ghost" href="#install"><span data-i="hero.how">How to install</span><svg class="flip"><use href="assets/icons.svg#arrow"/></svg></a>
+      </div>
+      <ul class="hero-facts">
+        <li><svg><use href="assets/icons.svg#check"/></svg><span data-i="hero.f1">Free and open source, GPL-3.0</span></li>
+        <li><svg><use href="assets/icons.svg#check"/></svg><span data-i="hero.f2">No Google account, no tracking</span></li>
+        <li><svg><use href="assets/icons.svg#check"/></svg><span data-i="hero.f3">Updates without flashing again</span></li>
+      </ul>
     </div>
-    <ul class="facts">
-      <li><b>60</b><span>fps on the GPU</span></li>
-      <li><b>~15 s</b><span>from power to home</span></li>
-      <li><b>2 GB</b><span>RAM is plenty</span></li>
-    </ul>
-  </div>
-  <div class="hero-shot">
-    <div class="tablet"><img src="img/home.png" alt="NOXEN OS home screen" onerror="this.closest('.tablet').classList.add('empty')"></div>
+    <div class="hero-shot">
+      <div class="tablet"><div class="cam"></div><img src="img/home.png" alt="NOXEN OS home screen" width="1200" height="1920"></div>
+      <div class="glow"></div>
+    </div>
   </div>
 </section>
 
-<section id="features" class="section">
-  <h2>Everything a tablet needs</h2>
-  <p class="sub">Built from scratch for this device, so every part is quick and every button works.</p>
-  <div class="grid">
-    <article class="card">
-      <div class="ico">⚡</div>
-      <h3>Smooth at 60 fps</h3>
-      <p>The interface is drawn by the Mali-T830 GPU with Skia. A tuned memory allocator cut each frame from 19 ms to about 15 ms, and taps respond at once.</p>
-    </article>
-    <article class="card">
-      <div class="ico">🧩</div>
-      <h3>Linux and Android apps</h3>
-      <p>The Store has hand-picked Linux apps with pictures and one-tap install, plus any package from Alpine. Android apps run through Waydroid.</p>
-    </article>
-    <article class="card">
-      <div class="ico">📺</div>
-      <h3>Screen Cast</h3>
-      <p>Show your phone or computer on the tablet with AirPlay, Miracast or Android mirroring, all from one screen.</p>
-    </article>
-    <article class="card">
-      <div class="ico">🔄</div>
-      <h3>Signed OTA updates</h3>
-      <p>New versions arrive from NOXEN's own signed repository. You see what's new and choose when to install, on the stable or test channel.</p>
-    </article>
-    <article class="card">
-      <div class="ico">🛟</div>
-      <h3>Care tools</h3>
-      <p>Safe mode, a live Monitor, device Health, one-file Backup and Focus mode keep the tablet healthy and you in control.</p>
-    </article>
-    <article class="card">
-      <div class="ico">🔋</div>
-      <h3>Battery that lasts</h3>
-      <p>Battery Saver, Ultra Lite, a charge limit for older batteries, deep sleep, and a battery model that learns how you use it.</p>
-    </article>
-    <article class="card">
-      <div class="ico">🌙</div>
-      <h3>Easy on the eyes</h3>
-      <p>Light and dark themes, Night Light, Extra dim below the lowest brightness, and high contrast. Works upright and sideways.</p>
-    </article>
-    <article class="card">
-      <div class="ico">🌍</div>
-      <h3>Your language</h3>
-      <p>English, Arabic (right to left), Italian and Hungarian, switched from Settings.</p>
-    </article>
+<section class="stats">
+  <div class="wrap stats-in">
+    <div class="stat reveal"><b><span data-count="60">60</span></b><span data-i="st.fps">frames per second, drawn by the GPU</span></div>
+    <div class="stat reveal"><b><span data-count="15">15</span><small>ms</small></b><span data-i="st.frame">to draw a frame, down from 19 ms</span></div>
+    <div class="stat reveal"><b><span data-count="15">15</span><small>s</small></b><span data-i="st.boot">from the power button to the home screen</span></div>
+    <div class="stat reveal"><b><span data-count="17">17</span></b><span data-i="st.apps">apps built in, thousands more in the Store</span></div>
+    <div class="stat reveal"><b><span data-count="4">4</span></b><span data-i="st.lang">languages, Arabic right to left</span></div>
   </div>
 </section>
 
-<section class="section apps">
-  <h2>Apps included</h2>
-  <div class="chips">
-    <span>Browser</span><span>Files</span><span>Notes</span><span>Mail</span><span>Camera</span><span>Calendar</span><span>Clock</span><span>Calculator</span><span>Weather</span><span>Music</span><span>Maps · 3D navigation</span><span>Code editor</span><span>Terminal</span><span>Store</span><span>Screen Cast</span><span>Windows Apps</span><span>Settings</span>
-  </div>
-  <div class="shots" id="shots"></div>
-</section>
-
-<section id="lab" class="section lab">
-  <div class="lab-text">
-    <p class="tag">For people who like to tune</p>
-    <h2>NOXEN Advanced Lab</h2>
-    <p>A control center for the whole device. Every switch here really works on this tablet, and one tap brings everything back to the defaults.</p>
-  </div>
-  <div class="lab-grid">
-    <div><h4>Performance</h4><p>CPU governor, Saver and Ultra Lite modes</p></div>
-    <div><h4>Kernel</h4><p>I/O scheduler, kernel and partition info</p></div>
-    <div><h4>Visual</h4><p>Extra dim level, status bar extras: battery %, RAM, temperature, network</p></div>
-    <div><h4>Hardware</h4><p>Sensors, display, audio, USB devices, router ping</p></div>
-    <div><h4>Privacy &amp; security</h4><p>Lock type, SSH state, running services</p></div>
-    <div><h4>Developer tools</h4><p>Processes, services, live log, crashes, properties, memory history and pressure alerts</p></div>
+<section class="why">
+  <div class="wrap two">
+    <div class="reveal">
+      <p class="kicker" data-i="why.k">Why NOXEN OS</p>
+      <h2 data-i="why.t">A tablet Samsung stopped updating, made useful again</h2>
+    </div>
+    <div class="reveal prose">
+      <p data-i="why.p1">The Galaxy Tab A 10.1 came out in 2016 and stopped getting Android updates years ago. Today its apps are slow, its browser is out of date and its security patches are old. The hardware is still good: an 8-core Exynos 7870, a Mali-T830 GPU, a sharp 1920 by 1200 screen and a large battery.</p>
+      <p data-i="why.p2">NOXEN OS gives that hardware a current Linux kernel, a current system from postmarketOS and Alpine Linux, and an interface made only for it. Nothing is wasted on devices it will never run on. Every setting you see was tested on this tablet, and every button does something.</p>
+      <p data-i="why.p3">It is built and maintained by Eyad Ayman. Each release is built in the open by GitHub Actions from the source code in the repository, and signed before it reaches your tablet.</p>
+    </div>
   </div>
 </section>
 
-<section id="ota" class="section ota">
-  <h2>Updates over the air</h2>
-  <p class="sub">The tablet checks this site for new versions. Packages are signed with the NOXEN OS key, so it installs only updates from this project.</p>
-  <div class="ota-box">
-    <div><span class="label">Latest version</span><b id="ota-ver">checking…</b></div>
-    <div><span class="label">Repository</span><code>https://eyad-ayman.github.io/noxen-os/ota/stable</code></div>
-    <div><span class="label">Signing key</span><a href="ota/noxen-os.rsa.pub">noxen-os.rsa.pub</a></div>
+<section id="features" class="sec">
+  <div class="wrap">
+    <div class="head reveal">
+      <p class="kicker" data-i="ft.k">Features</p>
+      <h2 data-i="ft.t">Everything a tablet needs, and nothing it does not</h2>
+      <p class="sub" data-i="ft.s">Grouped by what you do with the tablet. Pick a group to see its features.</p>
+    </div>
+    <div class="tabs reveal" role="tablist" id="ftabs">
+      <button class="on" data-tab="ui" data-i="ft.g1">Interface</button>
+      <button data-tab="apps" data-i="ft.g2">Apps</button>
+      <button data-tab="conn" data-i="ft.g3">Connections</button>
+      <button data-tab="bat" data-i="ft.g4">Battery</button>
+      <button data-tab="sec" data-i="ft.g5">Privacy and security</button>
+      <button data-tab="care" data-i="ft.g6">Care</button>
+      <button data-tab="eyes" data-i="ft.g7">Display and comfort</button>
+    </div>
+
+    <div class="panel on" data-panel="ui">
+      <article class="card"><svg><use href="assets/icons.svg#gauge"/></svg><h3 data-i="f.ui1.t">60 fps on the GPU</h3><p data-i="f.ui1.p">The shell is drawn by the Mali-T830 with Skia on OpenGL ES and goes straight to the display (DRM/KMS), with no compositor in between. Scrolling, opening apps and dragging windows stay smooth.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#layers"/></svg><h3 data-i="f.ui2.t">Tablet mode and desktop mode</h3><p data-i="f.ui2.p">Full screen apps and gestures when you hold it, or resizable windows, a taskbar and a launcher when you add a keyboard and mouse. Switch at any time from Settings.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#hand"/></svg><h3 data-i="f.ui3.t">Gestures</h3><p data-i="f.ui3.p">Swipe up to go home, swipe up and hold for recent apps, swipe from the edge to go back, pull down for Controls and notifications.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#apps"/></svg><h3 data-i="f.ui4.t">Multitasking</h3><p data-i="f.ui4.p">Two apps side by side, floating windows and a recent apps view. Apps you leave are paused, not closed, so going back is instant.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#sliders"/></svg><h3 data-i="f.ui5.t">Controls</h3><p data-i="f.ui5.p">Wi-Fi, mobile data, brightness, volume, rotation lock, Night Light, Focus and the power modes in one panel, with media controls for whatever is playing.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#sparkle"/></svg><h3 data-i="f.ui6.t">Your style</h3><p data-i="f.ui6.p">Light and dark themes, eleven accent colors or one taken from the wallpaper, wallpapers, home screen widgets, and a lock screen with the clock and notifications.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#rotate"/></svg><h3 data-i="f.ui7.t">Upright and sideways</h3><p data-i="f.ui7.p">The accelerometer turns the whole interface, with a lock in Controls. Every screen is laid out for both directions.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#globe"/></svg><h3 data-i="f.ui8.t">Four languages</h3><p data-i="f.ui8.p">English, Arabic with a full right to left layout, Italian and Hungarian, switched from Settings.</p></article>
+    </div>
+
+    <div class="panel" data-panel="apps">
+      <article class="card"><svg><use href="assets/icons.svg#store"/></svg><h3 data-i="f.ap1.t">NOXEN Store</h3><p data-i="f.ap1.p">Hand-picked Android apps from F-Droid, light Linux apps chosen for touch, and the system apps you can remove and put back. Pictures, sizes and one-tap install.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#linux"/></svg><h3 data-i="f.ap2.t">Linux apps</h3><p data-i="f.ap2.p">Any package from Alpine Linux, installed with apk. Graphical apps open as windows next to the built-in ones and share the keyboard, the clipboard and the Share menu.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#android"/></svg><h3 data-i="f.ap3.t">Android apps</h3><p data-i="f.ap3.p">Android runs in a container with Waydroid. Install an APK from Files or from the Store; NOXEN reads it first and tells you whether it fits the tablet.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#window"/></svg><h3 data-i="f.ap4.t">Windows programs</h3><p data-i="f.ap4.p">Wine with Hangover in a small Debian box on the data partition. It is set up once from the app, after you agree to the download, and programs then open in windows like any other app.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#code"/></svg><h3 data-i="f.ap5.t">Code and Terminal</h3><p data-i="f.ap5.p">A code editor with a built-in terminal, projects in folders, and an optional assistant that explains errors and writes code with your own AI key. Nothing is sent until you ask.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#map"/></svg><h3 data-i="f.ap6.t">Maps with 3D guidance</h3><p data-i="f.ap6.p">Search places, plan a route and follow it in 3D: the road ahead seen from behind the car, buildings standing with their height, and spoken directions in your language.</p></article>
+    </div>
+
+    <div class="panel" data-panel="conn">
+      <article class="card"><svg><use href="assets/icons.svg#cast"/></svg><h3 data-i="f.cn1.t">Screen Cast</h3><p data-i="f.cn1.p">Show an Android phone, an iPhone, a Mac, a Windows PC or any laptop with Chrome on the tablet. The details are further down this page.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#wifi"/></svg><h3 data-i="f.cn2.t">Wi-Fi and mobile data</h3><p data-i="f.cn2.p">Wi-Fi with saved and hidden networks, and the LTE modem for mobile data. Any app can be kept off the network from Settings, Apps.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#usb"/></svg><h3 data-i="f.cn3.t">USB and devices</h3><p data-i="f.cn3.p">Keyboards, mice, flash drives and SD cards work when you plug them in. Settings, Devices shows everything that is connected.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#copy"/></svg><h3 data-i="f.cn4.t">Share menu</h3><p data-i="f.cn4.p">Send a link, a text or a file to Mail, to a chat app in Android, to Notes, or copy it, from any app.</p></article>
+    </div>
+
+    <div class="panel" data-panel="bat">
+      <article class="card"><svg><use href="assets/icons.svg#battery"/></svg><h3 data-i="f.bt1.t">Battery Saver and Ultra Lite</h3><p data-i="f.bt1.p">Saver lowers the CPU limits and stops background work. Ultra Lite goes further for long standby: the lightest effects, lower brightness and no animations.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#moon"/></svg><h3 data-i="f.bt2.t">Deep sleep</h3><p data-i="f.bt2.p">When the screen is off the tablet suspends, wakes for alarms, and goes back to sleep. The shell stops every timer while the screen is dark.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#plug"/></svg><h3 data-i="f.bt3.t">Charge limit</h3><p data-i="f.bt3.p">Stop charging before 100 percent to keep an old battery alive longer, for tablets that stay plugged in.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#heart"/></svg><h3 data-i="f.bt4.t">Real battery health</h3><p data-i="f.bt4.p">The tablet's battery chip only knows the original capacity. NOXEN measures what the battery really holds over full charges and shows its true health.</p></article>
+    </div>
+
+    <div class="panel" data-panel="sec">
+      <article class="card"><svg><use href="assets/icons.svg#lock"/></svg><h3 data-i="f.sc1.t">Screen lock</h3><p data-i="f.sc1.p">A PIN or a password, with a delay after wrong tries. Notifications on the lock screen can be hidden.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#face"/></svg><h3 data-i="f.sc2.t">Face unlock</h3><p data-i="f.sc2.p">The front camera recognizes your face on the lock screen, entirely on the tablet. It is a convenience: the PIN always stays as the safe way in.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#key"/></svg><h3 data-i="f.sc3.t">Encrypted vault</h3><p data-i="f.sc3.p">Secrets such as your mail password are stored encrypted, and the key that opens them is itself locked with the screen lock.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#shield"/></svg><h3 data-i="f.sc4.t">No tracking</h3><p data-i="f.sc4.p">No accounts, no analytics, no background calls home. Mail talks to your server only while the app is open. The only automatic check is for updates.</p></article>
+    </div>
+
+    <div class="panel" data-panel="care">
+      <article class="card"><svg><use href="assets/icons.svg#heart"/></svg><h3 data-i="f.ca1.t">System Monitor</h3><p data-i="f.ca1.p">CPU load, memory, storage, temperatures and battery, live, and read only while the page is on screen.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#check"/></svg><h3 data-i="f.ca2.t">Health check</h3><p data-i="f.ca2.p">Plain pass, warning and fail lines for storage, memory, temperature, battery and services. It reports; it never changes anything on its own.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#alert"/></svg><h3 data-i="f.ca3.t">Safe mode</h3><p data-i="f.ca3.p">If the interface fails three times in three minutes, it starts in Safe mode with the lightest drawing, so you can always fix what broke.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#archive"/></svg><h3 data-i="f.ca4.t">Backup and restore</h3><p data-i="f.ca4.p">Settings, home screen, notes and app data in one archive with a checksum for every file. A restore checks everything before it writes, and keeps the current data as a backup first.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#target"/></svg><h3 data-i="f.ca5.t">Focus mode</h3><p data-i="f.ca5.p">Silence notifications and set apps aside for a while, by hand or on a schedule.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#note"/></svg><h3 data-i="f.ca6.t">Diagnostic report</h3><p data-i="f.ca6.p">One text file with what is needed to report a problem, with addresses removed, saved on the tablet and shown in Files.</p></article>
+    </div>
+
+    <div class="panel" data-panel="eyes">
+      <article class="card"><svg><use href="assets/icons.svg#moon"/></svg><h3 data-i="f.ey1.t">Night Light</h3><p data-i="f.ey1.p">A warm amber layer over the whole screen, by hand, at fixed hours, or from sunset to sunrise where you are.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#sun"/></svg><h3 data-i="f.ey2.t">Extra dim</h3><p data-i="f.ey2.p">Goes below the lowest brightness the panel allows, for reading in a dark room.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#contrast"/></svg><h3 data-i="f.ey3.t">High contrast</h3><p data-i="f.ey3.p">Stronger colors and clearer edges on every screen, for easier reading in sunlight or with tired eyes.</p></article>
+      <article class="card"><svg><use href="assets/icons.svg#eye"/></svg><h3 data-i="f.ey4.t">Status bar extras</h3><p data-i="f.ey4.p">Show the battery percent, free memory, CPU temperature and network speed in the status bar, each with its own switch.</p></article>
+    </div>
   </div>
-  <p id="ota-notes" class="notes"></p>
 </section>
 
-<section id="install" class="section install">
-  <h2>Install</h2>
-  <p class="sub">Flashing replaces Android. Back up your data first.</p>
-  <ol class="steps">
-    <li><b>Download</b> <code>boot.img</code> and <code>samsung-gtaxllte.img.zst</code> from the <a href="https://github.com/Eyad-Ayman/noxen-os/releases/latest">latest release</a> and check <code>SHA256SUMS</code>.</li>
-    <li><b>Unlock</b> the bootloader (Developer options → OEM unlock) and install TWRP for <code>gtaxllte</code> with Odin.</li>
-    <li><b>Flash</b> in TWRP: back up BOOT, unpack the image, write it to SYSTEM, then write <code>boot.img</code> to BOOT.</li>
-    <li><b>Reboot.</b> NOXEN OS starts in about 15 seconds. Restore the BOOT backup to go back.</li>
-  </ol>
+<section id="speed" class="sec alt">
+  <div class="wrap">
+    <div class="head reveal">
+      <p class="kicker" data-i="sp.k">Speed</p>
+      <h2 data-i="sp.t">Measured on the tablet, not promised</h2>
+      <p class="sub" data-i="sp.s">Real numbers from the SM-T585, taken while NOXEN OS was being tuned.</p>
+    </div>
+    <div class="bars reveal">
+      <div class="bar-row">
+        <div class="bar-lbl"><b data-i="sp.b1">Time to draw one frame</b><span data-i="sp.b1s">lower is better; 16.7 ms means 60 fps</span></div>
+        <div class="bar-pair">
+          <div class="bar old" style="--w:100%"><span data-i="sp.before">Before</span><em>19 ms</em></div>
+          <div class="bar new" style="--w:79%"><span data-i="sp.after">NOXEN 1.0</span><em>15 ms</em></div>
+        </div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-lbl"><b data-i="sp.b2">From a tap on an app to its window</b><span data-i="sp.b2s">lower is better</span></div>
+        <div class="bar-pair">
+          <div class="bar old" style="--w:100%"><span data-i="sp.before">Before</span><em>~2 s</em></div>
+          <div class="bar new" style="--w:7%"><span data-i="sp.after">NOXEN 1.0</span><em data-i="sp.instant">instant</em></div>
+        </div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-lbl"><b data-i="sp.b3">Frames per second of the interface</b><span data-i="sp.b3s">higher is better</span></div>
+        <div class="bar-pair">
+          <div class="bar old" style="--w:50%"><span data-i="sp.cpu">Drawn by the CPU</span><em>~30</em></div>
+          <div class="bar new" style="--w:100%"><span data-i="sp.gpu">Drawn by the GPU</span><em>60</em></div>
+        </div>
+      </div>
+    </div>
+    <div class="cards3">
+      <article class="card reveal"><svg><use href="assets/icons.svg#cpu"/></svg><h3 data-i="sp.c1t">Drawn by the GPU</h3><p data-i="sp.c1p">The open panfrost driver runs the Mali-T830, and the shell draws with Skia on OpenGL ES instead of on the CPU.</p></article>
+      <article class="card reveal"><svg><use href="assets/icons.svg#memory"/></svg><h3 data-i="sp.c2t">A faster memory allocator</h3><p data-i="sp.c2p">Swapping the standard allocator for a tuned one cut each frame from 19 to about 15 milliseconds: the difference between dropped frames and a steady 60.</p></article>
+      <article class="card reveal"><svg><use href="assets/icons.svg#bolt"/></svg><h3 data-i="sp.c3t">No waiting after a tap</h3><p data-i="sp.c3p">Opening an app used to read the whole package database again. Now the list is kept in memory and read again only when a package really changes, so every tap answers at once.</p></article>
+      <article class="card reveal"><svg><use href="assets/icons.svg#gauge"/></svg><h3 data-i="sp.c4t">Tuned for 2 GB</h3><p data-i="sp.c4p">Compressed memory in RAM, a swap file on the data partition, and apps paused instead of busy in the background. Two gigabytes are enough for real multitasking.</p></article>
+      <article class="card reveal"><svg><use href="assets/icons.svg#terminal"/></svg><h3 data-i="sp.c5t">Written in Rust</h3><p data-i="sp.c5p">The whole interface is one native Rust program built with Slint. No web engine, no Java runtime, nothing to warm up.</p></article>
+      <article class="card reveal"><svg><use href="assets/icons.svg#moon"/></svg><h3 data-i="sp.c6t">Idle means idle</h3><p data-i="sp.c6p">When the screen is off, the shell stops drawing and stops its timers, so the CPU can sleep and the battery lasts.</p></article>
+    </div>
+  </div>
 </section>
 
-<section class="section specs">
-  <h2>Under the hood</h2>
-  <table>
-    <tr><td>Device</td><td>Samsung Galaxy Tab A 10.1 (2016) LTE, SM-T585</td></tr>
-    <tr><td>Chip</td><td>Exynos 7870, 8× Cortex-A53, Mali-T830 (panfrost)</td></tr>
-    <tr><td>Base</td><td>postmarketOS edge (Alpine Linux), OpenRC, Linux 7.3</td></tr>
-    <tr><td>Interface</td><td>NOXEN shell in Rust with Slint, Skia on OpenGL ES, straight to DRM/KMS</td></tr>
-    <tr><td>License</td><td>GNU GPL v3.0 or later</td></tr>
-  </table>
+<section class="sec" id="shots">
+  <div class="wrap">
+    <div class="head reveal">
+      <p class="kicker" data-i="gl.k">Screenshots</p>
+      <h2 data-i="gl.t">Straight from the tablet</h2>
+      <p class="sub" data-i="gl.s">Every picture was taken on a real SM-T585 running NOXEN OS. Click one to see it full size.</p>
+    </div>
+    <div class="gallery">
+      <figure class="reveal"><img src="img/home.png" alt="Home screen" loading="lazy"><figcaption data-i="gl.1">Home screen</figcaption></figure>
+      <figure class="reveal"><img src="img/controls.png" alt="Controls" loading="lazy"><figcaption data-i="gl.2">Controls and notifications</figcaption></figure>
+      <figure class="reveal"><img src="img/store.png" alt="Store" loading="lazy"><figcaption data-i="gl.3">NOXEN Store</figcaption></figure>
+      <figure class="reveal"><img src="img/lab.png" alt="Advanced Lab" loading="lazy"><figcaption data-i="gl.4">Settings and Advanced Lab</figcaption></figure>
+    </div>
+  </div>
 </section>
 
-<footer>
-  <p><b>NOXEN OS</b> by <a href="https://github.com/Eyad-Ayman">Eyad Ayman</a> · <a href="https://github.com/Eyad-Ayman/noxen-os">Source on GitHub</a> · GPL-3.0</p>
+<section id="apps" class="sec alt">
+  <div class="wrap">
+    <div class="head reveal">
+      <p class="kicker" data-i="ap.k">Built-in apps</p>
+      <h2 data-i="ap.t">Ready the first time you turn it on</h2>
+      <p class="sub" data-i="ap.s">Every app here is part of NOXEN OS, made for this tablet, and follows the theme, the language and the system settings.</p>
+    </div>
+    <div class="apps">
+      <div class="app reveal"><svg><use href="assets/icons.svg#globe"/></svg><div><b data-i="a.web">Browser</b><span data-i="a.webd">Tabs, history per tab, bookmarks and a reading mode.</span></div></div>
+      <div class="app reveal"><svg><use href="assets/icons.svg#folder"/></svg><div><b data-i="a.files">Files</b><span data-i="a.filesd">Folders, SD cards, thumbnails, and PDF, DOCX and ODT previews.</span></div></div>
+      <div class="app reveal"><svg><use href="assets/icons.svg#note"/></svg><div><b data-i="a.notes">Notes</b><span data-i="a.notesd">Quick notes and lists, kept on the tablet and in backups.</span></div></div>
+      <div class="app reveal"><svg><use href="assets/icons.svg#mail"/></svg><div><b data-i="a.mail">Mail</b><span data-i="a.maild">IMAP and SMTP straight to your mail server over TLS.</span></div></div>
+      <div class="app reveal"><svg><use href="assets/icons.svg#camera"/></svg><div><b data-i="a.cam">Camera</b><span data-i="a.camd">Photos and video with the front and rear cameras.</span></div></div>
+      <div class="app reveal"><svg><use href="assets/icons.svg#music"/></svg><div><b data-i="a.media">Music and Video</b><span data-i="a.mediad">An audio and video player built on GStreamer.</span></div></div>
+      <div class="app reveal"><svg><use href="assets/icons.svg#calendar"/></svg><div><b data-i="a.cal">Calendar</b><span data-i="a.cald">Month view, events and reminders.</span></div></div>
+      <div class="app reveal"><svg><use href="assets/icons.svg#clock"/></svg><div><b data-i="a.clock">Clock</b><span data-i="a.clockd">Alarms, world clocks, a timer and a stopwatch.</span></div></div>
+      <div class="app reveal"><svg><use href="assets/icons.svg#calc"/></svg><div><b data-i="a.calc">Calculator</b><span data-i="a.calcd">Everyday and scientific calculations.</span></div></div>
+      <div class="app reveal"><svg><use href="assets/icons.svg#cloud"/></svg><div><b data-i="a.wx">Weather</b><span data-i="a.wxd">Forecasts for your places, kept for offline use.</span></div></div>
+      <div class="app reveal"><svg><use href="assets/icons.svg#map"/></svg><div><b data-i="a.maps">Maps</b><span data-i="a.mapsd">Places, routes and spoken 3D guidance.</span></div></div>
+      <div class="app reveal"><svg><use href="assets/icons.svg#code"/></svg><div><b data-i="a.code">Code</b><span data-i="a.coded">An editor, a terminal and an optional AI assistant.</span></div></div>
+      <div class="app reveal"><svg><use href="assets/icons.svg#terminal"/></svg><div><b data-i="a.term">Terminal</b><span data-i="a.termd">A full Linux shell when you need it.</span></div></div>
+      <div class="app reveal"><svg><use href="assets/icons.svg#store"/></svg><div><b data-i="a.store">Store</b><span data-i="a.stored">Android, Linux and system apps in one place.</span></div></div>
+      <div class="app reveal"><svg><use href="assets/icons.svg#cast"/></svg><div><b data-i="a.cast">Screen Cast</b><span data-i="a.castd">Your phone or computer on the big screen.</span></div></div>
+      <div class="app reveal"><svg><use href="assets/icons.svg#window"/></svg><div><b data-i="a.win">Windows Apps</b><span data-i="a.wind">Windows programs, run with Wine.</span></div></div>
+      <div class="app reveal"><svg><use href="assets/icons.svg#gear"/></svg><div><b data-i="a.set">Settings</b><span data-i="a.setd">Every option of the system, with search.</span></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  <div class="wrap two">
+    <div class="reveal">
+      <p class="kicker" data-i="cs.k">Screen Cast</p>
+      <h2 data-i="cs.t">Any screen, on the tablet</h2>
+      <p class="prose" data-i="cs.p">Turn the tablet into a big second screen for the devices you already have. Open Screen Cast, pick the device and follow the steps it shows. Everything stays on your own network.</p>
+    </div>
+    <div class="cast-list reveal">
+      <div class="cast"><b data-i="cs.1t">Android phone</b><p data-i="cs.1p">Over Wireless debugging with scrcpy. Pair once with the code on screen; the phone then shows in its own window and you control it from the tablet.</p></div>
+      <div class="cast"><b data-i="cs.2t">Laptop or PC with Chrome or Edge</b><p data-i="cs.2p">Nothing to install on the computer. The tablet serves a secure page, the browser shares its screen to it, and a 4-digit code keeps everyone else out.</p></div>
+      <div class="cast"><b data-i="cs.3t">iPhone, iPad and Mac</b><p data-i="cs.3p">The tablet shows up as an AirPlay receiver. Pick it from Screen Mirroring in Control Center.</p></div>
+      <div class="cast"><b data-i="cs.4t">Windows (Win + K)</b><p data-i="cs.4p">A Miracast receiver over Wi-Fi Direct. Experimental: the Wi-Fi is used for the cast while it runs.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="lab" class="sec alt">
+  <div class="wrap">
+    <div class="head reveal">
+      <p class="kicker" data-i="lb.k">For people who like to tune</p>
+      <h2 data-i="lb.t">NOXEN Advanced Lab</h2>
+      <p class="sub" data-i="lb.s">A control center for the whole device, inside Settings. Every switch really works on this tablet, and one tap brings everything back to the defaults.</p>
+    </div>
+    <div class="lab">
+      <div class="lab-i reveal"><svg><use href="assets/icons.svg#gauge"/></svg><b data-i="lb.1t">Performance</b><ul><li data-i="lb.1a">CPU governor</li><li data-i="lb.1b">Battery Saver and Ultra Lite modes</li><li data-i="lb.1c">Memory and swap use</li></ul></div>
+      <div class="lab-i reveal"><svg><use href="assets/icons.svg#cpu"/></svg><b data-i="lb.2t">Kernel</b><ul><li data-i="lb.2a">I/O scheduler</li><li data-i="lb.2b">Kernel version and details</li><li data-i="lb.2c">Partitions and free space</li></ul></div>
+      <div class="lab-i reveal"><svg><use href="assets/icons.svg#eye"/></svg><b data-i="lb.3t">Visual</b><ul><li data-i="lb.3a">Extra dim level</li><li data-i="lb.3b">Effects and animations</li><li data-i="lb.3c">Status bar battery percent, RAM, temperature, network</li></ul></div>
+      <div class="lab-i reveal"><svg><use href="assets/icons.svg#plug"/></svg><b data-i="lb.4t">Hardware</b><ul><li data-i="lb.4a">Sensors with live values</li><li data-i="lb.4b">Display, audio and USB devices</li><li data-i="lb.4c">Router ping</li></ul></div>
+      <div class="lab-i reveal"><svg><use href="assets/icons.svg#shield"/></svg><b data-i="lb.5t">Privacy and security</b><ul><li data-i="lb.5a">Lock type</li><li data-i="lb.5b">SSH state</li><li data-i="lb.5c">Running services</li></ul></div>
+      <div class="lab-i reveal"><svg><use href="assets/icons.svg#terminal"/></svg><b data-i="lb.6t">Developer tools</b><ul><li data-i="lb.6a">Processes, services and a live log</li><li data-i="lb.6b">Crash reports and system properties</li><li data-i="lb.6c">Memory history and pressure alerts</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<section id="ota" class="sec">
+  <div class="wrap">
+    <div class="head reveal">
+      <p class="kicker" data-i="ot.k">Updates over the air</p>
+      <h2 data-i="ot.t">New versions come to the tablet by themselves</h2>
+      <p class="sub" data-i="ot.s">No flashing for updates. The tablet checks this site, shows you what is new, and installs only when you say so.</p>
+    </div>
+    <ol class="flow">
+      <li class="reveal"><span>1</span><b data-i="ot.1t">Built in the open</b><p data-i="ot.1p">Each release is built from the repository by GitHub Actions: the shell, the packages and the full image.</p></li>
+      <li class="reveal"><span>2</span><b data-i="ot.2t">Signed</b><p data-i="ot.2p">The packages and their index are signed with the NOXEN OS key, whose private half never leaves the project.</p></li>
+      <li class="reveal"><span>3</span><b data-i="ot.3t">Published here</b><p data-i="ot.3p">The packages go to this site's update repository, with a small file that names the newest version and its notes.</p></li>
+      <li class="reveal"><span>4</span><b data-i="ot.4t">Checked and installed</b><p data-i="ot.4p">Settings, System update compares versions, shows the notes and installs after you agree. Packages not signed by NOXEN are refused.</p></li>
+    </ol>
+    <div class="ota-box reveal">
+      <div class="ota-row"><span data-i="ot.latest">Latest version</span><b id="ota-ver">...</b></div>
+      <div class="ota-row"><span data-i="ot.notes">What is new</span><p id="ota-notes" data-i="ot.nonotes">The notes of the newest release appear here.</p></div>
+      <div class="ota-row"><span data-i="ot.repo">Repository</span><code class="copy">https://eyad-ayman.github.io/noxen-os/ota/stable</code></div>
+      <div class="ota-row"><span data-i="ot.key">Signing key</span><a href="https://github.com/Eyad-Ayman/noxen-os/blob/main/keys/noxen-os.rsa.pub">noxen-os.rsa.pub</a></div>
+    </div>
+  </div>
+</section>
+
+<section id="install" class="sec alt">
+  <div class="wrap">
+    <div class="head reveal">
+      <p class="kicker" data-i="in.k">Install</p>
+      <h2 data-i="in.t">From Android to NOXEN OS, step by step</h2>
+    </div>
+    <div class="warn reveal"><svg><use href="assets/icons.svg#alert"/></svg><div><b data-i="in.wt">Read this first</b><p data-i="in.wp">Installing replaces Android and erases what is on the tablet. Back up your photos and files first. NOXEN OS is only for the SM-T585 (LTE). Do not flash it on the Wi-Fi only SM-T580 or any other model.</p></div></div>
+    <div class="need reveal">
+      <b data-i="in.need">You need</b>
+      <ul>
+        <li data-i="in.n1">The tablet, charged to at least 50 percent</li>
+        <li data-i="in.n2">A Windows PC with Odin, the Samsung USB driver and adb, and a USB cable</li>
+        <li data-i="in.n3">TWRP recovery for gtaxllte</li>
+        <li data-i="in.n4">boot.img, samsung-gtaxllte.img.zst and SHA256SUMS from the latest release</li>
+      </ul>
+    </div>
+    <ol class="steps">
+      <li class="reveal"><span class="n">1</span><div><b data-i="in.1t">Download and check</b><p data-i="in.1p">Download the three files from the latest release, check that the hashes match SHA256SUMS, and unpack the image:</p><pre><code class="copy">zstd -d samsung-gtaxllte.img.zst</code></pre></div></li>
+      <li class="reveal"><span class="n">2</span><div><b data-i="in.2t">Unlock the bootloader</b><p data-i="in.2p">In Android, open Settings, About tablet, Software information and tap Build number seven times. In Developer options, turn on OEM unlock.</p></div></li>
+      <li class="reveal"><span class="n">3</span><div><b data-i="in.3t">Install TWRP</b><p data-i="in.3p">Turn the tablet off and hold Volume down, Home and Power to reach Download mode. Flash TWRP with Odin in the AP slot, then go straight to recovery with Volume up, Home and Power.</p></div></li>
+      <li class="reveal"><span class="n">4</span><div><b data-i="in.4t">Back up the boot partition</b><p data-i="in.4p">In TWRP open Backup, select only Boot, and keep that backup safe. It is your way back to Android.</p></div></li>
+      <li class="reveal"><span class="n">5</span><div><b data-i="in.5t">Write NOXEN OS</b><p data-i="in.5p">With the tablet in TWRP and connected to the PC, list the partitions and find the path of SYSTEM. Then write the image to SYSTEM and boot.img to BOOT (mmcblk0p9):</p><pre><code class="copy">adb shell ls -l /dev/block/platform/*/by-name/
+adb push samsung-gtaxllte.img /data/
+adb shell dd if=/data/samsung-gtaxllte.img of=SYSTEM_PATH bs=4M
+adb push boot.img /tmp/
+adb shell dd if=/tmp/boot.img of=/dev/block/mmcblk0p9 bs=4M</code></pre><p class="note" data-i="in.5n">Put the SYSTEM path from the first command in place of SYSTEM_PATH. Check it twice: writing to the wrong partition can break the tablet.</p></div></li>
+      <li class="reveal"><span class="n">6</span><div><b data-i="in.6t">Start NOXEN OS</b><p data-i="in.6p">Reboot from TWRP. The first start takes a little longer while the data partition is set up; after that NOXEN OS reaches the home screen in about 15 seconds.</p></div></li>
+    </ol>
+    <div class="back reveal"><svg><use href="assets/icons.svg#refresh"/></svg><div><b data-i="in.bt">Going back to Android</b><p data-i="in.bp">Boot into TWRP and restore the Boot backup from step 4, or flash the Samsung firmware for the SM-T585 with Odin.</p></div></div>
+  </div>
+</section>
+
+<section class="sec" id="specs">
+  <div class="wrap">
+    <div class="head reveal">
+      <p class="kicker" data-i="sx.k">Under the hood</p>
+      <h2 data-i="sx.t">Technical details</h2>
+    </div>
+    <table class="specs reveal">
+      <tr><th data-i="sx.dev">Device</th><td>Samsung Galaxy Tab A 10.1 (2016) LTE, SM-T585 (gtaxllte)</td></tr>
+      <tr><th data-i="sx.soc">Chip</th><td>Samsung Exynos 7870, 8 x Cortex-A53 at 1.6 GHz</td></tr>
+      <tr><th data-i="sx.gpu">Graphics</th><td data-i="sx.gpuv">ARM Mali-T830, open panfrost driver, OpenGL ES</td></tr>
+      <tr><th data-i="sx.ram">Memory</th><td data-i="sx.ramv">2 GB, with compressed RAM and a swap file</td></tr>
+      <tr><th data-i="sx.scr">Screen</th><td data-i="sx.scrv">10.1 inch, 1920 x 1200, 60 Hz, multi-touch</td></tr>
+      <tr><th data-i="sx.base">Base system</th><td>postmarketOS edge (Alpine Linux), OpenRC, musl</td></tr>
+      <tr><th data-i="sx.kern">Kernel</th><td data-i="sx.kernv">Mainline Linux with patches for the Exynos 7870</td></tr>
+      <tr><th data-i="sx.ui">Interface</th><td data-i="sx.uiv">NOXEN shell in Rust with Slint 1.19, Skia on OpenGL ES, straight to DRM/KMS</td></tr>
+      <tr><th data-i="sx.pkg">Packages</th><td data-i="sx.pkgv">apk, with a signed NOXEN OS repository for updates</td></tr>
+      <tr><th data-i="sx.lic">License</th><td>GNU GPL v3.0 or later</td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="faq" class="sec alt">
+  <div class="wrap narrow">
+    <div class="head reveal">
+      <p class="kicker" data-i="fq.k">Questions</p>
+      <h2 data-i="fq.t">Frequently asked</h2>
+    </div>
+    <details class="reveal"><summary data-i="fq.1q">Does it work on my tablet?</summary><p data-i="fq.1a">Only on the Samsung Galaxy Tab A 10.1 (2016) LTE, model SM-T585. The model is printed on the back of the tablet and shown in Settings, About tablet. Other models, including the Wi-Fi only SM-T580, are not supported.</p></details>
+    <details class="reveal"><summary data-i="fq.2q">Can I still use Android apps?</summary><p data-i="fq.2a">Yes. Android apps run in a container with Waydroid. Many apps work well; apps that need Google services or Google Play may not.</p></details>
+    <details class="reveal"><summary data-i="fq.3q">Will I lose my data?</summary><p data-i="fq.3a">Installing erases the tablet, so back up everything you want to keep before you start. Updates after that do not touch your files.</p></details>
+    <details class="reveal"><summary data-i="fq.4q">How do updates work?</summary><p data-i="fq.4a">Open Settings, System update. The tablet reads the newest version from this site, shows the notes, and installs the signed packages when you tap Install. You never need to flash again for an update.</p></details>
+    <details class="reveal"><summary data-i="fq.5q">Do calls and SMS work?</summary><p data-i="fq.5a">The LTE modem is used for mobile data. Voice calls are not supported on this tablet.</p></details>
+    <details class="reveal"><summary data-i="fq.6q">Is it really free?</summary><p data-i="fq.6a">Yes. NOXEN OS is free software under the GPL v3.0. There are no ads, no accounts and no paid features, and all the source code is on GitHub.</p></details>
+    <details class="reveal"><summary data-i="fq.7q">How do I go back to Android?</summary><p data-i="fq.7a">Restore the Boot backup you made in TWRP, or flash the original Samsung firmware with Odin. Both are in the install guide above.</p></details>
+    <details class="reveal"><summary data-i="fq.8q">Something does not work. What do I do?</summary><p data-i="fq.8a">Make a Diagnostic report in Settings and open an issue on GitHub with it and a short description of what happened.</p></details>
+  </div>
+</section>
+
+<section class="sec" id="build">
+  <div class="wrap two">
+    <div class="reveal">
+      <p class="kicker" data-i="bd.k">Build it yourself</p>
+      <h2 data-i="bd.t">Open from top to bottom</h2>
+      <p class="prose" data-i="bd.p">The whole system lives in one repository: the shell, the apps, the packages, the device files and the build scripts. Fork it, and GitHub Actions builds your own image.</p>
+      <a class="btn ghost" href="https://github.com/Eyad-Ayman/noxen-os"><svg><use href="assets/icons.svg#github"/></svg><span data-i="bd.btn">Source on GitHub</span></a>
+    </div>
+    <pre class="term reveal" dir="ltr"><code><span class="c"># the shell, cross-built for the tablet</span>
+sh devices/samsung-gtaxllte/build-shell.sh
+
+<span class="c"># the full image with pmbootstrap</span>
+sh devices/samsung-gtaxllte/build.sh
+
+<span class="c"># or in your fork: Actions, Build NOXEN OS, Run workflow</span></code></pre>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <div class="brand"><svg class="logo"><use href="assets/icons.svg#logo"/></svg><span>NOXEN OS</span></div>
+    <p data-i="foot.by">Made by Eyad Ayman. Free software under the GPL-3.0.</p>
+    <p class="small" data-i="foot.credit">Built on postmarketOS and Alpine Linux, and on earlier open source work credited in the NOTICE file.</p>
+    <nav><a href="https://github.com/Eyad-Ayman/noxen-os">GitHub</a><a href="https://github.com/Eyad-Ayman/noxen-os/releases" data-i="foot.rel">Releases</a><a href="https://github.com/Eyad-Ayman/noxen-os/issues" data-i="foot.iss">Report a problem</a><a href="#top" data-i="foot.top">Back to top</a></nav>
+  </div>
 </footer>
 
-<script>
-fetch('ota/stable/manifest.json', {cache: 'no-store'}).then(r => r.json()).then(m => {
-  const v = m.version && m.version !== '0.0.0' ? m.version : null;
-  document.getElementById('ota-ver').textContent = v ? 'NOXEN OS ' + v : 'first release coming soon';
-  if (v) document.getElementById('ver').textContent = v;
-  if (m.notes) document.getElementById('ota-notes').textContent = m.notes;
-}).catch(() => { document.getElementById('ota-ver').textContent = 'first release coming soon'; });
-const shots = [['controls', 'Controls'], ['store', 'Store'], ['lab', 'Settings and Advanced Lab']];
-const box = document.getElementById('shots');
-for (const [f, t] of shots) {
-  const fig = document.createElement('figure');
-  const img = new Image(); img.src = 'img/' + f + '.png'; img.alt = t; img.loading = 'lazy';
-  img.onerror = () => fig.remove();
-  fig.append(img); const c = document.createElement('figcaption'); c.textContent = t; fig.append(c);
-  box.append(fig);
-}
-</script>
+<div class="lightbox" id="lb" hidden><img alt=""><button type="button" aria-label="Close">&times;</button></div>
+
+<script src="i18n.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
