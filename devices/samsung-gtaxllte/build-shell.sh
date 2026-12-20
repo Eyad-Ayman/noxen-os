@@ -34,6 +34,21 @@ if [ ! -d "$S/usr/lib" ]; then
 	done
 fi
 
+# GitHub's Ubuntu 24.04 has clang 18, which misses the sysroot's GCC 15 and
+# compiles Skia against the runner's own C++ headers (chrono.h errors).
+# clang 21, as on the PCs that build it, finds the right ones
+if [ "${GITHUB_ACTIONS:-}" = true ] && ! clang --version 2>/dev/null | grep -qE 'version (2[1-9]|[3-9][0-9])\.'; then
+	curl -fsSL https://apt.llvm.org/llvm.sh -o /tmp/llvm.sh
+	sudo bash /tmp/llvm.sh 21
+	sudo apt-get install -y -qq libclang-21-dev llvm-21
+	for t in clang clang++ ld.lld lld llvm-ar llvm-strip llvm-config; do
+		sudo ln -sf "/usr/bin/$t-21" "/usr/local/bin/$t"
+	done
+	export LIBCLANG_PATH=/usr/lib/llvm-21/lib
+	hash -r
+	clang --version | head -1
+fi
+
 # skia-bindings calls clang++ --target=aarch64-unknown-linux-musl itself:
 # the libstdc++ target headers under that name too
 for d in "$S"/usr/include/c++/*/; do
