@@ -221,20 +221,39 @@ fn start_phone(ui: &AppWindow, addr: String) {
                 });
                 return;
             }
-            // H.264 at up to 1600 px: smooth on the tablet's CPU decoder
-            let child = std::process::Command::new("scrcpy")
-                .args(["-s", &addr, "--max-size=1600", "--video-bit-rate=6M", "--max-fps=45", "--window-title=Phone screen", "--stay-awake"])
-                .env("WAYLAND_DISPLAY", &sock)
-                .env("XDG_RUNTIME_DIR", &rt)
-                .env("SDL_VIDEODRIVER", "wayland")
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .spawn();
-            match child {
+            // some phones' own encoders (MediaTek on Android 16) start but
+            // send no picture: then Android's software encoder, remembered
+            let soft = SOFT_ENC.load(Ordering::Relaxed);
+            match spawn_scrcpy(&addr, &sock, &rt, soft) {
                 Ok(c) => {
+                    let pid = c.id();
                     CHILDREN.lock().unwrap_or_else(|e| e.into_inner()).push(c);
                     status("Showing the phone's screen. Tap Stop to end");
+                    if !soft {
+                        std::thread::sleep(std::time::Duration::from_secs(7));
+                        with_ui(move |_| {
+                            if GEN.load(Ordering::Relaxed) != gen || crate::ctl_wl::window_of("cast:phone").is_some() {
+                                return;
+                            }
+                            // no picture yet: the phone's own encoder sends nothing
+                            {
+                                let mut ch = CHILDREN.lock().unwrap_or_else(|e| e.into_inner());
+                                if let Some(i) = ch.iter().position(|c| c.id() == pid) {
+                                    let mut c = ch.remove(i);
+                                    let _ = c.kill();
+                                    let _ = c.wait();
+                                }
+                            }
+                            SOFT_ENC.store(true, Ordering::Relaxed);
+                            match spawn_scrcpy(&addr, &sock, &rt, true) {
+                                Ok(c) => {
+                                    CHILDREN.lock().unwrap_or_else(|e| e.into_inner()).push(c);
+                                    status("Showing the phone's screen. Tap Stop to end");
+                                }
+                                Err(_) => status("scrcpy didn't start"),
+                            }
+                        });
+                    }
                 }
                 Err(_) => {
                     status("scrcpy didn't start");
@@ -243,6 +262,32 @@ fn start_phone(ui: &AppWindow, addr: String) {
             }
         });
     }
+}
+
+/// the phone's own encoder sent no picture once: use Android's software one
+#[cfg(feature = "native")]
+static SOFT_ENC: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(feature = "native")]
+fn spawn_scrcpy(addr: &str, sock: &str, rt: &str, soft: bool) -> std::io::Result<std::process::Child> {
+    // drawn by the Mali (GLES: plain OpenGL would be the CPU). H.264 at
+    // up to 1600 px: smooth on the tablet's CPU decoder; the
+    // software encoder is lighter on the phone at 1280 px
+    let mut a: Vec<&str> = vec!["-s", addr, "--window-title=Phone screen", "--stay-awake", "--render-driver=opengles2"];
+    if soft {
+        a.extend(["--video-encoder=c2.android.avc.encoder", "--max-size=1280", "--video-bit-rate=4M", "--max-fps=30"]);
+    } else {
+        a.extend(["--max-size=1600", "--video-bit-rate=6M", "--max-fps=45"]);
+    }
+    std::process::Command::new("scrcpy")
+        .args(a)
+        .env("WAYLAND_DISPLAY", sock)
+        .env("XDG_RUNTIME_DIR", rt)
+        .env("SDL_VIDEODRIVER", "wayland")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
 }
 
 // ---- iPhone, iPad, Mac (AirPlay) ----
