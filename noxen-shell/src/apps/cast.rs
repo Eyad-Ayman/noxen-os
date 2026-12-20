@@ -270,14 +270,15 @@ static SOFT_ENC: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::
 
 #[cfg(feature = "native")]
 fn spawn_scrcpy(addr: &str, sock: &str, rt: &str, soft: bool) -> std::io::Result<std::process::Child> {
-    // drawn by the Mali (GLES: plain OpenGL would be the CPU). H.264 at
-    // up to 1600 px: smooth on the tablet's CPU decoder; the
-    // software encoder is lighter on the phone at 1280 px
+    // drawn by the Mali (GLES: plain OpenGL would be the CPU). The tablet
+    // decodes 1600 px at 300+ fps; the Wi-Fi is what is slow: from a phone's
+    // 2.4 GHz hotspot it carried 11.6 Mbit/s with 25-80 ms pings, so 6 Mbit/s
+    // video lagged. 1024 px at 3 Mbit/s fits with room to spare
     let mut a: Vec<&str> = vec!["-s", addr, "--window-title=Phone screen", "--stay-awake", "--render-driver=opengles2"];
     if soft {
-        a.extend(["--video-encoder=c2.android.avc.encoder", "--max-size=1280", "--video-bit-rate=4M", "--max-fps=30"]);
+        a.extend(["--video-encoder=c2.android.avc.encoder", "--max-size=800", "--video-bit-rate=2M", "--max-fps=30"]);
     } else {
-        a.extend(["--max-size=1600", "--video-bit-rate=6M", "--max-fps=45"]);
+        a.extend(["--max-size=1024", "--video-bit-rate=3M", "--max-fps=30"]);
     }
     std::process::Command::new("scrcpy")
         .args(a)
