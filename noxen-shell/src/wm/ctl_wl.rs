@@ -509,8 +509,10 @@ fn on_event(ui: &AppWindow, ev: ToUi) {
                     .find(|(_, _, a)| lower.contains(a))
                     .map(|(s, _, _)| s.to_string())
                     .or_else(|| lower.strip_prefix("waydroid.").map(|p| p.to_string()))
-                    // NOXEN Screen Cast: scrcpy's window, UxPlay's picture
-                    .or_else(|| if lower.contains("scrcpy") { w.pending_extra.iter().find(|p| *p == "cast:phone").cloned() } else { None })
+                    // NOXEN Screen Cast: scrcpy's window, UxPlay's picture. The
+                    // window comes before its name (SDL names it a moment
+                    // later): no name while the phone is awaited is scrcpy
+                    .or_else(|| if lower.contains("scrcpy") || lower.is_empty() { w.pending_extra.iter().find(|p| *p == "cast:phone").cloned() } else { None })
                     .or_else(|| if lower.contains("uxplay") || lower.contains("gstreamer") || lower.is_empty() { w.pending_extra.iter().find(|p| *p == "cast:airplay").cloned() } else { None })
                     .or_else(|| crate::linux_apps::matches_app_id(&lower))
                     // a window with no app_id while the browser was started
