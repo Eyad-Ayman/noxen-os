@@ -223,13 +223,13 @@ fn lab_kernel_rows() -> Vec<SRow> {
         v.push(off("Processor governor", "This kernel offers no choice"));
     }
     for g in &govs {
-        v.push(radio(&format!("gov:{g}"), match g.as_str() { "schedutil" => "schedutil: follows the work", "ondemand" => "ondemand: speeds up under load", "performance" => "performance: always the top speed", "powersave" => "powersave: always the lowest speed", _ => g }, *g == cur));
+        v.push(radio(&format!("gov:{g}"), match g.as_str() { "schedutil" => "schedutil: follows the work", "ondemand" => "ondemand: speeds up under load", "performance" => "performance: always the top speed", "powersave" => "powersave: always the lowest speed", _ => g.as_str() }, *g == cur));
     }
     v.push(note("Until the next restart or speed mode change: the speed mode chooses it again"));
     v.push(h("Storage scheduler"));
     let (ios, cur) = crate::lab::io_scheds();
     for g in &ios {
-        v.push(radio(&format!("io:{g}"), match g.as_str() { "none" => "none: straight to the storage (fastest on flash)", "mq-deadline" => "mq-deadline: no request waits too long", "kyber" => "kyber: keeps reads quick", "bfq" => "bfq: fair between apps", _ => g }, *g == cur));
+        v.push(radio(&format!("io:{g}"), match g.as_str() { "none" => "none: straight to the storage (fastest on flash)", "mq-deadline" => "mq-deadline: no request waits too long", "kyber" => "kyber: keeps reads quick", "bfq" => "bfq: fair between apps", _ => g.as_str() }, *g == cur));
     }
     if ios.is_empty() {
         v.push(off("Storage scheduler", "Not offered by this kernel"));
@@ -274,7 +274,11 @@ fn lab_hw_rows(i: &Icons<'_>) -> Vec<SRow> {
         v.push(val("", &c, ""));
     }
     v.push(h("USB"));
-    for d in crate::lab::usb_devices() {
+    let usb = crate::lab::usb_devices();
+    if usb.is_empty() {
+        v.push(val("", "Nothing plugged in", ""));
+    }
+    for d in usb {
         v.push(val("", &d, ""));
     }
     v.push(nav("nav:devices", "Connected devices", "Bluetooth, USB mode, screen cast", i.get_devices_f()));
@@ -283,7 +287,7 @@ fn lab_hw_rows(i: &Icons<'_>) -> Vec<SRow> {
         v.push(val("", &n, &r));
     }
     let ping = PING.lock().map(|p| p.clone()).unwrap_or_default();
-    v.push(act("act:ping", "Test the connection", if ping.is_empty() { "Four pings to the router: delay and loss" } else { &ping }, i.get_wifi_f()));
+    v.push(act("act:ping", "Test the connection", if ping.is_empty() { "Four pings to the router: delay and loss" } else { ping.as_str() }, i.get_wifi_f()));
     v
 }
 

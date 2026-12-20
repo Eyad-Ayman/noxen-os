@@ -273,8 +273,13 @@ pub fn properties() -> Vec<(&'static str, String)> {
 
 // ---- security ----
 
+/// A process whose name starts with one of these (names are cut at 15
+/// letters: "sshd-session.pam")
 fn running(names: &[&str]) -> bool {
-    std::fs::read_dir("/proc").map(|rd| rd.flatten().any(|e| names.contains(&read(e.path().join("comm")).trim()))).unwrap_or(false)
+    std::fs::read_dir("/proc").map(|rd| rd.flatten().any(|e| {
+        let c = read(e.path().join("comm"));
+        names.iter().any(|n| c.trim().starts_with(n))
+    })).unwrap_or(false)
 }
 
 /// (title, 0 ok / 1 note / 2 risk, detail)
@@ -286,7 +291,7 @@ pub fn security(lock_type: i32) -> Vec<(&'static str, u8, String)> {
     )];
     let fw = Path::new("/run/openrc/started/nftables").exists();
     v.push(("Firewall", if fw { 0 } else { 1 }, if fw { "On: only the ports NOXEN opens can be reached".into() } else { "Not running".into() }));
-    let ssh = running(&["sshd", "dropbear", "sshd-session"]);
+    let ssh = Path::new("/run/openrc/started/sshd").exists() || Path::new("/run/openrc/started/dropbear").exists() || running(&["sshd", "dropbear"]);
     v.push(("Remote login (SSH)", if ssh { 1 } else { 0 }, if ssh { "Running: reachable over the USB cable and the network with its key".into() } else { "Off".into() }));
     let adb = running(&["adbd"]);
     v.push(("Android debugging", if adb { 1 } else { 0 }, if adb { "Running".into() } else { "Off".into() }));
@@ -363,7 +368,9 @@ pub fn note_boot() {
     let f = Path::new(&rt).join("noxen-boot-ui");
     if !f.exists() {
         if let Some(up) = read("/proc/uptime").split('.').next().and_then(|s| s.parse::<u64>().ok()) {
-            let _ = std::fs::write(f, up.to_string());
+            // an interface started long after power on (an update in place)
+            // says nothing about the start: "0", measured at the next one
+            let _ = std::fs::write(f, if up < 600 { up.to_string() } else { "0".into() });
         }
     }
 }
@@ -371,7 +378,7 @@ pub fn note_boot() {
 /// Seconds from power on to the interface, this boot
 pub fn boot_seconds() -> Option<u64> {
     let rt = std::env::var_os("XDG_RUNTIME_DIR")?;
-    read(Path::new(&rt).join("noxen-boot-ui")).trim().parse().ok()
+    read(Path::new(&rt).join("noxen-boot-ui")).trim().parse().ok().filter(|s| *s > 0)
 }
 
 /// The status bar extras the user picked, as one short text
