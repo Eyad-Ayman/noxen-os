@@ -156,7 +156,7 @@ fetch('ota/stable/manifest.json', {cache: 'no-store'}).then(r => r.json()).then(
   if (v) document.getElementById('ver').textContent = v;
   if (m.notes) document.getElementById('ota-notes').textContent = m.notes;
 }).catch(() => { document.getElementById('ota-ver').textContent = 'first release coming soon'; });
-const shots = [['lock', 'Lock screen'], ['controls', 'Controls'], ['store', 'Store'], ['lab', 'Advanced Lab'], ['settings', 'Settings']];
+const shots = [['controls', 'Controls'], ['store', 'Store'], ['lab', 'Settings and Advanced Lab']];
 const box = document.getElementById('shots');
 for (const [f, t] of shots) {
   const fig = document.createElement('figure');
