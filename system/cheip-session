@@ -118,6 +118,8 @@ export SLINT_SCALE_FACTOR="${SLINT_SCALE_FACTOR:-2}"
 
 # Settings for measurements (env lines), read only if present
 [ -r /var/lib/cheip/shell.env ] && . /var/lib/cheip/shell.env
+# and a test's, in RAM only (root's /run, gone at the next start)
+[ -r /run/cheip-shell.env ] && . /run/cheip-shell.env
 
 # Test binary (shell.env: CHEIP_SHELL_BIN=/var/lib/cheip/...): one try per
 # boot; if it dies, the next start is the installed shell again
