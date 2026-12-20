@@ -3,6 +3,11 @@ use noxen_shell::store::Store;
 use noxen_shell::AppWindow;
 use slint::ComponentHandle;
 
+// the tablet: mimalloc for the whole process (see Cargo.toml)
+#[cfg(feature = "fast-alloc")]
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() -> Result<(), slint::PlatformError> {
     // Sul telefono il backend arriva da SLINT_BACKEND (linuxkms-femtovg o linuxkms-software),
     // impostato dal servizio di avvio in base alla presenza della GPU.

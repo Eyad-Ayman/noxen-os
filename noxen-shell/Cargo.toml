@@ -38,7 +38,9 @@ device = [
     "slint/software-renderer-path",
 ]
 # Telefono con Skia (Ganesh GLES) sul pipe MDP: meno CPU per frame di FemtoVG
-device-skia = ["device", "slint/renderer-skia-opengl"]
+device-skia = ["device", "slint/renderer-skia-opengl", "fast-alloc"]
+# mimalloc for the whole process (see the dependency)
+fast-alloc = ["dep:mimalloc"]
 # Tutto ciò che parla col sistema: GStreamer, rete, tag audio
 native = ["dep:i-slint-renderer-skia", "dep:smithay", "dep:sha2", "dep:ring", "dep:gstreamer", "dep:gstreamer-app", "dep:gstreamer-video", "dep:lofty", "dep:ureq", "dep:libc", "dep:rustls", "dep:webpki-roots", "dep:mailparse", "dep:tiny-skia", "dep:flate2", "dep:sha1", "dep:getrandom", "dep:vte"]
 # Demo interattiva nel browser (WebAssembly), con file e media finti incorporati
@@ -53,6 +55,10 @@ ring = { version = "0.17", optional = true }
 # Wayland compositor for outside apps (browser, Android via Waydroid): protocol side only, the shell draws
 smithay = { version = "0.7", default-features = false, features = ["wayland_frontend"], optional = true }
 web-time = "1"
+# The tablet: musl's malloc took ~44% of the CPU of a drawn frame (perf,
+# lock screen drag, 20/12/2026): mimalloc in its place for the whole
+# process (override: Skia, Mesa and GLib allocate through it too)
+mimalloc = { version = "0.1", default-features = false, features = ["override"], optional = true }
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-18", "image-default-formats"] }
 # the app picture drawn small (SNAPSHOT_SCALE_PERCENT, Cheip OS patch)
 i-slint-renderer-skia = { version = "=1.19.1", default-features = false, optional = true }

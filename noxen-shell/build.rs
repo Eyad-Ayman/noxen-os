@@ -13,6 +13,13 @@ fn main() {
         std::fs::read_to_string("../RELEASE").map(|s| s.trim().to_string()).unwrap_or_else(|_| "0.0.0".into())
     };
     println!("cargo:rustc-env=CHEIP_VERSION={ver}");
+    // mimalloc's malloc and friends in the dynamic symbol table, so the
+    // shared libraries (Mesa, Skia's, GLib) take them instead of musl's
+    if std::env::var_os("CARGO_FEATURE_FAST_ALLOC").is_some() {
+        for f in ["malloc", "free", "calloc", "realloc", "aligned_alloc", "posix_memalign", "memalign", "malloc_usable_size", "valloc", "pvalloc", "reallocarray"] {
+            println!("cargo:rustc-link-arg-bins=-Wl,--export-dynamic-symbol={f}");
+        }
+    }
     println!("cargo:rerun-if-changed=../RELEASE");
     println!("cargo:rerun-if-changed=NOXEN_VERSION");
     // The shared translations are named after the old shell
