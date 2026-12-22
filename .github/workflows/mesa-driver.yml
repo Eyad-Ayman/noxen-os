@@ -1,0 +1,22 @@
+# The tablet's graphics driver alone (panfrost), quick to build, to try from
+# RAM before the whole package is made. Alpine 3.25 as on the tablet
+name: Graphics driver
+on:
+  push:
+    branches: [mesa-driver]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          mkdir -p out
+          docker run --rm -v "$PWD:/w" -w /w alpine:3.25 sh -eux /w/.github/mesa-driver.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mesa-panfrost
+          path: out/

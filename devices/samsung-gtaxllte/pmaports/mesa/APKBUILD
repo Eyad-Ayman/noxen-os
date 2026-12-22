@@ -6,7 +6,7 @@
 maintainer="team/alpine-desktop <achill@achill.org>"
 pkgname=mesa
 pkgver=26.3.2
-pkgrel=100
+pkgrel=103
 pkgdesc="Mesa DRI OpenGL library"
 url="https://www.mesa3d.org"
 arch="all"
@@ -81,6 +81,8 @@ source="https://mesa.freedesktop.org/archive/mesa-${pkgver/_/-}.tar.xz
 	23575.patch
 	riscv64-tls.patch
 	0001-panfrost-Allow-capping-the-BO-cache.patch
+	0002-panfrost-optional-tile-size-heuristic.patch
+	0003-midgard-spill-aliased-class.patch
 	"
 builddir="$srcdir/mesa-${pkgver/_/-}"
 options="!check" # TODO
@@ -221,6 +223,13 @@ build() {
 	export CFLAGS="$CFLAGS -O2 -g1"
 	export CXXFLAGS="$CXXFLAGS -O2 -g1"
 	export CPPFLAGS="$CPPFLAGS -O2 -g1"
+	# NOXEN OS: this package only goes to the SM-T585, eight Cortex-A53. That
+	# core runs instructions in the order they are written, so the order the
+	# compiler picks for it counts more than on larger cores
+	if [ "$CARCH" = aarch64 ]; then
+		export CFLAGS="$CFLAGS -mcpu=cortex-a53"
+		export CXXFLAGS="$CXXFLAGS -mcpu=cortex-a53"
+	fi
 
 	case "$CARCH" in
 	armhf|armv7)
@@ -434,4 +443,6 @@ bc1824e1e4452a40732fc69874d7e1a66f7803717a314790dcf48867eba34bc9441331ef031e3869
 91bdda3a4b5906963c8c0053ebb924b952dac3d50e66afee87a7abebf82141426b34dce7e1947fe18c54dedd33537792ec13a94504ff7ad890243507d57fdc88  23575.patch
 ce1887fb7d425b94c375a0547bee40c308809c01f5ce1bcddabcc69a7fcb445efb9d5f5c7bac49b2778ab40687c7bce204d278b0bf028d124c75e59083107fba  riscv64-tls.patch
 ee7a51896eb7817dd07e443f4eb684876a492112ad405474fc388021ec9965783ca949fc59c07e2bab52208f3b17f598c200f8d83a86e958c70f9c17de32c969  0001-panfrost-Allow-capping-the-BO-cache.patch
+a180d2b208fcd62080e0e74c53244044cf5bd99504d32277042796ab5936794a348b770f260c76b8e1ad4ac3de04c5c572e52a2c18ba0563b2fe19ba3529a99e  0002-panfrost-optional-tile-size-heuristic.patch
+5a01082a6a083ac171b941f328069226f63fbe2beed8e8c715e57cf584575c29da360b918323a8181c9a7fa2a9a65e4ddd4fb2c2baccf635616a8bc2bd38e34c  0003-midgard-spill-aliased-class.patch
 "
