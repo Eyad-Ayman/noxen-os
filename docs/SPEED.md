@@ -54,4 +54,3 @@ YouTube, ad blocking, Android's low memory settings, BBR.
 - https://docs.kernel.org/admin-guide/mm/transhuge.html
 - https://source.android.com/docs/core/runtime/configure
 - https://source.android.com/docs/core/perf/cached-apps-freezer
-- https://github.com/alessandro-fontana/gtaxlwifi-lineageos

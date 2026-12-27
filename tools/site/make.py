@@ -253,7 +253,7 @@ a('</div></section>')
 
 a('<section class="wrap sec" id="made"><div class="head">')
 a(t("h2", "What we made", "عملنا إيه"))
-a(t("p", "A kernel, a graphics driver, a recovery, an installer, an Android layer and an interface, all working together on the first device. The repository holds about 113,000 lines of code, and it started as a fork of Cheip OS.", "كيرنال وتعريف كارت شاشة وريكافري ومثبت وطبقة أندرويد وواجهة، كلهم شغالين مع بعض على أول جهاز. المستودع فيه حوالي 113 ألف سطر كود، وبدأ كنسخة من Cheip OS.", "sub"))
+a(t("p", "A kernel, a graphics driver, a recovery, an installer, an Android layer and an interface, all working together on the first device. The repository holds about 113,000 lines of code. The idea was inspired by Cheip OS.", "كيرنال وتعريف كارت شاشة وريكافري ومثبت وطبقة أندرويد وواجهة، كلهم شغالين مع بعض على أول جهاز. المستودع فيه حوالي 113 ألف سطر كود. والفكرة كانت مستوحاة من Cheip OS.", "sub"))
 a('</div><div class="made">')
 for i, h, har, b, bar in MADE:
     a(f'<article>{ic(i)}' + t("h3", h, har) + t("p", b, bar) + '</article>')

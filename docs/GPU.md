@@ -90,7 +90,6 @@ bootloader leaves its PLL at 1804 MHz.
 ## Sources
 
 - https://docs.mesa3d.org/drivers/panfrost.html
-- https://github.com/alessandro-fontana/linux-exynos7870 (branch gtaxlwifi/7.3)
 - https://www.collabora.com/news-and-blog/news-and-events/from-panthor-to-rk3588-advancing-graphics-video-soc-support-linux-kernel-7.html
 - https://daily.dev/posts/panfrost-kraid-tyr-and-more-at-xdc-2026-rxhyon6pb
 - https://lkml.org/lkml/2022/8/11/862

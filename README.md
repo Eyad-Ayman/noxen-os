@@ -269,7 +269,7 @@ sh devices/samsung-gtaxllte/build-shell.sh noxen-shell-aarch64
 
 ## License
 
-NOXEN OS is free software under the GNU General Public License v3.0 or later. See [LICENSE](LICENSE) and [NOTICE](NOTICE). The interface began as a fork of Cheip OS.
+NOXEN OS is free software under the GNU General Public License v3.0 or later. See [LICENSE](LICENSE) and [NOTICE](NOTICE). The idea was inspired by Cheip OS. Where code comes from other projects, NOTICE says so.
 
 The tablet in the pictures: photographs by Alekc2m on Wikimedia Commons ([front](https://commons.wikimedia.org/?curid=103336318), [back](https://commons.wikimedia.org/?curid=103336301)), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), edited; the edited pictures carry the same licence.
 
