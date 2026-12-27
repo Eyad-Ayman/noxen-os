@@ -179,6 +179,14 @@ SPECS = [
     ("Screen", "الشاشة", "10.1 in, 1920 x 1200, 60 Hz"), ("Kernel", "الكيرنال", "Linux 7.3.11"), ("Base", "الأساس", "postmarketOS, Alpine, OpenRC, musl"), ("Interface", "الواجهة", "Rust, Slint, Skia"),
     ("Android layer", "طبقة أندرويد", "Android Translation Layer, ART, API 27"), ("Licence", "الرخصة", "GPL-3.0-or-later")]
 
+RECOVERY = [
+    ("home", "home", "Fix it for me", "تصليح تلقائي", "One touch writes a report, repairs the system and makes a careful start.", "دوسة واحدة بتكتب تقرير وتصلح النظام وتشغله تشغيل آمن."),
+    ("loop", "shield", "When it will not start", "لما ميرضاش يفتح", "After three failed starts in a row the boot guard steps in. The recovery says so in amber, with the ways out below.", "لو فشل 3 مرات ورا بعض، حارس الإقلاع بيتدخل. والريكافري بيقولك بالبرتقالي، والحلول تحتها."),
+    ("backup", "copy", "Snapshots", "نسخ محفوظة", "The whole system in one copy, without your files. The newest two stay, one can go to a memory card, and a damaged copy is never written back.", "النظام كله في نسخة واحدة، من غير ملفاتك. بيفضل أحدث نسختين، وممكن واحدة على الكارت، والنسخة التالفة عمرها ما بترجع."),
+    ("care", "heart", "Health and tests", "فحص واختبارات", "Battery, storage chip and system files in one check. Then memory, screen and touch tests.", "البطارية والتخزين وملفات النظام في فحص واحد. وبعده اختبار الرام والشاشة واللمس."),
+    ("install", "download", "Install", "تثبيت", "From the tablet, a memory card or a computer. A NOXEN file for another tablet, or one that changed by a byte, is refused.", "من التابلت أو كارت ميموري أو الكمبيوتر. ولو ملف NOXEN لتابلت تاني أو اتغير فيه بايت، بيترفض."),
+    ("tools", "terminal", "Tools and a lock", "أدوات وقفل", "Files, a terminal, copies of partitions, and a code so nobody else can use it.", "ملفات وترمينال ونسخ للبارتشنات، وكود عشان محدش غيرك يستخدمه."),
+]
 FAQ = [
     ("Can I install it today?", "أقدر أثبته النهارده؟", 'Not yet. The first version will be on this page, in the <a href="#get">Download</a> section. The source is open, so you can also build it yourself.', 'لسه. أول نسخة هتنزل هنا في الصفحة، في قسم <a href="#get">التحميل</a>. والسورس مفتوح، فممكن تبنيه بنفسك.'),
     ("Will it run on my other tablet or phone?", "هيشتغل على تابلت أو موبايل تاني؟", "Not yet. NOXEN OS is meant for every device, but for now the kernel and the installer are for the SM-T585 only. Do not install this version on anything else, not even the Wi-Fi model, SM-T580. The installer refuses it.", "لسه. NOXEN OS معمول لكل الأجهزة، بس حاليًا الكيرنال والتثبيت للـSM-T585 بس. متثبتش النسخة دي على أي جهاز تاني، حتى موديل الواي فاي SM-T580. المثبت هيرفضه."),
@@ -211,7 +219,7 @@ a(f'''<!DOCTYPE html>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,200..700&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 ''')
@@ -255,6 +263,13 @@ a('<section class="desk"><div class="wrap desk-in"><div>')
 a(t("h2", "Turn it sideways, get a computer", "لفه بالعرض، يبقى كمبيوتر"))
 a(t("p", "Desktop mode has real windows you move, resize and snap, a launcher, and up to four desktops. Add a keyboard and a mouse and the ten-year-old tablet does office work.", "وضع سطح المكتب فيه نوافذ حقيقية تحركها وتكبرها وتلزقها، وقايمة برامج، ولحد 4 أسطح مكتب. وصل كيبورد وماوس، والتابلت القديم يشتغل شغل مكتب.", "sub"))
 a('</div><img src="img/tablet/desktop.webp" alt="NOXEN OS desktop mode on the tablet, with Settings and Calendar windows" width="1500" height="919" loading="lazy"></div></section>')
+a('<section class="wrap sec" id="recovery"><div class="reco"><div>')
+a(t("h2", "NOXEN Recovery", "ريكافري NOXEN"))
+a(t("p", "The small system beside NOXEN OS that repairs it, copies it and brings it back. Its interface is our own, drawn straight to the screen, in English and Arabic. Choose a job to see its page.", "النظام الصغير اللي جنب NOXEN OS: بيصلحه وينسخه ويرجعه. واجهته من عملنا، بتترسم على الشاشة على طول، بالعربي والإنجليزي. اختار حاجة وشوف صفحتها.", "sub"))
+a('<div class="jobs" role="group" aria-label="Recovery pages">')
+for n, (k, i, en, ar, x, xa) in enumerate(RECOVERY):
+    a(f'<button type="button" data-rec="{k}" aria-pressed="{"false" if n else "true"}">{ic(i)}' + t("b", en, ar) + t("span", x, xa) + '</button>')
+a('</div></div><div class="tab" id="rec"><img class="scr" src="img/rec/home.webp" alt="NOXEN Recovery on the tablet" width="840" height="1344" loading="lazy"><img class="frm" src="img/tablet/frame.webp" alt="" width="857" height="1399" loading="lazy"></div></div></section>')
 
 a('<section class="wrap sec" id="features"><div class="head">' + t("h2", "What you can do with it", "تقدر تعمل بيه إيه") + '</div><div class="feat">')
 for i, h, har, rows in FEATURES:
@@ -342,7 +357,7 @@ a('<nav class="dock" aria-label="Sections">')
 for k, i, en, ar in DOCK:
     a(f'<a href="#{k}">{ic(i)}' + t("span", en, ar) + '</a>')
 a(f'<hr><a class="tg" href="{TG}">{ic("plane")}' + t("span", "Telegram", "تيليجرام") + '</a></nav>')
-a('<script src="app.js?v=14"></script>\n</body>\n</html>')
+a('<script src="app.js?v=16"></script>\n</body>\n</html>')
 open(OUT, "w", encoding="utf-8", newline="\n").write("\n".join(p) + "\n")
 print("written", cnt)
 

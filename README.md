@@ -40,6 +40,22 @@ There is no desktop compositor and no Android underneath: the shell draws straig
 - **NOXEN Recovery and one install file** with system, kernel, recovery and start picture, which reads every byte back.
 - **Lily**, an assistant in Egyptian Arabic and English that needs no internet.
 
+### NOXEN Recovery
+
+![NOXEN Recovery: snapshots, the start page, and the page after failed starts](site/img/recovery.jpg)
+
+The small system beside NOXEN OS that repairs it, copies it and brings it back. Its interface is our own, in English and Arabic.
+
+- **Fix it for me**: a report, a repair and a careful start in one touch.
+- **Boot guard**: steps in after three failed starts in a row.
+- **Snapshots**: the system without your files; the newest two stay, one can go to a memory card, and a damaged copy is never written back.
+- **Go back**: the interface before the update, the kernel from before, or a whole snapshot.
+- **Care**: health check, repair, memory, screen and touch tests.
+- **Install**: from the tablet, a memory card or a computer.
+- **Tools**: files, terminal, copies of partitions, and a lock code.
+
+How it is built: [system/recovery](system/recovery/README.md).
+
 ### Measured on the tablet
 
 | | |

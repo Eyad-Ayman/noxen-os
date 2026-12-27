@@ -56,6 +56,21 @@
   };
   lock.addEventListener('pointerup', drop); lock.addEventListener('pointercancel', drop);
 
+  // the recovery: a job shows its page, in the language of the site
+  const recPic = $('#rec .scr'), jobs = $$('.jobs button');
+  let rec = 'home', recNow = 'img/rec/home.webp';
+  const showRec = () => {
+    const u = `img/rec/${rec}${lang === 'ar' ? '-ar' : ''}.webp`;
+    if (u === recNow) return;
+    recNow = u; const im = new Image(); im.src = u;
+    im.decode().catch(() => {}).then(() => {
+      if (recNow !== u) return;
+      recPic.style.opacity = 0;
+      setTimeout(() => { recPic.src = recNow; recPic.style.opacity = ''; }, still ? 0 : 160);
+    });
+  };
+  for (const b of jobs) b.addEventListener('click', () => { rec = b.dataset.rec; jobs.forEach(x => x.setAttribute('aria-pressed', x === b)); showRec(); });
+
   // a look changes the tablet and the page
   const wa = $('#wa'), wb = $('#wb'); let front = wa;
   const look = (b, first) => {
@@ -102,6 +117,7 @@
     html.lang = lang; html.dir = lang === 'ar' ? 'rtl' : 'ltr';
     for (const [n, en] of nodes) n.innerHTML = lang === 'ar' ? n.dataset.ar : en;
     $('#lang').textContent = lang === 'ar' ? 'English' : 'العربية';
+    showRec();
     for (const b of spots.children) b.setAttribute('aria-label', say('Open ' + b.p[3], 'افتح ' + b.p[4]));
     for (const a of $$('.dock a')) a.setAttribute('aria-label', $('span', a).textContent);
     clock(); tell();
