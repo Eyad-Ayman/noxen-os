@@ -1,0 +1,296 @@
+diff --git a/src/api-impl-jni/graphics/android_graphics_Bitmap.c b/src/api-impl-jni/graphics/android_graphics_Bitmap.c
+index ccfbf23..a43384b 100644
+--- a/src/api-impl-jni/graphics/android_graphics_Bitmap.c
++++ b/src/api-impl-jni/graphics/android_graphics_Bitmap.c
+@@ -30,7 +30,9 @@ JNIEXPORT jlong JNICALL Java_android_graphics_Bitmap_native_1create_1texture(JNI
+ 	if (node) {
+ 		graphene_rect_t bounds = GRAPHENE_RECT_INIT(0, 0, width, height);
+ 		GskRenderer *renderer;
+-		if (g_thread_self() == main_thread_id) {
++		// small ones (icons, tab markers) on the CPU: done before a renderer for
++		// the GPU is even set up, 0.17 s for the first one on a Mali-T830
++		if (g_thread_self() == main_thread_id && (gint64)width * height > 256 * 256) {
+ 			GObject *default_display = G_OBJECT(gdk_display_get_default());
+ 			while (default_display->ref_count < 100)
+ 				g_object_ref(default_display); // workaround for https://gitlab.gnome.org/GNOME/gtk/-/issues/7848
+diff --git a/src/api-impl/android/atl/ATLLoadedApp.java b/src/api-impl/android/atl/ATLLoadedApp.java
+index 6ca40db..dec1307 100644
+--- a/src/api-impl/android/atl/ATLLoadedApp.java
++++ b/src/api-impl/android/atl/ATLLoadedApp.java
+@@ -98,6 +98,39 @@ public final class ATLLoadedApp {
+ 		}
+ 	}
+ 
++	/**
++	 * The first resource an app asks its class loader for (every ServiceLoader
++	 * does) made the core library check the signature of the whole APK, 0.3 s on
++	 * a Cortex-A53, at every start. Give it the files opened without that. When
++	 * the fields have other names everything stays as it was.
++	 */
++	private static void openWithoutCheck(BaseDexClassLoader classLoader) {
++		try {
++			java.lang.reflect.Field f = BaseDexClassLoader.class.getDeclaredField("pathList");
++			f.setAccessible(true);
++			Object pathList = f.get(classLoader);
++			f = pathList.getClass().getDeclaredField("dexElements");
++			f.setAccessible(true);
++			for (Object element : (Object[])f.get(pathList)) {
++				java.lang.reflect.Method init = element.getClass().getDeclaredMethod("maybeInit");
++				init.setAccessible(true);
++				init.invoke(element);
++				f = element.getClass().getDeclaredField("urlHandler");
++				f.setAccessible(true);
++				Object handler = f.get(element);
++				if (handler == null)
++					continue;
++				f = handler.getClass().getDeclaredField("jarFile");
++				f.setAccessible(true);
++				java.util.jar.JarFile checked = (java.util.jar.JarFile)f.get(handler);
++				f.set(handler, new java.util.jar.JarFile(new java.io.File(checked.getName()), false));
++				checked.close();
++			}
++		} catch (ReflectiveOperationException | IOException | RuntimeException e) {
++			Slog.w(TAG, "resources are read with the signature check", e);
++		}
++	}
++
+ 	@NonNull
+ 	public static ATLLoadedApp loadFromPath(String mainApk, String nativePath, String classLoaderPath) throws IOException {
+ 		if (ATLToggles.ATL_GHAX) {
+@@ -106,6 +139,7 @@ public final class ATLLoadedApp {
+ 		}
+ 		BaseDexClassLoader classLoader = new PathClassLoader(
+ 		    classLoaderPath, nativePath, ATLLoadedApp.class.getClassLoader());
++		openWithoutCheck(classLoader);
+ 		AssetManager assetManager = new AssetManager(classLoaderPath + ":" + System.getProperty("java.class.path"));
+ 		PackageParser packageParser = new PackageParser(mainApk);
+ 		Resources resources = new Resources(assetManager, new DisplayMetrics(), Context.sys_config);
+diff --git a/src/api-impl/android/content/pm/PackageParser.java b/src/api-impl/android/content/pm/PackageParser.java
+index 4304c94..d6582ba 100644
+--- a/src/api-impl/android/content/pm/PackageParser.java
++++ b/src/api-impl/android/content/pm/PackageParser.java
+@@ -611,8 +611,70 @@ public class PackageParser {
+ 		}
+ 	}
+ 
++	/* The certificates of the APK, kept in the app's own folder until the APK
++	 * changes. Android checks them once, when the app is installed; here it was
++	 * at every start */
++	private static final int CERTS_MAGIC = 0x4e584331;
++
++	private static File certsFile() {
++		return new File(android.os.Environment.getExternalStorageDirectory(), ".apk-certs");
++	}
++
++	private Signature[] readCerts() {
++		if (mArchiveSourcePath == null || System.getenv("ATL_VALIDATE_CERTS") != null)
++			return null;
++		File apk = new File(mArchiveSourcePath), kept = certsFile();
++		if (!kept.exists())
++			return null;
++		try (java.io.DataInputStream in = new java.io.DataInputStream(new BufferedInputStream(new java.io.FileInputStream(kept)))) {
++			if (in.readInt() != CERTS_MAGIC || !in.readUTF().equals(mArchiveSourcePath) || in.readLong() != apk.length() || in.readLong() != apk.lastModified())
++				return null;
++			int n = in.readInt();
++			if (n < 1 || n > 64)
++				return null;
++			Signature[] signatures = new Signature[n];
++			for (int i = 0; i < n; i++) {
++				int len = in.readInt();
++				if (len < 1 || len > 1 << 20)
++					return null;
++				byte[] b = new byte[len];
++				in.readFully(b);
++				signatures[i] = new Signature(b);
++			}
++			return signatures;
++		} catch (IOException | RuntimeException e) {
++			return null; // cut short or not ours: read the APK
++		}
++	}
++
++	private void keepCerts(Signature[] signatures) {
++		File apk = new File(mArchiveSourcePath), kept = certsFile(), tmp = new File(kept.getPath() + ".new");
++		try {
++			try (java.io.DataOutputStream out = new java.io.DataOutputStream(new java.io.BufferedOutputStream(new java.io.FileOutputStream(tmp)))) {
++				out.writeInt(CERTS_MAGIC);
++				out.writeUTF(mArchiveSourcePath);
++				out.writeLong(apk.length());
++				out.writeLong(apk.lastModified());
++				out.writeInt(signatures.length);
++				for (Signature signature : signatures) {
++					byte[] b = signature.toByteArray();
++					out.writeInt(b.length);
++					out.write(b);
++				}
++			}
++			if (!tmp.renameTo(kept))
++				tmp.delete();
++		} catch (IOException | RuntimeException e) {
++			tmp.delete();
++		}
++	}
++
+ 	public boolean collectCertificates(Package pkg, int flags) {
+-		pkg.mSignatures = null;
++		pkg.mSignatures = readCerts();
++		if (pkg.mSignatures != null) {
++			pkg.mSigningKeys = new HashSet<PublicKey>();
++			return true;
++		}
+ 
+ 		WeakReference<byte[]> readBufferRef;
+ 		byte[] readBuffer = null;
+@@ -729,6 +791,7 @@ public class PackageParser {
+ 			for (int i = 0; i < certs.length; i++) {
+ 				pkg.mSigningKeys.add(certs[i].getPublicKey());
+ 			}
++			keepCerts(pkg.mSignatures);
+ 
+ 		} catch (CertificateEncodingException e) {
+ 			Slog.w(TAG, "Exception reading " + mArchiveSourcePath, e);
+diff --git a/src/api-impl/android/content/res/AssetManager.java b/src/api-impl/android/content/res/AssetManager.java
+index adbb358..bcde69b 100644
+--- a/src/api-impl/android/content/res/AssetManager.java
++++ b/src/api-impl/android/content/res/AssetManager.java
+@@ -616,37 +616,50 @@ public final class AssetManager {
+ 
+ 	private native final int addAssetPathNative(String path);
+ 
++	private static boolean isOlder(Path file, File apk_file) throws IOException {
++		return !Files.exists(file) || Files.getLastModifiedTime(file).toMillis() < Files.getLastModifiedTime(apk_file.toPath()).toMillis();
++	}
++
++	private static boolean extractEntry(JarFile apk, ZipEntry entry, Path file) throws IOException {
++		try (InputStream inputStream = apk.getInputStream(entry)) {
++			if (inputStream == null)
++				return false;
++			Files.createDirectories(file.getParent());
++			Files.copy(inputStream, file, StandardCopyOption.REPLACE_EXISTING);
++			return true;
++		}
++	}
++
+ 	@Export
+ 	public static void extractFromAPK(String apk_resource_path, String path, String target) throws IOException {
++		// "false": the signature is not checked again at every start. That read the
++		// whole manifest and tested the key's prime numbers, 0.6 s on a Cortex-A53
+ 		String[] apk_paths = apk_resource_path.split(":");
++		String base = android.os.Environment.getExternalStorageDirectory().getPath();
+ 		if (path.endsWith("/")) { // directory
+ 			for (String apk_path : apk_paths) {
+-				try (JarFile apk = new JarFile(apk_path)) {
++				File apk_file = new File(apk_path);
++				try (JarFile apk = new JarFile(apk_file, false)) {
+ 					Enumeration<JarEntry> entries = apk.entries();
+ 					while (entries.hasMoreElements()) {
+ 						JarEntry entry = entries.nextElement();
+-						if (entry.getName().startsWith(path)) {
+-							extractFromAPK(apk_path, entry.getName(), entry.getName().replace(path, target));
++						if (entry.getName().startsWith(path) && !entry.isDirectory()) {
++							Path file = Paths.get(base, entry.getName().replace(path, target));
++							if (isOlder(file, apk_file))
++								extractEntry(apk, entry, file);
+ 						}
+ 					}
+ 				}
+ 			}
+ 		} else { // single file
+-			Path file = Paths.get(android.os.Environment.getExternalStorageDirectory().getPath(), target);
++			Path file = Paths.get(base, target);
+ 			for (String apk_path : apk_paths) {
+ 				File apk_file = new File(apk_path);
+-				if (!Files.exists(file) || Files.getLastModifiedTime(file).toMillis() < Files.getLastModifiedTime(apk_file.toPath()).toMillis()) {
+-					try (JarFile apk = new JarFile(apk_file)) {
++				if (isOlder(file, apk_file)) {
++					try (JarFile apk = new JarFile(apk_file, false)) {
+ 						ZipEntry entry = apk.getEntry(path);
+-						if (entry == null)
+-							continue;
+-						try (InputStream inputStream = apk.getInputStream(entry)) {
+-							if (inputStream != null) {
+-								Files.createDirectories(file.getParent());
+-								Files.copy(inputStream, file, StandardCopyOption.REPLACE_EXISTING);
+-								return;
+-							}
+-						}
++						if (entry != null && extractEntry(apk, entry, file))
++							return;
+ 					}
+ 				}
+ 			}
+diff --git a/src/main-executable/main.c b/src/main-executable/main.c
+index 2eaf834..6cfac95 100644
+--- a/src/main-executable/main.c
++++ b/src/main-executable/main.c
+@@ -81,6 +81,35 @@ char *construct_classpath(char *prefix, char **cp_array, size_t len)
+ #define JDWP_ARG    "-XjdwpOptions:transport=dt_socket,server=y,suspend=y,address="
+ #define SDK_INT_ARG "-DBuild.VERSION.SDK_INT="
+ 
++/* ART's fast settings, and the way back from them. The note is there from the
++ * start until the app has run for a while: found at the next start, that one
++ * did not live long and this one takes the careful settings */
++static char *start_note;
++
++static gboolean start_went_well(gpointer data)
++{
++	remove(start_note);
++	return G_SOURCE_REMOVE;
++}
++
++static gboolean fast_start(void)
++{
++	const char *careful = getenv("ATL_CAREFUL");
++	start_note = g_strdup_printf("%s/.starting", app_data_dir);
++	if (careful && !strcmp(careful, "1"))
++		return FALSE;
++	if (!access(start_note, F_OK)) {
++		fprintf(stderr, "the last start ended early: careful settings this time\n");
++		remove(start_note);
++		return FALSE;
++	}
++	FILE *note = fopen(start_note, "w");
++	if (note)
++		fclose(note);
++	g_timeout_add_seconds(6, start_went_well, NULL);
++	return TRUE;
++}
++
+ JNIEnv *create_vm(char *api_impl_jar, char *apk_classpath, char *framework_res_apk, char *test_runner_jar, char *api_impl_natives_dir, char *app_lib_dir, char *sdk_int, char **extra_jvm_options)
+ {
+ 	JavaVM *jvm;
+@@ -104,6 +133,7 @@ JNIEnv *create_vm(char *api_impl_jar, char *apk_classpath, char *framework_res_a
+ 		args.nOptions += 1;
+ 	if (extra_jvm_options)
+ 		args.nOptions += g_strv_length(extra_jvm_options);
++	args.nOptions += 3;
+ 	options = malloc(sizeof(JavaVMOption) * args.nOptions);
+ 
+ 	if (getenv("RUN_FROM_BUILDDIR")) {
+@@ -117,7 +147,10 @@ JNIEnv *create_vm(char *api_impl_jar, char *apk_classpath, char *framework_res_a
+ 	// ATLLoadedApp relies on the first element in atl.app.class.path being the main apk
+ 	options[2].optionString = construct_classpath("-Datl.app.class.path=", (char *[]){apk_classpath}, 1);
+ 	options[3].optionString = construct_classpath("-Datl.app.library.path=", (char *[]){api_impl_natives_dir, app_lib_dir}, 2);
+-	options[4].optionString = "-Xcheck:jni";
++	// the checks are for developers: phones run without them, they cost time in
++	// every call between Java and C. ATL_CHECK_JNI=1 turns them on
++	const char *check_jni = getenv("ATL_CHECK_JNI");
++	options[4].optionString = check_jni && !strcmp(check_jni, "1") ? "-Xcheck:jni" : "-Datl.check_jni=0";
+ 	if (jdwp_port) {
+ 		strncat(jdwp_option_string, jdwp_port, 5); // 5 chars is enough for a port number, and won't overflow our array
+ 		options[option_counter++].optionString = "-XjdwpProvider:internal";
+@@ -129,6 +162,14 @@ JNIEnv *create_vm(char *api_impl_jar, char *apk_classpath, char *framework_res_a
+ 		options[option_counter++].optionString = sdk_int_option_string;
+ 	}
+ 
++	// the JIT wrote an ELF file for debuggers about every class it saw: 0.38 s of
++	// NewPipe's start on a Cortex-A53
++	options[option_counter++].optionString = "-Xcompiler-option";
++	options[option_counter++].optionString = "--no-generate-debug-info";
++	// dex2oat has checked the classes already; those that name classes this
++	// layer does not have were checked again at every start, 0.42 s
++	options[option_counter++].optionString = fast_start() ? "-Xverify:none" : "-Xverify:all";
++
+ 	while (extra_jvm_options && *extra_jvm_options) {
+ 		options[option_counter++].optionString = *(extra_jvm_options++);
+ 	}

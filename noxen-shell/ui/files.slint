@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Files, FileRow, Shell } from "data.slint";
+import { Files, FileRow, Shell, Plus } from "data.slint";
 import { Icon, Icons, Shapes, StatusBar, RoundButton, Title, Field, Card, PillButton, AppGear, NOXENLoader, BottomSheet, EmptyState } from "components.slint";
 
 // Icona per tipo: 0 cartella, 1 testo, 2 immagine, 3 altro, 4 video, 5 audio, 6 pdf, 7 documento
@@ -10,7 +10,7 @@ export global Kinds {
         if (k == 4) { return Icons.video; }
         if (k == 5) { return Icons.music; }
         if (k == 6 || k == 7 || k == 1) { return Icons.doc; }
-        if (k == 8) { return Icons.android-f; }
+        if (k == 8) { return Icons.apps-f; }
         return Icons.file;
     }
 }
@@ -23,6 +23,7 @@ component Thumb inherits Rectangle {
     clip: true;
     if !root.item.has-thumb: Icon { d: Kinds.glyph(root.item.kind); size: min(root.width, root.height) * 0.36; tint: Theme.muted; weight: 1.6px; }
     if root.item.has-thumb: Image { width: root.width; height: root.height; source: root.item.thumb; image-fit: cover; }
+    if root.item.tagged: Rectangle { x: parent.width - 16px; y: 4px; width: 12px; height: 12px; border-radius: 6px; background: root.item.tag; border-width: 1.5px; border-color: white; }
 }
 
 component FileListRow inherits Rectangle {
@@ -31,12 +32,18 @@ component FileListRow inherits Rectangle {
     in property <bool> selecting: false;
     callback activated();
     callback long-pressed();
+    // held, then moved: where the finger is on the screen, then let go
+    callback dragged(length, length);
+    callback dropped();
+    // files are held over this folder
+    in property <bool> target: false;
     property <bool> long: false;
+    property <bool> away: false;
     height: 64px;
     // the tint sits 2px in, so two selected rows stay apart
     Rectangle {
         x: 0; y: 2px; width: root.width; height: root.height - 4px; border-radius: 16px;
-        background: root.item.selected ? Theme.secondary-container : (ta.pressed ? Theme.raised : transparent);
+        background: root.target ? Theme.accent.with-alpha(0.3) : root.item.selected ? Theme.secondary-container : (ta.pressed ? Theme.raised : transparent);
         animate background { duration: Theme.fast; }
     }
     if root.item.selected: Rectangle {
@@ -54,7 +61,16 @@ component FileListRow inherits Rectangle {
         Text { text: root.item.info; color: root.item.selected ? Theme.on-secondary-container : Theme.muted; font-family: Theme.body; font-size: 12px; overflow: elide; }
     }
     ta := TouchArea {
-        pointer-event(ev) => { if (ev.kind == PointerEventKind.down) { root.long = false; } }
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down) { root.long = false; root.away = false; }
+            if ((ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) && root.away) { root.away = false; root.dropped(); }
+        }
+        moved => {
+            if (root.long && (root.away || abs(self.mouse-x - self.pressed-x) + abs(self.mouse-y - self.pressed-y) > 16px)) {
+                root.away = true;
+                root.dragged(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
         clicked => { if (!root.long) { root.activated(); } }
     }
     Timer {
@@ -80,7 +96,7 @@ component NameDialog inherits Rectangle {
         Text {
             x: 24px; y: 22px; width: parent.width - 48px;
             text: root.title; overflow: elide;
-            color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 500;
+            color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 700;
         }
         f := Field {
             x: 20px; y: 66px; width: parent.width - 40px;
@@ -123,6 +139,11 @@ export component FilesApp inherits Rectangle {
     property <bool> selecting: Files.sel-count > 0;
     property <bool> clipping: Files.clip-mode != "";
     property <bool> chrome: true;
+    // files held and moved over the list: the row under the finger
+    property <bool> drag: false;
+    property <int> drag-row: -1;
+    property <length> drag-x;
+    property <length> drag-y;
     property <length> bottom-pad: (Files.audio-active ? 92px : 24px) + (root.selecting || root.clipping ? 72px : 0px);
     // landscape and tablets: storage and categories in a column on the
     // left, the open category or folder on the right
@@ -135,15 +156,19 @@ export component FilesApp inherits Rectangle {
 
     StatusBar { y: 0; width: parent.width; }
 
+    if root.wide: Rectangle {
+        x: 6px; y: 32px; width: root.lx - 10px; height: root.height - 50px; border-radius: 34px;
+        background: Theme.container; border-width: 1px; border-color: Theme.rim;
+    }
     // ---------- Home di Files ----------
     if Files.view == "home" || root.wide: Flickable {
         x: 0; y: 0; width: root.wide ? root.lx : root.width; height: root.height;
-        viewport-height: max(self.height, (root.wide ? 230px + Files.categories.length * 62px : 238px + ceil(Files.categories.length / 2) * 82px) + 24px);
-        Title { x: 16px; y: 34px; text: @tr("Files"); }
-        AppGear { x: parent.width - 60px; y: 36px; app: "files"; }
+        viewport-height: max(self.height, (root.wide ? 230px + Files.categories.length * 62px : 238px + ceil(Files.categories.length / 2) * 82px) + 24px + 64px);
+        Title { x: root.wide ? 28px : 16px; y: root.wide ? 44px : 34px; text: @tr("Files"); }
+        AppGear { x: parent.width - (root.wide ? 66px : 60px); y: root.wide ? 46px : 36px; app: "files"; }
         Card {
-            x: 16px; y: 92px; width: parent.width - 32px; height: 96px;
-            background: sta.pressed ? Theme.raised : Theme.bg;
+            x: 16px; y: root.wide ? 100px : 92px; width: parent.width - 32px; height: 96px;
+            background: sta.pressed ? Theme.raised : transparent; animate background { duration: sta.pressed ? 0ms : 240ms; easing: ease-out; }
             Rectangle {
                 x: 16px; y: 16px; width: 40px; height: 40px; border-radius: 20px; background: Theme.raised;
                 Icon { d: Icons.disk; size: 18px; }
@@ -156,31 +181,58 @@ export component FilesApp inherits Rectangle {
             }
             sta := TouchArea { clicked => { Files.open-storage(); } }
         }
-        Text { x: 16px; y: 210px; text: @tr("Categories"); color: Theme.muted; font-family: Theme.body; font-size: 13px; font-weight: 600; }
+        Text { x: root.wide ? 30px : 16px; y: 210px; text: @tr("Categories"); color: Theme.muted; font-family: Theme.body; font-size: 13px; font-weight: 600; }
         for c[i] in Files.categories: Rectangle {
             x: root.wide ? 16px : 16px + mod(i, 2) * (root.cell2 + 10px);
             y: root.wide ? 230px + i * 62px : 238px + floor(i / 2) * 82px;
             width: root.wide ? parent.width - 32px : root.cell2; height: root.wide ? 56px : 72px;
             property <bool> on: root.wide && Files.view == c.id;
-            border-radius: 18px; background: cta.pressed ? Theme.container-highest : self.on ? Theme.secondary-container : Theme.raised;
+            border-radius: 26px; background: cta.pressed ? Theme.container-highest : self.on ? Theme.on-surface.with-alpha(0.12) : root.wide ? transparent : Theme.raised;
             animate background { duration: Theme.fast; }
             Rectangle {
-                x: 14px; y: root.wide ? 8px : 16px; width: 40px; height: 40px; border-radius: 20px; background: Theme.accent;
-                Icon { d: c.glyph; tint: Theme.on-primary; size: 18px; }
+                x: 14px; y: root.wide ? 8px : 16px; width: 40px; height: 40px; border-radius: 20px; background: root.wide ? transparent : Theme.accent;
+                Icon { d: c.glyph; tint: root.wide ? Theme.accent : Theme.on-primary; size: root.wide ? 24px : 18px; }
             }
             Text { x: 64px; y: root.wide ? 10px : 17px; text: c.label; color: Theme.text; font-family: Theme.body; font-size: 14px; font-weight: 600; }
             Text { x: 64px; y: root.wide ? 30px : 37px; width: parent.width - 72px; text: c.detail; color: Theme.muted; font-family: Theme.body; font-size: 11px; overflow: elide; }
             cta := TouchArea { clicked => { Files.open-category(c.id); } }
         }
+        Rectangle {
+            x: 16px; y: root.wide ? 230px + Files.categories.length * 62px : 238px + ceil(Files.categories.length / 2) * 82px;
+            width: parent.width - 32px; height: 52px; border-radius: 18px;
+            background: bin-ta.pressed ? Theme.container-highest : transparent; animate background { duration: bin-ta.pressed ? 0ms : 240ms; easing: ease-out; }
+            Icon { x: 22px; d: Icons.trash; size: 22px; tint: Theme.muted; }
+            Text { x: 64px; height: parent.height; vertical-alignment: center; text: @tr("Recently deleted"); color: Theme.text; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+            bin-ta := TouchArea { clicked => { Files.open-trash(); } }
+        }
         if Files.scanning && !root.wide: Text {
-            x: 16px; y: 490px; text: @tr("Indexing files…"); color: Theme.faint; font-family: Theme.body; font-size: 12px;
+            x: 16px; y: 238px + ceil(Files.categories.length / 2) * 82px + 56px; text: @tr("Indexing files…"); color: Theme.faint; font-family: Theme.body; font-size: 12px;
         }
     }
 
-    if root.wide: Rectangle { x: root.lx - 1px; y: 28px; width: 1px; height: root.height - 28px; background: Theme.outline-variant.with-alpha(0.5); }
     // the right side: what is open (on a phone, the whole screen)
+    property <length> tabs-h: Files.view == "folder" && Files.tabs.length > 1 ? 44px : 0px;
+    // the second folder takes the lower half, or the right one with room
+    property <bool> two: Files.two && Files.view == "folder";
+    property <bool> two-side: root.two && root.cw >= 760px;
+    property <length> two-w: root.two-side ? floor(root.cw / 2px) * 1px : root.cw;
     pane := Rectangle {
-    x: root.lx; y: 0; width: root.cw; height: root.height;
+    x: root.lx; y: 0; width: root.two-side ? root.cw - root.two-w : root.cw; height: root.two && !root.two-side ? floor(root.height * 0.55 / 1px) * 1px : root.height;
+    if root.tabs-h > 0px: Flickable {
+        x: 16px; y: 88px; width: parent.width - 32px; height: 40px;
+        viewport-width: Files.tabs.length * 158px; viewport-height: self.height;
+        for t[i] in Files.tabs: Rectangle {
+            x: i * 158px; width: 152px; height: 36px; border-radius: 18px;
+            background: i == Files.tab ? Theme.primary : Theme.container-high;
+            Text { x: 14px; width: parent.width - 50px; height: parent.height; vertical-alignment: center; text: t; overflow: elide; color: i == Files.tab ? Theme.on-primary : Theme.on-surface; font-family: Theme.body; font-size: 13px; font-weight: 600; }
+            TouchArea { clicked => { Files.tab-go(i); } }
+            Rectangle {
+                x: parent.width - 34px; width: 34px;
+                Icon { d: Icons.close; size: 14px; tint: i == Files.tab ? Theme.on-primary : Theme.on-surface-variant; }
+                TouchArea { clicked => { Files.tab-close(i); } }
+            }
+        }
+    }
     if root.wide && Files.view == "home": EmptyState {
         y: 40px; height: parent.height - 40px;
         icon: Icons.folder-f;
@@ -195,7 +247,7 @@ export component FilesApp inherits Rectangle {
             clicked => { if (Files.view == "folder" && Files.can-up) { Files.up(); } else { Files.open-home(); } }
         }
         Text {
-            x: 56px; y: 30px; height: 44px; width: parent.width - (Files.view == "folder" ? 120px : 72px);
+            x: 56px; y: 30px; height: 44px; width: parent.width - (Files.view == "folder" ? 264px : 120px);
             text: Files.view == "folder" ? Files.path-label : Files.title;
             color: Theme.text; font-family: Theme.display; font-weight: 700; font-size: 24px;
             vertical-alignment: center; overflow: elide;
@@ -204,6 +256,9 @@ export component FilesApp inherits Rectangle {
             x: 56px; y: 66px; width: parent.width - 72px; overflow: elide;
             text: Files.count-label; color: Theme.faint; font-family: Theme.body; font-size: 11px;
         }
+        RoundButton { x: parent.width - (Files.view == "folder" ? 108px : 60px); y: 30px; icon: Icons.star-f; clicked => { Plus.favourites(); } }
+        if Files.view == "folder": RoundButton { x: parent.width - 156px; y: 30px; icon: Icons.copy; clicked => { Files.tab-new(); } }
+        if Files.view == "folder": RoundButton { x: parent.width - 204px; y: 30px; icon: Files.two ? Icons.close : Icons.folder; clicked => { Files.two = !Files.two; if (Files.two) { Files.two-show(); } } }
         if Files.view == "folder": RoundButton {
             x: parent.width - 60px; y: 30px; icon: Icons.plus;
             clicked => { root.creating = true; }
@@ -217,7 +272,7 @@ export component FilesApp inherits Rectangle {
         Text {
             x: 56px; y: 30px; height: 44px; width: parent.width - 56px - all.width - 24px;
             text: Files.sel-count + @tr(" selected"); overflow: elide;
-            color: Theme.on-surface; font-family: Theme.display; font-weight: 500; font-size: 22px; vertical-alignment: center;
+            color: Theme.on-surface; font-family: Theme.display; font-weight: 700; font-size: 22px; vertical-alignment: center;
         }
         all := PillButton {
             x: parent.width - self.width - 16px; y: 32px;
@@ -227,21 +282,48 @@ export component FilesApp inherits Rectangle {
     }
 
     // Elenco (cartelle, documenti, download, audio)
-    if root.is-list: Flickable {
-        x: 16px; y: 92px; width: parent.width - 32px;
+    if root.is-list: fl := Flickable {
+        x: 16px; y: 92px + root.tabs-h; width: parent.width - 32px;
+        // the list holds still while files are carried
+        interactive: !root.drag;
         height: parent.height - self.y - root.bottom-pad;
         content-height: Files.entries.length * 64px;
-        for e[i] in Files.entries: FileListRow {
-            y: i * 64px; width: parent.width;
+        // only the rows on screen and around it: a folder of 500 files was 500
+        // rows walked through in every frame of a scroll
+        property <int> step: floor(-self.viewport-y / 128px);
+        for e[i] in Files.entries: Rectangle {
+        y: i * 64px; width: parent.width; height: 64px;
+        if i * 64px > fl.step * 128px - 400px && i * 64px < fl.step * 128px + fl.height + 500px: FileListRow {
+            width: parent.width;
             item: e;
             selecting: root.selecting;
             activated => { if (root.selecting) { Files.select(i); } else { Files.open(i); } }
             long-pressed => { if (!root.clipping && Files.view != "audio") { Files.select(i); } }
+            target: root.drag && root.drag-row == i && e.kind == 0 && !e.selected;
+            dragged(px, py) => {
+                if (Files.view == "folder" && e.selected) {
+                    root.drag = true;
+                    root.drag-x = px - root.absolute-position.x;
+                    root.drag-y = py - root.absolute-position.y;
+                    let inside = py >= fl.absolute-position.y && py < fl.absolute-position.y + fl.height;
+                    root.drag-row = inside ? floor((py - fl.absolute-position.y - fl.viewport-y) / 64px) : -1;
+                }
+            }
+            dropped => {
+                if (root.drag) {
+                    let row = root.drag-row;
+                    root.drag = false;
+                    root.drag-row = -1;
+                    if (row >= 0 && row < Files.entries.length) { Files.drop-on(row); }
+                }
+            }
+        }
         }
     }
 
     // Galleria immagini: griglia 3 colonne
-    if Files.view == "images": Flickable {
+    if Files.view == "images": pics := Flickable {
+        property <int> step: floor(-self.viewport-y / 200px);
         x: 16px; y: 92px; width: parent.width - 32px; height: parent.height - 92px - root.bottom-pad;
         content-height: ceil(Files.entries.length / 3) * (root.cell3 + 8px);
         for e[i] in Files.entries: cell := Rectangle {
@@ -249,7 +331,8 @@ export component FilesApp inherits Rectangle {
             y: floor(i / 3) * (root.cell3 + 8px);
             width: root.cell3; height: root.cell3;
             property <bool> long: false;
-            Thumb {
+            property <bool> near: self.y + self.height > pics.step * 200px - 300px && self.y < pics.step * 200px + pics.height + 600px;
+            if cell.near: Thumb {
                 x: e.selected ? 8px : 0px; y: self.x;
                 width: parent.width - 2 * self.x; height: self.width; item: e; radius: e.selected ? 16px : 10px;
                 animate x, radius { duration: Shell.rotating ? 0ms : 200ms; easing: Theme.ease; }
@@ -271,13 +354,15 @@ export component FilesApp inherits Rectangle {
     }
 
     // Video: griglia 2 colonne 16:9 con durata
-    if Files.view == "videos": Flickable {
+    if Files.view == "videos": vids := Flickable {
+        property <int> step: floor(-self.viewport-y / 200px);
         x: 16px; y: 92px; width: parent.width - 32px; height: parent.height - 92px - root.bottom-pad;
         content-height: ceil(Files.entries.length / 2) * (root.cell2 * 9 / 16 + 40px);
         for e[i] in Files.entries: Rectangle {
             x: mod(i, 2) * (root.cell2 + 10px);
             y: floor(i / 2) * (root.cell2 * 9 / 16 + 40px);
             width: root.cell2; height: root.cell2 * 9 / 16 + 34px;
+            visible: self.y + self.height > vids.step * 200px - 300px && self.y < vids.step * 200px + vids.height + 600px;
             Thumb { y: 0; height: root.cell2 * 9 / 16; item: e; radius: 12px; }
             Rectangle {
                 x: (parent.width - 36px) / 2; y: (root.cell2 * 9 / 16 - 36px) / 2; width: 36px; height: 36px; border-radius: 18px; background: #000000a0;
@@ -330,13 +415,15 @@ export component FilesApp inherits Rectangle {
             for a[i] in [
                 { label: @tr("Copy"), icon: Icons.copy, on: true },
                 { label: @tr("Move"), icon: Icons.forward, on: true },
-                { label: @tr("Rename"), icon: Icons.edit, on: Files.sel-count == 1 },
+                { label: @tr("Rename"), icon: Icons.edit, on: true },
+                { label: @tr("Private"), icon: Icons.lock-f, on: true },
+                { label: @tr("More"), icon: Icons.plus, on: true },
                 { label: @tr("Delete"), icon: Icons.trash, on: true },
             ]: Rectangle {
                 opacity: a.on ? 1 : 0.38;
                 border-radius: 20px;
-                background: ata.pressed && a.on ? Theme.state-pressed : transparent;
-                Icon { y: 10px; d: a.icon; size: 22px; tint: i == 3 ? Theme.error : Theme.on-surface; }
+                background: ata.pressed && a.on ? Theme.state-pressed : transparent; animate background { duration: ata.pressed ? 0ms : 240ms; easing: ease-out; }
+                Icon { y: 10px; d: a.icon; size: 22px; tint: i == 5 ? Theme.error : Theme.on-surface; }
                 Text {
                     y: 38px; width: parent.width - 4px; horizontal-alignment: center; overflow: elide;
                     text: a.label; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; font-weight: 600;
@@ -347,7 +434,9 @@ export component FilesApp inherits Rectangle {
                         if (i == 0) { Files.clip("copy"); }
                         if (i == 1) { Files.clip("move"); }
                         if (i == 2) { root.renaming = true; }
-                        if (i == 3) { root.confirm = true; }
+                        if (i == 3) { Files.hide-selected(); }
+                        if (i == 4) { Files.more-selected(); }
+                        if (i == 5) { root.confirm = true; }
                     }
                 }
             }
@@ -372,26 +461,60 @@ export component FilesApp inherits Rectangle {
         }
         cancel := Rectangle {
             x: parent.width - self.width - paste.width - 14px; y: 14px; width: cl.preferred-width + 24px; height: 40px; border-radius: 20px;
-            background: cta2.pressed ? Theme.inverse-primary.with-alpha(0.2) : transparent;
+            background: cta2.pressed ? Theme.inverse-primary.with-alpha(0.2) : transparent; animate background { duration: cta2.pressed ? 0ms : 240ms; easing: ease-out; }
             cl := Text { text: @tr("Cancel"); color: Theme.inverse-primary; font-family: Theme.body; font-size: 14px; font-weight: 600; }
             cta2 := TouchArea { clicked => { Files.cancel-clip(); } }
         }
         paste := Rectangle {
             x: parent.width - self.width - 10px; y: 14px; width: pl.preferred-width + 56px; height: 40px; border-radius: 20px;
             opacity: Files.view == "folder" ? 1 : 0.4;
-            background: pta.pressed ? Theme.inverse-primary.darker(0.1) : Theme.inverse-primary;
+            background: pta.pressed ? Theme.inverse-primary.darker(0.1) : Theme.inverse-primary; animate background { duration: pta.pressed ? 0ms : 240ms; easing: ease-out; }
             Icon { x: 12px; d: Icons.paste; size: 18px; tint: Theme.inverse-surface; }
             pl := Text { x: 36px; text: @tr("Paste here"); color: Theme.inverse-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; vertical-alignment: center; height: parent.height; }
             pta := TouchArea { enabled: Files.view == "folder"; clicked => { Files.paste(); } }
         }
     }
 
+    // the second folder
+    if root.two: Rectangle {
+        x: root.two-side ? root.cw - root.two-w : 0px; y: root.two-side ? 0px : pane.height;
+        width: root.two-w; height: root.height - self.y;
+        background: Theme.container;
+        TouchArea { }
+        property <length> top: root.two-side ? 30px : 8px;
+        if Files.two-up: RoundButton { x: 8px; y: parent.top; icon: Icons.back; outlined: false; clicked => { Files.two-back(); } }
+        Text { x: 56px; y: parent.top; height: 44px; width: parent.width - 124px; vertical-alignment: center; overflow: elide; text: Files.two-label; color: Theme.text; font-family: Theme.display; font-size: 20px; font-weight: 700; }
+        RoundButton { x: parent.width - 60px; y: parent.top; icon: Icons.forward; clicked => { Files.two-swap(); } }
+        tl := Flickable {
+            x: 16px; y: parent.top + 56px; width: parent.width - 32px; height: parent.height - self.y - (root.selecting ? 68px : 8px);
+            content-height: Files.two-entries.length * 64px;
+            property <int> step: floor(-self.viewport-y / 128px);
+            for e[i] in Files.two-entries: Rectangle {
+                y: i * 64px; width: parent.width; height: 64px;
+                if i * 64px > tl.step * 128px - 400px && i * 64px < tl.step * 128px + tl.height + 500px: FileListRow { width: parent.width; item: e; activated => { Files.two-open(i); } }
+            }
+        }
+        if root.selecting: HorizontalLayout {
+            y: parent.height - 60px; height: 44px; spacing: 10px; alignment: center;
+            PillButton { label: @tr("Copy here"); solid: true; clicked => { Files.two-take(false); } }
+            PillButton { label: @tr("Move here"); clicked => { Files.two-take(true); } }
+        }
+    }
+
+    // what the finger carries
+    if root.drag: Rectangle {
+        x: max(8px, min(root.width - self.width - 8px, root.drag-x - self.width / 2)); y: root.drag-y - 64px;
+        width: dt.preferred-width + 32px; height: 40px; border-radius: 20px; background: Theme.primary;
+        dt := Text { x: 16px; height: parent.height; vertical-alignment: center; text: Files.sel-count == 1 ? Files.sel-name : Files.sel-count + @tr(" selected"); color: Theme.on-primary; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+    }
+
     // Conferma eliminazione
     if root.confirm: Rectangle {
+        property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999;
         background: Theme.scrim.with-alpha(0.45);
         TouchArea { clicked => { root.confirm = false; } }
         Rectangle {
-            x: 24px; y: (parent.height - self.height) / 2; width: parent.width - 48px;
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: min(parent.width - 48px, 420px);
             // icon, title, the line under it and the buttons, never on top of each other
             height: 56px + ct.preferred-height + 6px + cs.preferred-height + 20px + 40px + 20px;
             border-radius: 28px; background: Theme.container-high;
@@ -401,11 +524,11 @@ export component FilesApp inherits Rectangle {
                 x: 24px; y: 56px; width: parent.width - 48px; height: self.preferred-height;
                 text: Files.sel-count == 1 ? @tr("Delete ") + Files.sel-name + "?" : @tr("Delete ") + Files.sel-count + @tr(" items?");
                 horizontal-alignment: center;
-                color: Theme.on-surface; font-family: Theme.display; font-size: 20px; font-weight: 500; wrap: word-wrap;
+                color: Theme.on-surface; font-family: Theme.display; font-size: 20px; font-weight: 700; wrap: word-wrap;
             }
             cs := Text {
                 x: 24px; y: ct.y + ct.height + 6px; width: parent.width - 48px; height: self.preferred-height; horizontal-alignment: center;
-                text: @tr("This can't be undone"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; wrap: word-wrap;
+                text: Files.trash-on ? @tr("Kept for 30 days in Recently deleted. From an SD card it goes for good") : @tr("This can't be undone"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; wrap: word-wrap;
             }
             HorizontalLayout {
                 x: 20px; y: parent.height - 60px; width: parent.width - 40px; height: 40px; spacing: 8px; alignment: end;
@@ -420,7 +543,7 @@ export component FilesApp inherits Rectangle {
         cancel => { root.creating = false; }
     }
     if root.renaming: NameDialog {
-        title: @tr("Rename"); initial: Files.sel-name; ok-label: "Rename";
+        title: Files.sel-count == 1 ? @tr("Rename") : @tr("One name for all, then a number"); initial: Files.sel-count == 1 ? Files.sel-name : ""; ok-label: "Rename";
         ok(t) => { root.renaming = false; Files.rename-selected(t); }
         cancel => { root.renaming = false; }
     }
@@ -430,8 +553,18 @@ export component FilesApp inherits Rectangle {
         background: Theme.scrim.with-alpha(0.45);
         TouchArea { }
         Rectangle {
-            x: 40px; width: parent.width - 80px; height: 168px; y: (parent.height - self.height) / 2;
+            width: min(420px, parent.width - 80px); height: Files.busy-part >= 0 ? 252px : 168px; y: (parent.height - self.height) / 2;
             border-radius: 28px; background: Theme.container-high;
+            if Files.busy-part >= 0: Text { y: 138px; width: parent.width; horizontal-alignment: center; text: Files.busy-amount; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; }
+            if Files.busy-part >= 0: Rectangle {
+                x: 28px; y: 166px; width: parent.width - 56px; height: 6px; border-radius: 3px; background: Theme.outline-variant;
+                Rectangle { x: 0; width: parent.width * Files.busy-part; height: parent.height; border-radius: 3px; background: Theme.primary; }
+            }
+            if Files.busy-part >= 0: HorizontalLayout {
+                x: 28px; y: 188px; width: parent.width - 56px; height: 48px; spacing: 10px;
+                PillButton { label: Files.held ? @tr("Go on") : @tr("Pause"); clicked => { Files.hold(Files.held ? 0 : 1); } }
+                PillButton { label: @tr("Stop"); clicked => { Files.hold(2); } }
+            }
             NOXENLoader { y: 24px; size: 64px; }
             Text {
                 x: 20px; y: 108px; width: parent.width - 40px; horizontal-alignment: center; overflow: elide;
@@ -456,6 +589,7 @@ export component FilesApp inherits Rectangle {
     }
     // ---------- Lettore audio a schermo intero ----------
     if Files.audio-active && Files.audio-full: Rectangle {
+        property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999;
         background: Theme.surface;
         TouchArea { }
         StatusBar { y: 0; width: parent.width; }
@@ -492,6 +626,7 @@ export component FilesApp inherits Rectangle {
 
     // ---------- Visori ----------
     if Files.viewer != "": vw := Rectangle {
+        property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999;
         // photos, videos and PDFs on black, documents on the app surface
         background: Files.viewer == "text" ? Theme.surface : #000000;
         property <length> drag-start;
@@ -503,7 +638,7 @@ export component FilesApp inherits Rectangle {
         property <length> pan-y: 0px;
         property <float> z0: 1;
         property <length> px0; property <length> py0;
-        property <bool> zoomable: Files.viewer == "image" || Files.viewer == "pdf";
+        property <bool> zoomable: Files.viewer == "image" || Files.viewer == "pdf" || Files.viewer == "video";
         changed zoomable => { self.zoom = 1; self.pan-x = 0px; self.pan-y = 0px; }
         property <string> shown-pos: Files.viewer-pos + Files.viewer-title;
         changed shown-pos => { self.zoom = 1; self.pan-x = 0px; self.pan-y = 0px; }
@@ -639,9 +774,37 @@ export component FilesApp inherits Rectangle {
             Rectangle {
                 y: parent.height - 92px; height: 92px; background: #00000099;
                 Seek { x: 20px; y: 16px; width: parent.width - 40px; value: Files.progress; seek(f) => { Files.seek(f); } }
+                Rectangle {
+                    x: (parent.width - 64px) / 2; y: 40px; width: 64px; height: 40px; border-radius: 20px;
+                    background: spd.pressed ? #ffffff40 : #ffffff20; animate background { duration: spd.pressed ? 0ms : 240ms; easing: ease-out; }
+                    Text { text: Files.speed; color: #ffffff; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+                    accessible-role: button;
+                    accessible-label: @tr("Video speed");
+                    spd := TouchArea { clicked => { Files.next-speed(); } }
+                }
+                Rectangle {
+                    x: (parent.width - 64px) / 2 + 84px; y: 40px; width: 56px; height: 40px; border-radius: 20px;
+                    background: flo.pressed ? #ffffff40 : #ffffff20;
+                    Rectangle { x: 16px; y: 11px; width: 24px; height: 18px; border-radius: 4px; border-width: 2px; border-color: white;
+                        Rectangle { x: 10px; y: 7px; width: 11px; height: 8px; border-radius: 2px; background: white; } }
+                    accessible-role: button;
+                    accessible-label: @tr("Small window");
+                    flo := TouchArea { clicked => { Files.float-video(); Shell.close-app(); } }
+                }
                 Text { x: 20px; y: 44px; text: Files.pos-label; color: Theme.text; font-family: Theme.body; font-size: 12px; }
                 Text { x: parent.width - 20px - self.width; y: 44px; text: Files.dur-label; color: Theme.text; font-family: Theme.body; font-size: 12px; }
             }
+        }
+
+        // the pictures by themselves, four seconds each
+        Timer { interval: 4s; running: Files.slideshow && Files.viewer == "image"; triggered => { Files.next(); } }
+        if Files.viewer == "image" && root.chrome: Rectangle {
+            x: (parent.width - 52px) / 2; y: parent.height - 80px; width: 52px; height: 52px; border-radius: 26px;
+            background: Files.slideshow ? Theme.primary : #000000a0;
+            Icon { d: Files.slideshow ? Icons.pause-f : Icons.play-f; size: 22px; tint: Files.slideshow ? Theme.on-primary : #ffffff; }
+            accessible-role: button;
+            accessible-label: @tr("Slideshow");
+            TouchArea { clicked => { Files.slideshow = !Files.slideshow; root.chrome = !Files.slideshow; } }
         }
 
         // Pagine PDF
@@ -649,6 +812,7 @@ export component FilesApp inherits Rectangle {
             y: parent.height - 84px; height: 60px;
             opacity: root.chrome ? 1 : 0;
             animate opacity { duration: Theme.fast; }
+            RoundButton { x: (parent.width + 200px) / 2 + 12px; y: 4px; icon: Icons.edit; clicked => { Files.write-on(); } }
             Rectangle {
                 x: (parent.width - 200px) / 2; width: 200px; height: 52px; border-radius: 26px; background: Theme.raised;
                 RoundButton { x: 4px; y: 4px; icon: Icons.back; outlined: false; clicked => { Files.prev(); } }
@@ -661,20 +825,19 @@ export component FilesApp inherits Rectangle {
     // Installatore APK: foglio dal basso
     // swipe down or tap outside to close, except while installing (it springs back)
     apk := BottomSheet {
-        width: root.width; height: root.height;
+        width: min(root.width, 620px); height: root.height;
         open: Files.apk-shown;
         sheet-height: 420px;
         closed => { if (Files.apk-state != "installing") { Files.apk-shown = false; } }
         Path {
             x: 24px; y: 36px; width: 64px; height: 64px;
-            commands: Shapes.cookie; viewbox-width: 100; viewbox-height: 100;
+            commands: Shapes.squircle; viewbox-width: 100; viewbox-height: 100;
             fill: Theme.tertiary-container;
-            transform-rotation: Files.apk-state == "installing" ? mod(animation-tick() / 1ms, 3000) / 3000 * 360deg : 0deg;
         }
-        Icon { x: 40px; y: 52px; d: Icons.android-f; size: 32px; tint: Theme.on-tertiary-container; }
+        Icon { x: 40px; y: 52px; d: Icons.apps-f; size: 32px; tint: Theme.on-tertiary-container; }
         VerticalLayout {
             x: 104px; y: 36px; width: parent.width - 128px; height: 64px; alignment: center; spacing: 2px;
-            Text { text: Files.apk-label; color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 500; overflow: elide; }
+            Text { text: Files.apk-label; color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 700; overflow: elide; }
             Text { text: Files.apk-package; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
         }
         Text {

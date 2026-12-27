@@ -28,6 +28,11 @@ pub trait FullscreenRenderer {
     fn flush_pending_frame(&self) -> Result<(), PlatformError> {
         Ok(())
     }
+    /// NOXEN OS: waits until all that was presented is on the screen; whether
+    /// there was anything to wait for
+    fn settle(&self) -> Result<bool, PlatformError> {
+        Ok(false)
+    }
     fn size(&self) -> PhysicalWindowSize;
 }
 
@@ -81,7 +86,46 @@ impl WindowAdapter for FullscreenWindowAdapter {
     }
 }
 
+/// NOXEN OS: the text field that has the focus, for the on-screen keyboard
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct Field {
+    /// The text before the cursor (its end, when it is long)
+    pub before: String,
+    pub password: bool,
+    pub number: bool,
+    pub single_line: bool,
+}
+
+thread_local! {
+    static FIELD: std::cell::RefCell<Option<Field>> = const { std::cell::RefCell::new(None) };
+}
+
+pub fn field() -> Option<Field> {
+    FIELD.with(|f| f.borrow().clone())
+}
+
 impl WindowAdapterInternal for FullscreenWindowAdapter {
+    fn input_method_request(&self, r: i_slint_core::window::InputMethodRequest) {
+        use i_slint_core::items::InputType;
+        use i_slint_core::window::InputMethodRequest as R;
+        let now = match r {
+            R::Enable(p) | R::Update(p) => {
+                let password = p.input_type == InputType::Password;
+                let all = p.text.as_str().get(..p.cursor_position).unwrap_or_default();
+                let from = all.char_indices().rev().nth(63).map_or(0, |(i, _)| i);
+                Some(Field {
+                    // a password is not copied anywhere
+                    before: if password { String::new() } else { all[from..].into() },
+                    password,
+                    number: matches!(p.input_type, InputType::Number | InputType::Decimal),
+                    single_line: p.single_line,
+                })
+            }
+            _ => None,
+        };
+        FIELD.with(|f| *f.borrow_mut() = now);
+    }
+
     fn set_mouse_cursor(&self, cursor: MouseCursorInner) -> MouseCursorHandling {
         // There is no compositor to draw a cursor on top of the frame.
         MouseCursorHandling::render_with_default_image(&cursor, || {
@@ -165,6 +209,8 @@ impl FullscreenWindowAdapter {
             // due to other reasons, which would also reset has_active_animations.
             let animating = self.window.has_active_animations();
             self.pacer.frame_drawn(animating);
+            crate::pace::motion(animating);
+            crate::motion_clock::frame(animating, crate::pace::ahead());
             if animating {
                 let self_weak = Rc::downgrade(&self);
                 i_slint_core::timers::Timer::single_shot(
@@ -195,6 +241,26 @@ impl FullscreenWindowAdapter {
     pub fn flush_pending_frame(&self) -> Result<(), PlatformError> {
         self.renderer.flush_pending_frame()
     }
+
+    /// NOXEN OS: another frame is about to be drawn: the screen first, so that
+    /// it is drawn with the newest touch (see pace.rs). Whether it waited
+    pub fn wait_before_frame(&self) -> Result<bool, PlatformError> {
+        if self.deferred.get()
+            || !crate::pace::direct()
+            || crate::pace::ahead()
+            || !(self.redraw_requested.get() || self.window.has_active_animations())
+        {
+            return Ok(false);
+        }
+        self.renderer.settle()
+    }
+}
+
+/// NOXEN OS: the size of the arrow in percent, read when it is first drawn
+static POINTER_SCALE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(100);
+
+pub fn set_pointer_scale(percent: u32) {
+    POINTER_SCALE.store(percent.clamp(50, 400), std::sync::atomic::Ordering::Relaxed);
 }
 
 /// The arrow drawn for the built-in cursors, rasterized once instead of in every frame.
@@ -207,7 +273,12 @@ fn mouse_cursor_image() -> Image {
     match inner {
         i_slint_core::ImageInner::Svg(inner) => i_slint_core::ImageInner::EmbeddedImage {
             cache_key: inner.cache_key().clone(),
-            buffer: inner.render(None).unwrap(),
+            buffer: {
+                // the arrow is 16 x 24
+                let p = POINTER_SCALE.load(std::sync::atomic::Ordering::Relaxed);
+                let size = (p != 100).then(|| (16 * p / 100, 24 * p / 100).into());
+                inner.render(size).unwrap()
+            },
         }
         .into(),
         _ => svg.clone(),

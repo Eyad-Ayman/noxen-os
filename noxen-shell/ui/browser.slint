@@ -43,7 +43,7 @@ export component BrowserApp inherits Rectangle {
     }
     Rectangle {
         x: parent.width - 52px; y: 30px; width: 44px; height: 44px; border-radius: 22px;
-        background: tabs-ta.pressed ? Theme.raised : transparent;
+        background: tabs-ta.pressed ? Theme.raised : transparent; animate background { duration: tabs-ta.pressed ? 0ms : 240ms; easing: ease-out; }
         Rectangle {
             width: 22px; height: 22px; border-radius: 6px; border-width: 2px; border-color: Theme.text;
             Text { text: Web.tabs.length; color: Theme.text; font-family: Theme.body; font-size: 11px; font-weight: 600; }
@@ -112,11 +112,11 @@ export component BrowserApp inherits Rectangle {
         }
         Text {
             y: 128px; width: parent.width; text: @tr("Browse the web");
-            color: Theme.on-surface; font-family: Theme.display; font-size: 26px; font-weight: 500; horizontal-alignment: center;
+            color: Theme.on-surface; font-family: Theme.display; font-size: 26px; font-weight: 700; horizontal-alignment: center;
         }
         Rectangle {
             x: 20px; y: 176px; width: parent.width - 40px; height: 56px; border-radius: 28px;
-            background: big-ta.pressed ? Theme.container-highest : Theme.container-high;
+            background: big-ta.pressed ? Theme.container-highest : Theme.container-high; animate background { duration: big-ta.pressed ? 0ms : 240ms; easing: ease-out; }
             Icon { x: 20px; d: Icons.search; size: 20px; tint: Theme.on-surface-variant; }
             Text { x: 52px; text: @tr("Search or type a URL"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 16px; vertical-alignment: center; height: parent.height; }
             big-ta := TouchArea { clicked => { addr.focus(); } }
@@ -131,7 +131,7 @@ export component BrowserApp inherits Rectangle {
             width: self.cw; height: 92px;
             Rectangle {
                 x: (parent.width - 56px) / 2; y: 4px; width: 56px; height: 56px;
-                border-radius: sta.pressed ? 16px : 28px;
+                border-radius: 28px; opacity: sta.pressed ? 0.55 : 1; animate opacity { duration: sta.pressed ? 60ms : 260ms; easing: ease-out; }
                 background: mod(i, 3) == 0 ? Theme.primary-container : mod(i, 3) == 1 ? Theme.secondary-container : Theme.tertiary-container;
                 animate border-radius { duration: 300ms; easing: spring(0.35); }
                 Text {
@@ -156,6 +156,7 @@ export component BrowserApp inherits Rectangle {
 
     // Schede
     if root.show-tabs: Rectangle {
+        property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999;
         background: Theme.surface;
         TouchArea { }
         StatusBar { y: 0; width: parent.width; }

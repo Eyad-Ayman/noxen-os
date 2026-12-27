@@ -70,16 +70,14 @@ pub fn pressure(used: i32, total: i32) {
             .enumerate()
             .rev()
             .filter(|(i, r)| *i > 0 && !matches!(r.id.as_str(), "music" | "radio"))
-            .find(|(_, r)| !KILLED.with(|k| k.borrow().contains(&r.id)) && (r.android || pids.iter().any(|(a, _)| a == &r.id)))
-            .map(|(_, r)| (r.id.clone(), r.android));
+            .filter(|(_, r)| !KILLED.with(|k| k.borrow().contains(&r.id)) && (pids.iter().any(|(a, _)| a == &r.id)))
+            // of these the one opened least; opened as often: the oldest
+            .min_by_key(|(_, r)| crate::extra::times(&r.id))
+            .map(|(_, r)| r.id.clone());
         drop(s);
-        if let Some((id, android)) = victim {
+        if let Some(id) = victim {
             eprintln!("memory: {used}/{total} MB, closing {id}");
-            if android {
-                crate::ctl_wl::stop_android_apps(vec![id.clone()], false);
-            } else {
-                crate::ctl_wl::kill_app(&id);
-            }
+            crate::ctl_wl::kill_app(&id);
             mark_killed(&id);
         }
     }
@@ -143,9 +141,18 @@ fn pss_kb(pid: &str) -> i64 {
     read("smaps_rollup", "Pss:").or_else(|| read("status", "VmRSS:")).unwrap_or(0)
 }
 
-/// Measure the given apps in a thread: (id, android, process group)
-fn measure(apps: Vec<(String, bool, Option<u32>)>) -> Vec<(String, i32)> {
-    let mut procs: Vec<(String, u32, String, bool)> = Vec::new(); // pid, pgrp, cmdline, in waydroid
+/// Memory of these process groups together, in MB
+#[cfg(feature = "native")]
+pub fn groups_mb(groups: &[u32]) -> i32 {
+    if groups.is_empty() {
+        return 0;
+    }
+    measure(groups.iter().map(|g| (String::new(), *g)).collect()).iter().map(|(_, mb)| mb).sum()
+}
+
+/// Measure the given apps in a thread: (id, process group)
+fn measure(apps: Vec<(String, u32)>) -> Vec<(String, i32)> {
+    let mut procs: Vec<(String, u32)> = Vec::new(); // pid, pgrp
     if let Ok(it) = std::fs::read_dir("/proc") {
         for e in it.flatten() {
             let name = e.file_name();
@@ -159,23 +166,14 @@ fn measure(apps: Vec<(String, bool, Option<u32>)>) -> Vec<(String, i32)> {
                 .and_then(|(_, rest)| rest.split_whitespace().nth(2))
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(0);
-            let cmd = std::fs::read(e.path().join("cmdline")).unwrap_or_default();
-            let cmd = String::from_utf8_lossy(cmd.split(|b| *b == 0).next().unwrap_or(&[])).to_string();
-            let wd = std::fs::read_to_string(e.path().join("cgroup")).map(|c| c.contains("waydroid")).unwrap_or(false);
-            procs.push((pid.to_string(), pgrp, cmd, wd));
+            procs.push((pid.to_string(), pgrp));
         }
     }
     apps.into_iter()
-        .map(|(id, android, pg)| {
+        .map(|(id, pg)| {
             let kb: i64 = procs
                 .iter()
-                .filter(|(_, pgrp, cmd, wd)| {
-                    if android {
-                        *wd && (cmd == &id || cmd.starts_with(&format!("{id}:")))
-                    } else {
-                        pg.map(|g| *pgrp == g).unwrap_or(false)
-                    }
-                })
+                .filter(|(_, pgrp)| *pgrp == pg)
                 .map(|(pid, ..)| pss_kb(pid))
                 .sum();
             (id, ((kb + 512) / 1024) as i32)
@@ -200,12 +198,12 @@ pub fn refresh(ui: &AppWindow, st: &State) {
     let pids = crate::ctl_wl::app_pids();
     #[cfg(not(feature = "native"))]
     let pids: Vec<(String, u32)> = Vec::new();
-    let apps: Vec<(String, bool, Option<u32>)> = st
+    let apps: Vec<(String, u32)> = st
         .recents
         .iter()
         .filter_map(|r| {
             let pg = pids.iter().find(|(a, _)| a == &r.id).map(|(_, p)| *p);
-            (r.android || pg.is_some()).then(|| (r.id.clone(), r.android, pg))
+            pg.map(|g| (r.id.clone(), g))
         })
         .collect();
     std::thread::spawn(move || {

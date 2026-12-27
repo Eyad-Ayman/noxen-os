@@ -6,7 +6,7 @@ import { Shell, Style, AppEntry } from "../data.slint";
 import { Icon, Icons, AppIcon } from "../components.slint";
 import { Glass } from "home.slint";
 import { AppBody } from "appbody.slint";
-import { Wm, NoxIcons, WinItem } from "wm.slint";
+import { Wm, NoxIcons, WinItem, Nx } from "wm.slint";
 
 // The three dots at the top middle of an app
 export component MultiDots inherits Rectangle {
@@ -15,23 +15,25 @@ export component MultiDots inherits Rectangle {
         width: 44px; height: 6px; y: 11px;
         for i in 3: Rectangle {
             x: i * 17px + 2px; width: 6px; height: 6px; border-radius: 3px;
-            background: Theme.on-surface.with-alpha(ta.pressed ? 0.9 : 0.55);
+            background: Theme.on-surface.with-alpha(ta.pressed ? 0.9 : 0.55); animate background { duration: ta.pressed ? 0ms : 240ms; easing: ease-out; }
         }
     }
     ta := TouchArea { clicked => { Wm.menu-open = !Wm.menu-open; } }
 }
 
 component MenuBtn inherits Rectangle {
+    transform-scale: ta.pressed ? 0.9 : 1;
+    animate transform-scale { duration: ta.pressed ? 90ms : 300ms; easing: Theme.spring; }
     in property <string> glyph;
     in property <bool> on;
     in property <string> label;
     callback tap();
-    width: 64px; height: 56px; border-radius: 18px;
-    background: root.on ? Theme.primary : (ta.pressed ? Theme.on-surface.with-alpha(0.12) : transparent);
+    width: 64px; height: 56px; border-radius: 28px;
+    background: root.on ? Theme.primary : (ta.pressed ? Theme.on-surface.with-alpha(0.12) : transparent); animate background { duration: ta.pressed ? 0ms : 240ms; easing: ease-out; }
     Icon { d: root.glyph; size: 26px; tint: root.on ? Theme.on-primary : Theme.on-surface; }
     accessible-role: button;
     accessible-label: root.label;
-    ta := TouchArea { clicked => { root.tap(); } }
+    ta := TouchArea { x: self.pressed ? -root.width * 0.06 : 0px; y: self.pressed ? -root.height * 0.06 : 0px; width: root.width * (self.pressed ? 1.12 : 1); height: root.height * (self.pressed ? 1.12 : 1); clicked => { root.tap(); } }
 }
 
 // The menu under the dots: full screen, Split View, Slide Over, close
@@ -39,11 +41,11 @@ export component MultiMenu inherits Rectangle {
     in property <length> sw;
     in property <length> sh;
     in property <bool> in-split: Wm.split-key >= 0;
-    width: 300px; height: 76px;
-    border-radius: 26px;
+    width: root.in-split ? 370px : 300px; height: 76px;
+    border-radius: 38px;
     drop-shadow-blur: Theme.lite ? 0px : 24px;
     drop-shadow-color: #00000050;
-    Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; border-radius: 26px; tint: 0.75; }
+    Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; border-radius: 38px; tint: 0.6; }
     HorizontalLayout {
         padding: 10px; spacing: 6px; alignment: center;
         MenuBtn {
@@ -57,6 +59,10 @@ export component MultiMenu inherits Rectangle {
         MenuBtn {
             glyph: NoxIcons.over; label: @tr("Slide Over");
             tap => { Wm.menu-open = false; Wm.picking = 2; }
+        }
+        if root.in-split: MenuBtn {
+            glyph: Icons.pin; label: @tr("Save this pair on the home screen");
+            tap => { Wm.menu-open = false; Nx.pair-save(); }
         }
         MenuBtn {
             glyph: Icons.close; label: @tr("Close");
@@ -72,6 +78,17 @@ export component AppPicker inherits Rectangle {
     property <length> pad: 48px;
     property <int> cols: Math.max(4, Math.floor((root.width - 2 * root.pad) / 120px));
     property <length> cw: (root.width - 2 * root.pad) / root.cols;
+    property <length> top: Nx.suggest.length > 0 ? 292px : 116px;
+    init => { Nx.suggest-now(); }
+    function take(id: string) {
+        if (id != Shell.app-id) {
+            let p = Wm.picking;
+            Wm.picking = 0;
+            if (p == 1) { Wm.split(id); }
+            if (p == 2) { Wm.slide-over(id); }
+            if (p == 3) { Wm.open-win(id); }
+        }
+    }
     Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; tint: 0.7; border-width: 0px; }
     TouchArea { clicked => { Wm.picking = 0; } }
     Text {
@@ -85,8 +102,18 @@ export component AppPicker inherits Rectangle {
         Icon { d: Icons.close; size: 22px; tint: Theme.on-surface; }
         TouchArea { clicked => { Wm.picking = 0; } }
     }
+    if Nx.suggest.length > 0: Rectangle {
+        x: root.pad; y: 112px; width: root.width - 2 * root.pad; height: 168px; border-radius: 26px;
+        background: Theme.on-surface.with-alpha(0.07);
+        Text { x: 20px; y: 14px; text: @tr("Suggested"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+        for a[i] in Nx.suggest: Rectangle {
+            x: i * root.cw + (root.cw - 68px) / 2; y: 44px; width: 68px; height: 108px;
+            AppIcon { y: 0; app: a; size: 68px; activated => { root.take(a.id); } }
+            Text { y: 74px; x: -20px; width: 108px; text: a.name; horizontal-alignment: center; overflow: elide; color: Theme.on-surface; font-family: Theme.body; font-size: 13px; }
+        }
+    }
     Flickable {
-        y: 116px; height: root.height - 116px;
+        y: root.top; height: root.height - root.top;
         viewport-height: Math.ceil(Wm.all-apps.length / root.cols) * 120px + 40px;
         for a[i] in Wm.all-apps: Rectangle {
             x: root.pad + Math.mod(i, root.cols) * root.cw + (root.cw - 68px) / 2;
@@ -95,15 +122,7 @@ export component AppPicker inherits Rectangle {
             opacity: a.id == Shell.app-id ? 0.35 : 1;
             AppIcon {
                 y: 0; app: a; size: 68px;
-                activated => {
-                    if (a.id != Shell.app-id) {
-                        let p = Wm.picking;
-                        Wm.picking = 0;
-                        if (p == 1) { Wm.split(a.id); }
-                        if (p == 2) { Wm.slide-over(a.id); }
-                        if (p == 3) { Wm.open-win(a.id); }
-                    }
-                }
+                activated => { root.take(a.id); }
             }
             Text { y: 74px; x: -20px; width: 108px; text: a.name; horizontal-alignment: center; overflow: elide; color: Theme.on-surface; font-family: Theme.body; font-size: 13px; }
         }
@@ -121,11 +140,13 @@ export component SplitDivider inherits Rectangle {
     background: #000000;
     Rectangle {
         width: 6px; height: 64px; border-radius: 3px;
-        background: ta.pressed ? Theme.primary : #ffffffaa;
+        background: ta.pressed ? Theme.primary : #ffffffaa; animate background { duration: ta.pressed ? 0ms : 240ms; easing: ease-out; }
     }
     ta := TouchArea {
         width: 44px; x: -16px;
         moved => { root.dragged(self.mouse-x - self.pressed-x); }
+        // two taps: the two sides change places
+        double-clicked => { Shell.haptic(); Wm.swap-split(); }
         pointer-event(e) => {
             if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
                 // split-ratio is the left side's share. An edge closes that

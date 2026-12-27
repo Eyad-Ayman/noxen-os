@@ -1,0 +1,106 @@
+a person
+a woman
+a man
+a child
+a baby
+a group of people
+a crowd
+a face
+hands
+a wedding
+a party
+a dog
+a cat
+a bird
+a horse
+a cow
+a fish
+an insect
+a butterfly
+a wild animal
+a flower
+a tree
+a forest
+grass
+a garden
+a leaf
+a mountain
+a desert
+a beach
+the sea
+a river
+a lake
+a waterfall
+the sky
+clouds
+a sunset
+the moon
+snow
+rain
+fire
+a city
+a street
+a building
+a house
+a mosque
+a church
+a bridge
+a tower
+a room
+a kitchen
+a bed
+a chair
+a table
+a window
+a door
+a car
+a bus
+a truck
+a motorcycle
+a bicycle
+a train
+an airplane
+a boat
+food
+a cake
+bread
+pizza
+meat
+fruit
+vegetables
+a drink
+a cup of coffee
+a bottle
+a phone
+a computer
+a television
+a camera
+a book
+a page of text
+a document
+a receipt
+a screenshot of a phone
+a map
+a chart
+clothes
+shoes
+a bag
+a watch
+jewelry
+glasses
+a hat
+a ball
+a football match
+a toy
+a guitar
+money
+medicine
+a tool
+a drawing
+a cartoon
+a logo
+a painting
+an abstract pattern
+a plain background
+a dark picture
+a blurry picture

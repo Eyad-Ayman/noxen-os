@@ -411,15 +411,104 @@ pub static NOXEN_PARTIAL: std::sync::atomic::AtomicBool = std::sync::atomic::Ato
 /// in place, which the dirty tracking cannot see)
 static NOXEN_FULL_NEXT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// NOXEN OS: what took long in the frame just drawn (NOXEN_FRAME_STATS=1)
+pub fn noxen_notes() -> String {
+    itemrenderer::notes::take()
+}
+
+/// NOXEN OS: every letter a little heavier (Settings, Accessibility)
+pub(crate) static NOXEN_BOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn noxen_bold(on: bool) {
+    NOXEN_BOLD.store(on, std::sync::atomic::Ordering::Relaxed);
+    NOXEN_FULL_NEXT.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// NOXEN OS: redraw only what changed even with the shell's frame counter on
 pub fn noxen_partial(on: bool) {
     NOXEN_PARTIAL.store(on, std::sync::atomic::Ordering::Relaxed);
     NOXEN_FULL_NEXT.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
+thread_local! {
+    /// the size `noxen_picture` asks for, in percent; 0: a plain snapshot
+    static NOXEN_PICTURE_PCT: Cell<u32> = const { Cell::new(0) };
+    static NOXEN_PICTURE: RefCell<Option<i_slint_core::graphics::Image>> = const { RefCell::new(None) };
+    static NOXEN_IN_PICTURE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// NOXEN OS: the window as it is now, `pct` percent of its size, drawn by the
+/// GPU and kept there: nothing is drawn on the CPU or read back, and the
+/// windows of other programs are in it. None on a surface without a GPU
+pub fn noxen_picture(
+    window: &i_slint_core::api::Window,
+    pct: u32,
+) -> Option<i_slint_core::graphics::Image> {
+    NOXEN_PICTURE.with(|p| p.borrow_mut().take());
+    NOXEN_PICTURE_PCT.with(|p| p.set(pct.clamp(10, 100)));
+    NOXEN_IN_PICTURE.with(|p| p.set(true));
+    let drawn = window.take_snapshot();
+    NOXEN_IN_PICTURE.with(|p| p.set(false));
+    // another renderer never looks at it
+    NOXEN_PICTURE_PCT.with(|p| p.set(0));
+    let picture = NOXEN_PICTURE.with(|p| p.borrow_mut().take());
+    drawn.ok().and(picture)
+}
+
 /// NOXEN OS: draw the whole window next frame
 pub fn noxen_full_redraw() {
     NOXEN_FULL_NEXT.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// NOXEN OS: test only. Every frame is drawn a second time, whole, off
+/// screen, and compared with what the screen gets: how many 16 x 16 blocks
+/// differ and where goes to the log. Numbers only, no picture is kept
+static NOXEN_CHECK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub use itemrenderer::view::Seen as NoxenView;
+/// NOXEN OS: the picture of the app on the screen is this texture (0: none)
+pub fn noxen_view_watch(texture: u32) {
+    itemrenderer::view::watch(texture);
+}
+
+/// ... and what the last frame did with it
+pub fn noxen_view() -> NoxenView {
+    itemrenderer::view::seen()
+}
+
+/// NOXEN OS: saved pictures stay as they are from now on (see `hold`), or not.
+/// Only from the interface's thread
+pub fn noxen_hold_pictures(on: bool) {
+    itemrenderer::hold::set(on);
+}
+
+/// NOXEN OS: turn that comparison on or off
+pub fn noxen_check(on: bool) {
+    NOXEN_CHECK.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// NOXEN OS: blocks of 16 x 16 pixels in which more than a quarter of the
+/// pixels are clearly different, and the box around them all
+fn noxen_blocks(a: &[u8], b: &[u8], w: usize, h: usize) -> (usize, [usize; 4]) {
+    let (mut n, mut at) = (0, [usize::MAX, usize::MAX, 0, 0]);
+    for by in (0..h).step_by(16) {
+        for bx in (0..w).step_by(16) {
+            let (x1, y1) = ((bx + 16).min(w), (by + 16).min(h));
+            let mut off = 0;
+            for y in by..y1 {
+                for x in bx..x1 {
+                    let i = (y * w + x) * 4;
+                    if (0..3).any(|c| a[i + c].abs_diff(b[i + c]) > 24) {
+                        off += 1;
+                    }
+                }
+            }
+            if off * 4 > (x1 - bx) * (y1 - by) {
+                n += 1;
+                at = [at[0].min(bx), at[1].min(by), at[2].max(x1), at[3].max(y1)];
+            }
+        }
+    }
+    (n, at)
 }
 
 fn create_partial_renderer_state(
@@ -852,12 +941,26 @@ impl SkiaRenderer {
         self.path_cache.clear_cache_if_scale_factor_changed(window);
         self.box_shadow_cache.clear_cache_if_scale_factor_changed(window);
 
+        // NOXEN OS: a snapshot drawn on the CPU (the picture of an app for the
+        // recent apps) keeps its saved pictures to itself. Left in the common
+        // store they were CPU pictures as big as the screen, sent to the GPU
+        // in the first frame of the motion that came next
+        let own_layers = ItemCache::default();
+        // (the same for a small one drawn on the GPU: saved at half the size)
+        let layer_cache = if (gr_context.is_none() && surface.is_none())
+            || NOXEN_IN_PICTURE.with(|p| p.get())
+        {
+            &own_layers
+        } else {
+            &self.layer_cache
+        };
+
         let mut skia_item_renderer = itemrenderer::SkiaItemRenderer::new(
             skia_canvas,
             window,
             surface,
             &self.image_cache,
-            &self.layer_cache,
+            layer_cache,
             &self.path_cache,
             &self.text_layout_cache,
             &self.box_shadow_cache,
@@ -905,12 +1008,25 @@ impl SkiaRenderer {
                     Some(LogicalRect::from_size(logical_window_size).into())
                 };
 
+                let begun = itemrenderer::notes::begin();
                 let dirty_region_for_this_frame = partial_rendering_state.apply_dirty_region(
                     &mut partial_renderer,
                     components,
                     logical_window_size,
                     buffer_dirty_region,
                 );
+                itemrenderer::notes::end(begun, "what-changed", String::new);
+
+                // NOXEN OS: a few rectangles that cover most of the box around
+                // them are drawn as that box: the clip is then a plain
+                // scissor, not a path tested for every pixel
+                if partial_renderer.dirty_region.iter().count() > 1 {
+                    let whole = partial_renderer.dirty_region.bounding_rect();
+                    let parts: f32 = partial_renderer.dirty_region.iter().map(|b| b.area()).sum();
+                    if parts >= whole.area() * 0.8 {
+                        partial_renderer.dirty_region = whole.into();
+                    }
+                }
 
                 if matches!(self.dirty_region_debug_mode, DirtyRegionDebugMode::Log) {
                     let area_to_repaint: f32 =
@@ -996,6 +1112,8 @@ impl SkiaRenderer {
 
             // NOXEN OS: Glide's frame (see itemrenderer::glide)
             itemrenderer::glide::frame_start(&self.layer_cache);
+            itemrenderer::view::frame(invoke_rendering_notifier && surface.is_some());
+            let begun = itemrenderer::notes::begin();
             for (component, origin) in components {
                 if let Some(component) = ItemTreeWeak::upgrade(component) {
                     i_slint_core::item_rendering::render_component_items(
@@ -1006,8 +1124,10 @@ impl SkiaRenderer {
                     );
                 }
             }
+            itemrenderer::notes::end(begun, "all-items", String::new);
 
             post_render(item_renderer);
+            itemrenderer::view::end();
             itemrenderer::glide::sweep(&self.layer_cache);
 
             if let Some(path) = dirty_region_to_visualize {
@@ -1030,10 +1150,17 @@ impl SkiaRenderer {
             }
         }
 
+        if NOXEN_CHECK.load(std::sync::atomic::Ordering::Relaxed)
+            && let Some(ctx) = gr_context.as_mut()
+        {
+            self.noxen_compare(skia_canvas, ctx, surface, window, components);
+        }
+
         if let Some(ctx) = gr_context.as_mut() {
             // NOXEN OS: a failed flush drops this frame, it does not end the
             // shell. GPU caches are freed so the next frame has room, and the
             // whole window is redrawn
+            let _note = itemrenderer::notes::Until(itemrenderer::notes::begin(), "flush");
             if let Err(err) = ctx.flush(None) {
                 eprintln!("Skia renderer: {err} (frame dropped, GPU caches freed)");
                 ctx.free_gpu_resources();
@@ -1045,6 +1172,98 @@ impl SkiaRenderer {
         }
 
         Ok(dirty_region)
+    }
+
+    /// NOXEN OS: see `NOXEN_CHECK`. Once with the caches the screen used and
+    /// once with empty ones: a difference only in the second is a cache that
+    /// holds an old picture, one in both a part that was not drawn again
+    fn noxen_compare(
+        &self,
+        canvas: &skia_safe::Canvas,
+        ctx: &mut skia_safe::gpu::DirectContext,
+        surface: Option<&dyn Surface>,
+        window: &i_slint_core::api::Window,
+        components: &[(ItemTreeWeak, LogicalPoint)],
+    ) {
+        let size = canvas.base_layer_size();
+        let (w, h) = (size.width as usize, size.height as usize);
+        let info = skia_safe::ImageInfo::new(
+            size,
+            skia_safe::ColorType::RGBA8888,
+            skia_safe::AlphaType::Premul,
+            None,
+        );
+        let mut shown = vec![0u8; w * h * 4];
+        if !canvas.read_pixels(&info, &mut shown, w * 4, (0, 0)) {
+            eprintln!("check: the frame cannot be read");
+            return;
+        }
+        let window_inner = WindowInner::from_pub(window);
+        let window_adapter = window_inner.window_adapter();
+        let empty = (
+            ItemCache::default(),
+            ItemCache::default(),
+            ItemCache::default(),
+            itemrenderer::SkiaBoxShadowCache::default(),
+        );
+        let mut said = String::new();
+        for fresh in [false, true] {
+            let Some(mut off) = skia_safe::gpu::surfaces::render_target(
+                ctx,
+                skia_safe::gpu::Budgeted::No,
+                &info,
+                None,
+                skia_safe::gpu::SurfaceOrigin::TopLeft,
+                None,
+                false,
+                None,
+            ) else {
+                eprintln!("check: no room for the second drawing");
+                return;
+            };
+            let c = off.canvas();
+            c.clear(skia_safe::Color::BLACK);
+            c.set_matrix(&canvas.local_to_device());
+            if let Some(rc) = window_inner.window_item_rc() {
+                let item = rc.downcast::<i_slint_core::items::WindowItem>().unwrap();
+                if let Brush::SolidColor(color) = item.as_pin_ref().background() {
+                    c.clear(itemrenderer::to_skia_color(&color));
+                }
+            }
+            {
+                let mut r = itemrenderer::SkiaItemRenderer::new(
+                    c,
+                    window,
+                    surface,
+                    if fresh { &empty.0 } else { &self.image_cache },
+                    if fresh { &empty.1 } else { &self.layer_cache },
+                    if fresh { &empty.2 } else { &self.path_cache },
+                    &self.text_layout_cache,
+                    if fresh { &empty.3 } else { &self.box_shadow_cache },
+                );
+                for (component, origin) in components {
+                    if let Some(component) = ItemTreeWeak::upgrade(component) {
+                        i_slint_core::item_rendering::render_component_items(
+                            &component,
+                            &mut r,
+                            *origin,
+                            &window_adapter,
+                        );
+                    }
+                }
+            }
+            let mut whole = vec![0u8; w * h * 4];
+            if !off.read_pixels(&info, &mut whole, w * 4, (0, 0)) {
+                eprintln!("check: the second drawing cannot be read");
+                return;
+            }
+            let (n, at) = noxen_blocks(&shown, &whole, w, h);
+            said += &format!(" {} {n}", if fresh { "new caches" } else { "same caches" });
+            if n > 0 {
+                said += &format!(" at {},{}..{},{}", at[0], at[1], at[2], at[3]);
+            }
+        }
+        eprintln!("check: blocks off:{said}");
     }
 
     fn window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
@@ -1147,6 +1366,40 @@ impl i_slint_core::renderer::RendererSealed for SkiaRenderer {
         let window_adapter = self.window_adapter()?;
         let window = window_adapter.window();
         let size = window_adapter.window().size();
+
+        // NOXEN OS: asked for by `noxen_picture`: drawn by the GPU and left there
+        let pct = NOXEN_PICTURE_PCT.with(|p| p.replace(0));
+        if pct > 0 {
+            let small = PhysicalWindowSize::new(
+                (size.width * pct / 100).max(1),
+                (size.height * pct / 100).max(1),
+            );
+            let guard = self.surface.borrow();
+            let surface = guard.as_deref().ok_or("no surface for a picture")?;
+            // drawn at the size of the screen, with the letters and icons already
+            // on the GPU, and made smaller there: at half size each of them had
+            // to be drawn anew (48 ms in the first frame of closing, 26/12)
+            let whole = PhysicalWindowSize::new(size.width.max(1), size.height.max(1));
+            let image = surface
+                .noxen_picture(whole, small, &mut |canvas, gr_context| {
+                    self.render_to_canvas(
+                        canvas,
+                        0.,
+                        (0., 0.),
+                        Some(gr_context),
+                        0,
+                        Some(surface),
+                        window,
+                        false,
+                    )
+                    .map(|_| ())
+                })
+                .ok_or("this surface makes no pictures")??;
+            // the picture used up what was marked as changed for the screen
+            noxen_full_redraw();
+            NOXEN_PICTURE.with(|p| *p.borrow_mut() = Some(cached_image::from_skia(image)));
+            return Ok(SharedPixelBuffer::new(1, 1));
+        }
 
         if let Some(surface) = self.surface.borrow().as_deref()
             && let Some(snapshot) = surface.render_snapshot(size, &mut |canvas, gr_context| {
@@ -1294,6 +1547,19 @@ pub trait Surface {
             &mut skia_safe::gpu::DirectContext,
         ) -> Result<(), PlatformError>,
     ) -> Option<Result<SharedPixelBuffer<i_slint_core::graphics::Rgba8Pixel>, PlatformError>> {
+        None
+    }
+
+    /// NOXEN OS: draw off screen and keep the result as a texture
+    fn noxen_picture(
+        &self,
+        _size: PhysicalWindowSize,
+        _shown: PhysicalWindowSize,
+        _render: &mut dyn FnMut(
+            &skia_safe::Canvas,
+            &mut skia_safe::gpu::DirectContext,
+        ) -> Result<(), PlatformError>,
+    ) -> Option<Result<skia_safe::Image, PlatformError>> {
         None
     }
 

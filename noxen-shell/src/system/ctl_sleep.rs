@@ -55,6 +55,9 @@ fn busy(ui: &AppWindow, st: &Shared) -> bool {
         // music and radio play with the screen off too
         || ui.global::<Maps>().get_navigating()
         || ui.global::<Audio>().get_active()
+        // The helper refuses on a cable. Asking it all the same started it as
+        // root every half minute, all night on the charger
+        || (crate::system::on_cable() && !Path::new("/var/lib/noxen/sleep-plugged").exists())
 }
 
 /// Seconds until the next thing that must happen on time
@@ -108,19 +111,7 @@ pub fn timer(ui: &AppWindow, st: &Shared) -> slint::Timer {
         ASLEEP.store(true, Ordering::SeqCst);
         std::thread::spawn(move || {
             let slept = crate::system::helper(&["sleep", &secs.to_string()]);
-            // refused for a wake-up event twice in a row: frozen Android
-            // holding one, shut down (see android_stop_for_sleep)
-            let why = std::fs::read_to_string("/run/noxen-sleep-why").unwrap_or_default();
-            if !slept && why.contains("wake-up event") {
-                if BLOCKED.fetch_add(1, Ordering::SeqCst) >= 1 {
-                    #[cfg(feature = "native")]
-                    if crate::ctl_wl::android_stop_for_sleep() {
-                        BLOCKED.store(0, Ordering::SeqCst);
-                    }
-                }
-            } else {
-                BLOCKED.store(0, Ordering::SeqCst);
-            }
+            let _ = slept;
             CAME_BACK.store(true, Ordering::SeqCst);
             ASLEEP.store(false, Ordering::SeqCst);
             // Waking up (the hourly alarm, the cable) sets the panel up

@@ -893,7 +893,7 @@ pub fn demo(ui: &Win) {
     // a voice message, an answer, a file to save, a bot's buttons
     msgs.push(MsgRow { voice: true, secs: 14, wave: tg::unpack_wave(&tg::pack_wave(&[3, 8, 14, 20, 26, 31, 22, 12, 18, 27, 30, 24, 15, 9, 16, 23, 28, 19, 11, 6, 13, 21, 25, 17, 10, 7, 12, 9, 5, 3])), media: "Voice message".into(), ..m(7, false, "", 300, "Lena", "") });
     msgs.push(MsgRow { reply: 7, reacts: vec![("🔥".into(), 4, true), ("👍".into(), 2, false)], ..m(8, true, "Sounds good, the modem patch goes in 0.6.37", 240, "", "") });
-    msgs.push(MsgRow { file: true, reacts: vec![("❤️".into(), 3, false)], ..m(9, false, "", 200, "Marco", "File: lumia-735-modem.log") });
+    msgs.push(MsgRow { file: true, reacts: vec![("❤️".into(), 3, false)], ..m(9, false, "", 200, "Marco", "File: tab-a-modem.log") });
     msgs.push(MsgRow { links: vec!["https://eyad-ayman.github.io/noxen-os/noxen-os".into()], keys: 1, buttons: vec![vec!["Changelog".into(), "Download".into()], vec!["Open the site".into()]], ..m(10, false, "NOXEN OS 0.6.37 is ready for testing: eyad-ayman.github.io/noxen-os/noxen-os", 120, "NOXEN Bot", "") });
     msgs.insert(3, MsgRow { id: 30, service: true, text: "Lena pinned a message".into(), day: tg::day_label(now - 87000), date: now - 87000, ..Default::default() });
     let app = ui.global::<Nova>();

@@ -256,6 +256,7 @@ features = [
     "fs",
     "ioctl",
     "poll",
+    "resource",
 ]
 
 [target.'cfg(target_os = "linux")'.dependencies.raw-window-handle]

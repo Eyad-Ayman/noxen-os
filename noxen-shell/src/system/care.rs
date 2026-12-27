@@ -50,7 +50,8 @@ pub fn note_start() -> bool {
     let _ = std::fs::write(&list, starts.iter().map(|t| t.to_string()).collect::<Vec<_>>().join("\n"));
     let auto = starts.len() >= 3;
     SAFE_AUTO.store(auto, Ordering::Relaxed);
-    let safe = auto || safe_file().exists();
+    // NOXEN_SAFE: asked for in NOXEN Recovery, for this start of the tablet
+    let safe = auto || safe_file().exists() || std::env::var_os("NOXEN_SAFE").is_some();
     SAFE.store(safe, Ordering::Relaxed);
     if safe {
         eprintln!("noxen: Safe mode ({})", if auto { "3 starts in 3 minutes" } else { "turned on in Settings" });
@@ -87,6 +88,7 @@ pub fn starts_now() -> usize {
 /// The interface starts again (its service brings it back): marked as
 /// planned so it is not counted as a crash
 pub fn restart_interface() -> ! {
+    eprintln!("noxen: restart asked for in the interface");
     let _ = std::fs::write(runtime().join("noxen-planned"), "1");
     let _ = std::fs::write(runtime().join("gpu-ui-planned"), "1");
     std::process::exit(0)
@@ -160,6 +162,11 @@ fn meminfo() -> std::collections::HashMap<String, u64> {
             Some((it.next()?.trim_end_matches(':').to_string(), it.next()?.parse().ok()?))
         })
         .collect()
+}
+
+/// Degrees, only the battery's own sensor
+pub fn battery_temp() -> Option<f32> {
+    read(battery_dir()?.join("temp")).trim().parse::<f32>().ok().map(|t| t / 10.0)
 }
 
 fn battery_dir() -> Option<PathBuf> {
@@ -405,6 +412,55 @@ pub fn backups() -> Vec<(PathBuf, u64)> {
         .unwrap_or_default();
     v.sort_by(|a, b| b.2.cmp(&a.2));
     v.into_iter().map(|(p, k, _)| (p, k)).collect()
+}
+
+const LOCK: [&str; 6] = ["enc", "-aes-256-cbc", "-pbkdf2", "-iter", "300000", "-salt"];
+
+/// openssl with the password on its input: on the command line any program
+/// could read it
+fn openssl(more: &[&str], from: &Path, to: &Path, password: &str) -> Result<(), String> {
+    use std::io::Write;
+    let mut c = std::process::Command::new("openssl")
+        .args(LOCK)
+        .args(more)
+        .args(["-pass", "stdin", "-in"])
+        .arg(from)
+        .arg("-out")
+        .arg(to)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|_| "openssl is not installed".to_string())?;
+    if let Some(mut i) = c.stdin.take() {
+        let _ = writeln!(i, "{password}");
+    }
+    if c.wait().is_ok_and(|s| s.success()) { Ok(()) } else { Err("Wrong password, or a damaged file".into()) }
+}
+
+/// A backup nobody opens without the password
+pub fn seal(password: &str) -> Result<PathBuf, String> {
+    let plain = backup(" to encrypt")?;
+    let out = backup_dir().join(format!("NOXEN encrypted {}.noxen", stamp()));
+    let r = openssl(&[], &plain, &out, password);
+    let _ = std::fs::remove_file(&plain);
+    if r.is_err() {
+        let _ = std::fs::remove_file(&out);
+    }
+    r.map(|_| out)
+}
+
+/// The newest encrypted one
+pub fn sealed() -> Option<PathBuf> {
+    std::fs::read_dir(backup_dir()).ok()?.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "noxen")).max_by_key(|p| p.metadata().and_then(|m| m.modified()).ok())
+}
+
+pub fn unseal(password: &str) -> Result<usize, String> {
+    let from = sealed().ok_or("No encrypted backup")?;
+    let plain = runtime().join("noxen-unsealed.tar.gz");
+    let r = openssl(&["-d"], &from, &plain, password).and_then(|_| restore(&plain));
+    let _ = std::fs::remove_file(&plain);
+    r
 }
 
 /// Checks a backup and puts it back. Nothing is written until every file

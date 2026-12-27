@@ -1227,7 +1227,7 @@ msgid "of "
 msgstr "من "
 
 #: shell/ui/screens.slint:571
-msgid " MB, Android "
+msgid " MB, Apps "
 msgstr " ميجابايت، أندرويد "
 
 #: shell/ui/screens.slint:705 shell/ui/screens.slint:1533 shell/ui/screens.slint:1594
@@ -1371,7 +1371,7 @@ msgid "Show the artist"
 msgstr "عرض الفنان"
 
 #: shell/ui/screens.slint:1679
-msgid "Show system, Android and swap"
+msgid "Show system, apps and swap"
 msgstr "عرض النظام وأندرويد والتبديل"
 
 #: shell/ui/screens.slint:1679 shell/ui/screens.slint:1680 shell/ui/screens.slint:1681
@@ -1639,7 +1639,7 @@ msgid "GPS"
 msgstr "GPS"
 
 #: shell/ui/settings.slint:333 shell/ui/settings.slint:748 shell/ui/settings.slint:757
-msgid "Android apps"
+msgid "Mobile apps"
 msgstr "تطبيقات أندرويد"
 
 #: shell/ui/settings.slint:333 shell/ui/settings.slint:769
@@ -2075,11 +2075,11 @@ msgid "Ready at start"
 msgstr "جاهز عند البدء"
 
 #: shell/ui/settings.slint:795
-msgid "Android starts by itself after the "
+msgid "The mobile apps system starts by itself after the "
 msgstr "يبدأ أندرويد وحده بعد تشغيل "
 
 #: shell/ui/settings.slint:795
-msgid " turns on, then sleeps. The first Android app opens in seconds instead of about a minute, but Android keeps memory busy"
+msgid " turns on, then sleeps. The first mobile app opens in seconds instead of about a minute, but it keeps memory busy"
 msgstr " ، ثم ينام. أول تطبيق أندرويد يفتح في ثوانٍ بدل دقيقة تقريبًا، لكن أندرويد يشغل الذاكرة"
 
 #: shell/ui/settings.slint:823
@@ -2143,8 +2143,8 @@ msgid "AMOLED black"
 msgstr "أسود AMOLED"
 
 #: shell/ui/settings.slint:1068
-msgid "Black everywhere, wallpaper included, with Lumia colours"
-msgstr "أسود في كل مكان، والخلفية أيضًا، بألوان Lumia"
+msgid "Black everywhere, wallpaper included, with bright colours"
+msgstr "أسود في كل مكان، والخلفية أيضًا، بألوان زاهية"
 
 #: shell/ui/settings.slint:1072
 msgid "   Theme"
@@ -3659,19 +3659,19 @@ msgid "Could not change it"
 msgstr "تعذّر التغيير"
 
 #: shell/src/controller.rs:3387
-msgid "Android is not part of this system image"
+msgid "Mobile apps are not part of this system image"
 msgstr "أندرويد ليس جزءًا من نسخة النظام هذه"
 
 #: shell/src/controller.rs:3392
-msgid "Android is busy, wait a moment"
+msgid "Mobile apps are busy, wait a moment"
 msgstr "أندرويد مشغول، انتظر لحظة"
 
 #: shell/src/controller.rs:3397
-msgid "Downloading Android, about 600 MB. Follow it in the notifications"
+msgid "Downloading mobile apps, about 600 MB. Follow it in the notifications"
 msgstr "جارٍ تنزيل أندرويد، حوالي 600 ميجابايت. تابعه في الإشعارات"
 
 #: shell/src/controller.rs:3407
-msgid "Starting Android"
+msgid "Starting mobile apps"
 msgstr "جارٍ تشغيل أندرويد"
 
 #: shell/src/controller.rs:3676
@@ -3983,7 +3983,7 @@ msgid "Recently opened"
 msgstr "فُتحت مؤخرًا"
 
 #: shell/src/ctl_settings.rs:679
-msgid "Android app"
+msgid "Mobile app"
 msgstr "تطبيق أندرويد"
 
 #: shell/src/ctl_settings.rs:679
@@ -4266,17 +4266,9 @@ msgstr "خيارات المطور"
 msgid "Frame rate, test updates"
 msgstr "معدل الإطارات، تحديثات تجريبية"
 
-#: shell/src/ctl_settings.rs:847 shell/src/system.rs:1732
-msgid "Restart into Windows Phone"
-msgstr "إعادة التشغيل إلى Windows Phone"
-
 #: shell/src/ctl_settings.rs:847
 msgid "Tap again to restart now"
 msgstr "اضغط مرة أخرى لإعادة التشغيل الآن"
-
-#: shell/src/ctl_settings.rs:847
-msgid "Windows starts first after this"
-msgstr "يبدأ Windows أولًا بعد هذا"
 
 #: shell/src/ctl_settings.rs:856
 msgid "Quick actions"
@@ -4375,15 +4367,15 @@ msgid "Build number"
 msgstr "رقم الإصدار"
 
 #: shell/src/ctl_settings.rs:1192
-msgid "Start Android (open any Android app) to see and change what this app may use"
+msgid "Open any mobile app first to see and change what this app may use"
 msgstr "شغّل أندرويد (افتح أي تطبيق أندرويد) لترى وتغيّر ما يمكن لهذا التطبيق استخدامه"
 
 #: shell/src/ctl_settings.rs:1195
-msgid "Reading from Android…"
+msgid "Reading…"
 msgstr "جارٍ القراءة من أندرويد…"
 
 #: shell/src/ctl_settings.rs:1208
-msgid "Android did not answer. Open the app once and come back"
+msgid "The app did not answer. Open the app once and come back"
 msgstr "لم يرد أندرويد. افتح التطبيق مرة ثم ارجع"
 
 #: shell/src/ctl_settings.rs:1486
@@ -4395,7 +4387,7 @@ msgid "Screen lock: swipe"
 msgstr "قفل الشاشة: سحب"
 
 #: shell/src/ctl_settings.rs:1261
-msgid "Android did not change it"
+msgid "It could not be changed"
 msgstr "لم يغيّره أندرويد"
 
 #: shell/src/ctl_settings.rs:1277
@@ -4496,3 +4488,2967 @@ msgstr "الأشخاص الذين يصنعون NOXEN OS، الذي بُني عل
 
 msgid "NOXEN OS is made with people who port it to their phones, build apps, translate and test. Thank you!"
 msgstr "NOXEN OS مصنوع مع أشخاص ينقلونه إلى هواتفهم، ويصنعون التطبيقات، ويترجمون ويختبرون. شكرًا لكم!"
+
+msgid "Swipe up or tap to begin"
+msgstr "اسحب لفوق أو المس الشاشة للبدء"
+
+msgid "Language"
+msgstr "اللغة"
+
+msgid "Every word changes at once. You can choose another later in Settings."
+msgstr "كل الكلام بيتغير فورًا. تقدر تختار لغة تانية بعدين من الإعدادات."
+
+msgid "Appearance"
+msgstr "المظهر"
+
+msgid "Choose how your tablet looks. Auto is light by day and dark at night."
+msgstr "اختار شكل التابلت. التلقائي فاتح بالنهار وغامق بالليل."
+
+msgid "Light"
+msgstr "فاتح"
+
+msgid "Dark"
+msgstr "غامق"
+
+msgid "Auto"
+msgstr "تلقائي"
+
+msgid "Choose a Wi-Fi Network"
+msgstr "اختار شبكة واي فاي"
+
+msgid "For the right time by itself, the weather, the Store and updates."
+msgstr "عشان الوقت يتظبط لوحده، والطقس والمتجر والتحديثات."
+
+msgid "Set up without internet"
+msgstr "كمّل من غير إنترنت"
+
+msgid "Wi-Fi"
+msgstr "واي فاي"
+
+msgid "Time Zone"
+msgstr "المنطقة الزمنية"
+
+msgid "Summer time is followed by itself."
+msgstr "التوقيت الصيفي بيتظبط لوحده."
+
+msgid "City"
+msgstr "المدينة"
+
+msgid "Date and Time"
+msgstr "التاريخ والوقت"
+
+msgid "Turn the wheels until they are right."
+msgstr "لف البكر لحد ما يبقوا صح."
+
+msgid "The internet keeps them right. Change them only if they are wrong."
+msgstr "الإنترنت بيظبطهم. غيرهم بس لو غلط."
+
+msgid "Set"
+msgstr "ضبط"
+
+msgid "Create a Passcode"
+msgstr "إنشاء رمز دخول"
+
+msgid "4 to 8 digits. It locks the screen and protects your saved passwords and private files."
+msgstr "من 4 إلى 8 أرقام. بيقفل الشاشة ويحمي كلمات السر المحفوظة والملفات الخاصة."
+
+msgid "Your tablet has a passcode."
+msgstr "التابلت عليه رمز دخول."
+
+msgid "Create a passcode"
+msgstr "إنشاء رمز دخول"
+
+msgid "Set up later"
+msgstr "بعدين"
+
+msgid "Data and Privacy"
+msgstr "البيانات والخصوصية"
+
+msgid "There is no NOXEN account and no usage report. What you write and save stays on this tablet."
+msgstr "مفيش حساب NOXEN ولا تقارير استخدام. اللي بتكتبه وتحفظه بيفضل على التابلت ده."
+
+msgid "Apps that need the internet, such as Weather, Browser, Mail and the Store, talk to their own services when you use them. Settings, Security shows which app used the camera and the microphone."
+msgstr "البرامج اللي محتاجة إنترنت، زي الطقس والمتصفح والبريد والمتجر، بتكلم خدماتها لما تستخدمها. من الإعدادات ثم الأمان تشوف مين استخدم الكاميرا والمايك."
+
+msgid "Getting Around"
+msgstr "إزاي تتنقل"
+
+msgid "Go home"
+msgstr "الرئيسية"
+
+msgid "Swipe up from the bottom edge"
+msgstr "اسحب لفوق من الحافة اللي تحت"
+
+msgid "See your open apps"
+msgstr "البرامج المفتوحة"
+
+msgid "Swipe up further from the bottom edge"
+msgstr "اسحب لفوق أكتر من الحافة اللي تحت"
+
+msgid "Go back"
+msgstr "رجوع"
+
+msgid "Swipe in from the left or right edge"
+msgstr "اسحب لجوه من الحافة الشمال أو اليمين"
+
+msgid "Control Center"
+msgstr "مركز التحكم"
+
+msgid "Swipe down from the top edge"
+msgstr "اسحب لتحت من الحافة اللي فوق"
+
+msgid "Join"
+msgstr "اتصال"
+
+msgid "Enter Password"
+msgstr "اكتب كلمة السر"
+
+msgid "Jan"
+msgstr "يناير"
+
+msgid "Feb"
+msgstr "فبراير"
+
+msgid "Mar"
+msgstr "مارس"
+
+msgid "Apr"
+msgstr "أبريل"
+
+msgid "Jun"
+msgstr "يونيو"
+
+msgid "Jul"
+msgstr "يوليو"
+
+msgid "Aug"
+msgstr "أغسطس"
+
+msgid "Sep"
+msgstr "سبتمبر"
+
+msgid "Oct"
+msgstr "أكتوبر"
+
+msgid "Nov"
+msgstr "نوفمبر"
+
+msgid "Dec"
+msgstr "ديسمبر"
+
+msgid "Mon"
+msgstr "الاثنين"
+
+msgid "Tue"
+msgstr "الثلاثاء"
+
+msgid "Wed"
+msgstr "الأربعاء"
+
+msgid "Thu"
+msgstr "الخميس"
+
+msgid "Fri"
+msgstr "الجمعة"
+
+msgid "Sat"
+msgstr "السبت"
+
+msgid "{} networks"
+msgstr "{} شبكات"
+
+msgid "No networks found"
+msgstr "مفيش شبكات"
+
+msgid "Albums"
+msgstr "الألبومات"
+
+msgid "Library"
+msgstr "المكتبة"
+
+msgid "Photos"
+msgstr "الصور"
+
+msgid "Favourites"
+msgstr "المفضلة"
+
+msgid "No pictures yet"
+msgstr "مفيش صور لسه"
+
+msgid "Photos, screenshots and pictures from Files show here"
+msgstr "الصور ولقطات الشاشة وصور الملفات بتظهر هنا"
+
+msgid "Tap again to delete"
+msgstr "المس تاني للمسح"
+
+msgid "Wallpaper"
+msgstr "خلفية"
+
+msgid "This picture can't be opened"
+msgstr "الصورة دي مش بتفتح"
+
+msgid "Couldn't delete the picture"
+msgstr "الصورة متمسحتش"
+
+msgid "Lock screens"
+msgstr "شاشات القفل"
+
+msgid "Look"
+msgstr "شكل"
+
+msgid "Use it"
+msgstr "استخدمه"
+
+msgid "In use now"
+msgstr "مستخدم دلوقتي"
+
+msgid "Keep the look of now here"
+msgstr "احفظ الشكل الحالي هنا"
+
+msgid "A look is the wallpaper and the clock: its font, weight, colour and style"
+msgstr "الشكل هو الخلفية والساعة: الخط والسُمك واللون والنوع"
+
+msgid "Keep three looks and change between them"
+msgstr "احفظ تلات أشكال وبدّل بينهم"
+
+msgid "What's new"
+msgstr "الجديد"
+
+msgid "The new look"
+msgstr "الشكل الجديد"
+
+msgid "Flow, Dune and Tide"
+msgstr "Flow و Dune و Tide"
+
+msgid "Wallpapers drawn for NOXEN. Flow follows day and night"
+msgstr "خلفيات مرسومة لـ NOXEN. وFlow بتتغير مع الليل والنهار"
+
+msgid "Flow follows day and night. Dune and Tide are new"
+msgstr "Flow بتتغير مع الليل والنهار. وDune وTide جداد"
+
+msgid "The Control Center is in groups now, widgets have their own colours, and Stack shows three in one"
+msgstr "مركز التحكم بقى مجموعات، والويدجتات ليها ألوانها، وStack بيعرض تلاتة في واحد"
+
+msgid "Photos: your pictures by day and month, albums and favourites. Swipe between them, tap twice to come closer"
+msgstr "الصور: صورك باليوم والشهر، والألبومات والمفضلة. اسحب بينهم، والمس مرتين للتقريب"
+
+msgid "Typing"
+msgstr "الكتابة"
+
+msgid "Small floating keyboard"
+msgstr "كيبورد صغير عائم"
+
+msgid "In a corner, the app keeps its height"
+msgstr "في ركن، والبرنامج بيفضل بطوله"
+
+msgid "On the right"
+msgstr "على اليمين"
+
+msgid "On the left"
+msgstr "على الشمال"
+
+msgid "With other devices"
+msgstr "مع الأجهزة التانية"
+
+msgid "Stack: battery, memory, storage"
+msgstr "مجموعة: البطارية والرام والمساحة"
+
+msgid "Get"
+msgstr "تنزيل"
+
+msgid "See all"
+msgstr "عرض الكل"
+
+msgid "Games"
+msgstr "ألعاب"
+
+msgid "Made by NOXEN"
+msgstr "من صنع NOXEN"
+
+msgid "Apps, games and more"
+msgstr "تطبيقات وألعاب وأكتر"
+
+msgid "APP OF THE DAY"
+msgstr "تطبيق اليوم"
+
+msgid "GAME OF THE DAY"
+msgstr "لعبة اليوم"
+
+msgid "WORTH A LOOK"
+msgstr "يستاهل تجربه"
+
+msgid "Getting the list of apps. Only the first time takes a minute"
+msgstr "بجيب قايمة التطبيقات. أول مرة بس بتاخد دقيقة"
+
+msgid "The Store needs the internet: connect to Wi-Fi"
+msgstr "المتجر محتاج إنترنت: وصّل الواي فاي"
+
+msgid "On this tablet"
+msgstr "على التابلت"
+
+msgid "Picked for NOXEN"
+msgstr "مختارة لـ NOXEN"
+
+msgid "New and updated"
+msgstr "جديد ومحدّث"
+
+msgid "New games"
+msgstr "ألعاب جديدة"
+
+msgid "Small and quick"
+msgstr "صغيرة وسريعة"
+
+msgid "Installed from a file"
+msgstr "متسطّب من ملف"
+
+msgid "Runs straight on NOXEN OS with ART. An app that needs Google services may not open"
+msgstr "بيشتغل على NOXEN OS على طول بـ ART. التطبيق اللي محتاج خدمات جوجل ممكن ميفتحش"
+
+msgid "Size"
+msgstr "الحجم"
+
+msgid "Category"
+msgstr "القسم"
+
+msgid "Updated"
+msgstr "آخر تحديث"
+
+msgid "Developer"
+msgstr "المطوّر"
+
+msgid "Licence"
+msgstr "الرخصة"
+
+msgid "Source"
+msgstr "المصدر"
+
+msgid "Package"
+msgstr "الحزمة"
+
+msgid "Kind"
+msgstr "النوع"
+
+msgid "Display"
+msgstr "الشاشة"
+
+msgid "Sound"
+msgstr "الصوت"
+
+msgid "Now"
+msgstr "دلوقتي"
+
+msgid "Stage"
+msgstr "المسرح"
+
+msgid "Three windows together, the others in a strip on the left"
+msgstr "تلات نوافذ مع بعض، والباقي في شريط على الشمال"
+
+msgid "Weather, large"
+msgstr "الطقس، كبير"
+
+msgid "Map, large"
+msgstr "الخريطة، كبيرة"
+
+msgid "Set the city in Weather"
+msgstr "حدد المدينة في الطقس"
+
+msgid "This app does not run here yet"
+msgstr "التطبيق ده لسه مش بيشتغل هنا"
+
+msgid "Made with Flutter: such apps do not run here yet"
+msgstr "معمول بـFlutter: النوع ده من التطبيقات لسه مش بيشتغل هنا"
+
+msgid "Old mobile apps system"
+msgstr "نظام تطبيقات الموبايل القديم"
+
+msgid "Not used any more: delete it in Mobile apps"
+msgstr "مبقاش مستخدم: امسحه من تطبيقات الموبايل"
+
+msgid "Delete it"
+msgstr "امسحه"
+
+msgid "Ready"
+msgstr "جاهز"
+
+msgid "Photos and files"
+msgstr "الصور والملفات"
+
+msgid "Themes"
+msgstr "الثيمات"
+
+msgid "Surprise me"
+msgstr "فاجئني"
+
+msgid "Colours, icons and fonts of three themes together"
+msgstr "ألوان وأيقونات وخطوط من تلات ثيمات مع بعض"
+
+msgid "Your themes"
+msgstr "ثيماتك"
+
+msgid "Theme"
+msgstr "ثيم"
+
+msgid "Tap to use it"
+msgstr "المس عشان تستخدمه"
+
+msgid "keep the look of now"
+msgstr "احفظ الشكل الحالي"
+
+msgid "keep the look of now in its place"
+msgstr "احفظ الشكل الحالي مكانه"
+
+msgid "Colours"
+msgstr "الألوان"
+
+msgid "Colours cost nothing: none of them makes the tablet slower. Dark or light comes from the Dark theme switch in Control Center"
+msgstr "الألوان مش بتبطّأ التابلت خالص. الغامق أو الفاتح من زرار الوضع الداكن في مركز التحكم"
+
+msgid "Icons"
+msgstr "الأيقونات"
+
+msgid "Icon shape"
+msgstr "شكل الأيقونة"
+
+msgid "Widgets, Dock and cards"
+msgstr "الويدجت والـ Dock والكروت"
+
+msgid "Dock"
+msgstr "الـ Dock"
+
+msgid "Corners of cards"
+msgstr "حواف الكروت"
+
+msgid "Colour in the glass"
+msgstr "لون في الزجاج"
+
+msgid "Colourful"
+msgstr "ملونة"
+
+msgid "Tinted"
+msgstr "بلون واحد"
+
+msgid "Tools"
+msgstr "أدوات"
+
+msgid "Twelve whole themes"
+msgstr "اتناشر ثيم كامل"
+
+msgid "Colours, icons, fonts, widgets and the Dock in one tap, or make your own"
+msgstr "الألوان والأيقونات والخطوط والويدجت والـ Dock بلمسة واحدة، أو اعمل ثيمك"
+
+msgid "Glass icons, large weather and map widgets, a new Control Center, and in desktop mode a strip of windows on the left"
+msgstr "أيقونات زجاج، وويدجت كبير للطقس والخريطة، ومركز تحكم جديد، وفي وضع سطح المكتب شريط نوافذ على الشمال"
+
+msgid "The Store is new, with every F-Droid app that has a build for this tablet"
+msgstr "المتجر جديد، وفيه كل تطبيقات F-Droid اللي ليها نسخة للتابلت ده"
+
+msgid "Android apps run straight on ART, with no Android system behind them. An app that needs Google services may not open"
+msgstr "تطبيقات أندرويد بتشتغل على ART على طول من غير نظام أندرويد وراها. التطبيق اللي محتاج خدمات جوجل ممكن ميفتحش"
+
+msgid "Vivid"
+msgstr "زاهي"
+
+msgid "Warm"
+msgstr "دافئ"
+
+msgid "Cool"
+msgstr "بارد"
+
+msgid "Film"
+msgstr "فيلم"
+
+msgid "Fade"
+msgstr "باهت"
+
+msgid "Mono"
+msgstr "أبيض وأسود"
+
+msgid "Noir"
+msgstr "نوار"
+
+msgid "Original"
+msgstr "الأصلي"
+
+msgid "Night"
+msgstr "ليلي"
+
+msgid "Scan"
+msgstr "مسح ضوئي"
+
+msgid "Time-lapse"
+msgstr "تايم لابس"
+
+msgid "Manual"
+msgstr "يدوي"
+
+msgid "Save as PDF"
+msgstr "حفظ PDF"
+
+msgid "Drop last"
+msgstr "حذف الأخيرة"
+
+msgid "Hold still…"
+msgstr "اثبت مكانك…"
+
+msgid "Making the page…"
+msgstr "جارٍ تجهيز الصفحة…"
+
+msgid "Point at a page"
+msgstr "وجّه الكاميرا لورقة"
+
+msgid "Hold still: it is taken by itself"
+msgstr "اثبت: هتتصور لوحدها"
+
+msgid "Page found"
+msgstr "تم العثور على الصفحة"
+
+msgid "Join in: the photo is taken when a new face shows up"
+msgstr "انضم للصورة: هتتاخد لما يظهر وجه جديد"
+
+msgid "Saved in Documents"
+msgstr "تم الحفظ في المستندات"
+
+msgid "The PDF could not be saved"
+msgstr "تعذّر حفظ ملف PDF"
+
+msgid "The video could not be saved"
+msgstr "تعذّر حفظ الفيديو"
+
+msgid "The page could not be scanned"
+msgstr "تعذّر مسح الصفحة"
+
+msgid "No edges found: the whole picture was kept"
+msgstr "لم تُعثر على حواف: تم الاحتفاظ بالصورة كاملة"
+
+msgid "Copied: paste it from the keyboard"
+msgstr "تم النسخ: الصقه من لوحة المفاتيح"
+
+msgid "Voice"
+msgstr "الصوت"
+
+msgid "Speak"
+msgstr "اتكلم"
+
+msgid "Ask Lily"
+msgstr "اطلب من لي لي"
+
+msgid "Language she listens for"
+msgstr "لغة الاستماع"
+
+msgid "Lily"
+msgstr "لي لي"
+
+msgid "Google account"
+msgstr "حساب جوجل"
+
+msgid "Sign in for your picture and Drive"
+msgstr "سجّل الدخول لصورتك وملفات Drive"
+
+msgid "Sign in with Google"
+msgstr "تسجيل الدخول بجوجل"
+
+msgid "Opens Google's page in the browser"
+msgstr "يفتح صفحة جوجل في المتصفح"
+
+msgid "Take the key from Downloads"
+msgstr "خذ المفتاح من التنزيلات"
+
+msgid "The file starts with client_secret"
+msgstr "اسم الملف يبدأ بـ client_secret"
+
+msgid "Another key"
+msgstr "مفتاح آخر"
+
+msgid "From Downloads"
+msgstr "من التنزيلات"
+
+msgid "Find the tablet"
+msgstr "العثور على التابلت"
+
+msgid "Write its last place into my Drive"
+msgstr "اكتب آخر مكان له في Drive"
+
+msgid "Every half hour while it is awake: time, battery, Wi-Fi name and GPS place"
+msgstr "كل نصف ساعة وهو يعمل: الوقت والبطارية واسم الواي فاي والمكان"
+
+msgid "Write it now"
+msgstr "اكتبه الآن"
+
+msgid "Search in Drive"
+msgstr "بحث في Drive"
+
+msgid "My Drive"
+msgstr "ملفاتي"
+
+msgid "Signed in"
+msgstr "تم تسجيل الدخول"
+
+msgid "Signed out"
+msgstr "تم تسجيل الخروج"
+
+msgid "Google wants you to sign in again"
+msgstr "جوجل تطلب تسجيل الدخول مرة أخرى"
+
+msgid "No client_secret file in Downloads"
+msgstr "لا يوجد ملف client_secret في التنزيلات"
+
+msgid "Written into your Drive"
+msgstr "تمت الكتابة في Drive"
+
+msgid "Google Drive"
+msgstr "Google Drive"
+
+msgid "A copy into the folder that is open there"
+msgstr "نسخة في المجلد المفتوح هناك"
+
+msgid "I signed in on another device"
+msgstr "سجّلت الدخول من جهاز آخر"
+
+msgid "Paste the address its browser ended on"
+msgstr "الصق العنوان الذي وصل إليه المتصفح"
+
+msgid "The key is kept, sealed. Now sign in"
+msgstr "تم حفظ المفتاح مشفّرًا. سجّل الدخول الآن"
+
+msgid "Unlock the tablet first"
+msgstr "افتح قفل التابلت أولًا"
+
+msgid "In this version"
+msgstr "في هذا الإصدار"
+
+msgid "Installed. One restart and it is yours"
+msgstr "تم التثبيت. إعادة تشغيل واحدة ويصبح جاهزًا"
+
+msgid "Ready for you"
+msgstr "جاهز لك"
+
+msgid "Last check: "
+msgstr "آخر فحص: "
+
+msgid "You can keep using the tablet. Don't switch it off"
+msgstr "يمكنك متابعة استخدام التابلت. لا تطفئه"
+
+msgid "Tonight: on"
+msgstr "الليلة: مفعّل"
+
+msgid "Update tonight"
+msgstr "التحديث الليلة"
+
+msgid "Update now"
+msgstr "التحديث الآن"
+
+msgid "Show everything"
+msgstr "عرض الكل"
+
+msgid "What's new in NOXEN OS "
+msgstr "الجديد في NOXEN OS "
+
+msgid "By itself"
+msgstr "تلقائيًا"
+
+msgid "Look for updates"
+msgstr "البحث عن التحديثات"
+
+msgid "Four times a day, a few KB"
+msgstr "أربع مرات في اليوم، بيانات قليلة جدًا"
+
+msgid "Install at night"
+msgstr "التثبيت ليلًا"
+
+msgid "Between 2 and 5, on the charger with the screen off. Then it restarts"
+msgstr "بين 2 و5، على الشاحن والشاشة مطفأة. ثم يعيد التشغيل"
+
+msgid "Earlier updates"
+msgstr "التحديثات السابقة"
+
+msgid "Your settings and notes are copied to Documents before each update. Apps, photos and files stay as they are."
+msgstr "تُنسخ إعداداتك وملاحظاتك إلى المستندات قبل كل تحديث. التطبيقات والصور والملفات تبقى كما هي."
+
+msgid "minutes left"
+msgstr "دقائق متبقية"
+
+msgid "About a minute left"
+msgstr "متبقي حوالي دقيقة"
+
+msgid "Installing"
+msgstr "جارٍ التثبيت"
+
+msgid "Black box"
+msgstr "الصندوق الأسود"
+
+msgid "The last minute before a freeze or a sudden restart"
+msgstr "آخر دقيقة قبل التهنيج أو الريستارت المفاجئ"
+
+msgid "The last minute before the tablet stopped by itself. Kept in memory that survives a restart, so nothing is written to the storage while you use it"
+msgstr "آخر دقيقة قبل ما التابلت يقف لوحده. محفوظة في رام بتعيش بعد الريستارت، فمفيش حاجة بتتكتب على التخزين وانت بتستخدمه"
+
+msgid "It has never stopped by itself"
+msgstr "ماوقفش لوحده ولا مرة"
+
+msgid "The tablet stopped by itself"
+msgstr "التابلت وقف لوحده"
+
+msgid "Its last minute is in Settings, Health check, Black box"
+msgstr "آخر دقيقة موجودة في الإعدادات، فحص الصحة، الصندوق الأسود"
+
+msgid "The interface before the update is back"
+msgstr "رجعت الواجهة اللي قبل التحديث"
+
+msgid "The new one did not stay up. Your data is as it was"
+msgstr "الجديدة ماثبتتش. بياناتك زي ما هي"
+
+msgid "Open your next app before you touch it"
+msgstr "افتح برنامجك الجاي قبل ما تلمسه"
+
+msgid "NOXEN Zero: the web or Android app you usually open next waits behind the screen, paused. On Wi-Fi, with memory to spare"
+msgstr "NOXEN Zero: برنامج الويب أو الأندرويد اللي بتفتحه عادة بعد كده بيستنى ورا الشاشة، موقوف. على الواي فاي ولما يكون فيه ذاكرة فاضية"
+
+msgid "Faster screen (trial)"
+msgstr "شاشة أسرع (تجربة)"
+
+msgid "Looks right? Touch again to keep it. It goes back by itself in 15 seconds"
+msgstr "الصورة سليمة؟ المس تاني عشان تفضل كده. هترجع لوحدها بعد 15 ثانية"
+
+msgid "On: 64 refreshes a second. Touch for the usual 60"
+msgstr "شغالة: 64 تحديث في الثانية. المس للرجوع لـ60"
+
+msgid "Tries 64 refreshes a second for 15 seconds. The most this panel can take"
+msgstr "يجرب 64 تحديث في الثانية لمدة 15 ثانية. أقصى حاجة الشاشة دي تقدر عليها"
+
+msgid "Apps ready before you open them"
+msgstr "البرامج جاهزة قبل ما تفتحها"
+
+msgid "A NOXEN theme: tap to wear it"
+msgstr "ثيم نوكسن: دوس عشان تلبسه"
+
+msgid "Live"
+msgstr "حيّة"
+
+msgid "These open in a lighter way, to stay smooth"
+msgstr "دول بيفتحوا بشكل أخف عشان يفضلوا ناعمين"
+
+msgid "The theme is on"
+msgstr "الثيم اتلبس"
+
+msgid "This tablet does not know that theme"
+msgstr "التابلت مايعرفش الثيم ده"
+
+msgid "Another NOXEN tablet wears it from its camera"
+msgstr "تابلت نوكسن تاني يلبسه من الكاميرا"
+
+msgid "At once"
+msgstr "على طول"
+
+msgid "Smooth"
+msgstr "ناعم"
+
+msgid "Quick"
+msgstr "سريع"
+
+msgid "How an app opens"
+msgstr "البرنامج بيفتح إزاي"
+
+msgid "Light that follows your hand"
+msgstr "ضوء ماشي مع إيدك"
+
+msgid "Long and soft"
+msgstr "طويل وهادي"
+
+msgid "Motion lab"
+msgstr "معمل الحركة"
+
+msgid "Set how things move and see it at once"
+msgstr "ظبّط الحركة وشوفها فورًا"
+
+msgid "Share my theme with a code"
+msgstr "شارك الثيم بتاعي بكود"
+
+msgid "The same picture in the light of the morning, the evening and the night"
+msgstr "نفس الصورة بنور الصبح والمغرب والليل"
+
+msgid "The shine on the edges of the glass moves as the tablet leans. Uses the motion sensor on the home screen"
+msgstr "لمعة حواف الزجاج بتتحرك مع ميل التابلت. بيستخدم حساس الحركة في الشاشة الرئيسية"
+
+msgid "Very fast"
+msgstr "سريع جدًا"
+
+msgid "Very slow"
+msgstr "بطيء جدًا"
+
+msgid "Wallpaper light by the hour"
+msgstr "نور الخلفية حسب الساعة"
+
+msgid "Computer"
+msgstr "الكمبيوتر"
+
+msgid "Stop the timer"
+msgstr "وقّف المؤقت"
+
+msgid "Sums and units"
+msgstr "حساب ووحدات"
+
+msgid "Tap to connect"
+msgstr "دوس للتوصيل"
+
+msgid "{} min"
+msgstr "{} دقيقة"
+
+msgid "TIMER"
+msgstr "المؤقت"
+
+msgid "Kept in Notes"
+msgstr "اتحفظت في الملاحظات"
+
+msgid "My theme"
+msgstr "الثيم بتاعي"
+
+msgid "New note"
+msgstr "ملاحظة جديدة"
+
+msgid "Opens the Calculator and closes it again"
+msgstr "بيفتح الآلة الحاسبة ويقفلها"
+
+msgid "Point the camera of another NOXEN tablet at it"
+msgstr "وجّه عليه كاميرا تابلت نوكسن تاني"
+
+msgid "Sent to the computer"
+msgstr "اتبعت للكمبيوتر"
+
+msgid "Try again in a moment"
+msgstr "جرّب تاني بعد لحظة"
+
+msgid "Try it"
+msgstr "جرّبه"
+
+msgid "Write it and it is kept in Notes"
+msgstr "اكتبها وهتتحفظ في الملاحظات"
+
+msgid "On the board: From the computer"
+msgstr "على اللوحة: من الكمبيوتر"
+
+msgid "easy to read"
+msgstr "سهل يتقري"
+
+msgid "hard to read"
+msgstr "صعب يتقري"
+
+msgid "now what is behind it"
+msgstr "دلوقتي اللي وراه"
+
+msgid "only for large text"
+msgstr "للكلام الكبير بس"
+
+msgid "Can it be read"
+msgstr "بيتقري ولا لأ"
+
+msgid "Guides"
+msgstr "خطوط إرشاد"
+
+msgid "Its colours"
+msgstr "ألوانها"
+
+msgid "Touch the text, then what is behind it"
+msgstr "المس الكلام وبعدين اللي وراه"
+
+msgid "Quick: timer, note, sums"
+msgstr "سريع: مؤقت وملاحظة وحساب"
+
+msgid "Arrange widgets"
+msgstr "ترتيب الويدجيتس"
+
+msgid "Add a city in Clock"
+msgstr "ضيف مدينة من الساعة"
+
+msgid "Alarm {}"
+msgstr "المنبه {}"
+
+msgid "Counted from the next charge"
+msgstr "هيتحسب من الشحنة الجاية"
+
+msgid "Day {}"
+msgstr "اليوم {}"
+
+msgid "Getting ready"
+msgstr "بيتجهز"
+
+msgid "LAST FILES"
+msgstr "آخر الملفات"
+
+msgid "MUSIC"
+msgstr "الموسيقى"
+
+msgid "Make a checklist in Notes"
+msgstr "اعمل قايمة في الملاحظات"
+
+msgid "NEXT PRAYER"
+msgstr "الصلاة الجاية"
+
+msgid "No events today"
+msgstr "مفيش مواعيد النهارده"
+
+msgid "No events. Enjoy the day"
+msgstr "مفيش مواعيد. استمتع بيومك"
+
+msgid "No files yet"
+msgstr "مفيش ملفات لسه"
+
+msgid "No stations yet. Tap to look again"
+msgstr "مفيش محطات لسه. دوس وندوّر تاني"
+
+msgid "Screen time"
+msgstr "وقت الشاشة"
+
+msgid "Search"
+msgstr "بحث"
+
+msgid "Speed"
+msgstr "السرعة"
+
+msgid "Sunrise and sunset"
+msgstr "الشروق والغروب"
+
+msgid "Tap to add a day"
+msgstr "دوس عشان تضيف يوم"
+
+msgid "This app has nothing to show yet"
+msgstr "البرنامج ده لسه معندوش حاجة يعرضها"
+
+msgid "UP NEXT"
+msgstr "اللي جاي"
+
+msgid "glasses of 8"
+msgstr "كوبايات من 8"
+
+msgid "of the day"
+msgstr "من اليوم"
+
+msgid "{} left"
+msgstr "فاضل {}"
+
+msgid "Add a widget"
+msgstr "ضيف ويدجيت"
+
+msgid "Apps and tools"
+msgstr "برامج وأدوات"
+
+msgid "As at first"
+msgstr "زي ما كانت"
+
+msgid "Close"
+msgstr "قفل"
+
+msgid "Music and photos"
+msgstr "موسيقى وصور"
+
+msgid "No Android app here has a widget. Install one that does and it shows up here"
+msgstr "مفيش برنامج أندرويد هنا عنده ويدجيت. ثبّت واحد عنده وهيظهر هنا"
+
+msgid "The day"
+msgstr "اليوم"
+
+msgid "Weather and places"
+msgstr "الطقس والأماكن"
+
+msgid "Android widget"
+msgstr "ويدجيت أندرويد"
+
+msgid "Apps for now"
+msgstr "برامج لدلوقتي"
+
+msgid "Battery in detail"
+msgstr "البطارية بالتفصيل"
+
+msgid "Brightness and sound"
+msgstr "الإضاءة والصوت"
+
+msgid "Clock and weather"
+msgstr "الساعة والطقس"
+
+msgid "Clock with hands"
+msgstr "ساعة بعقارب"
+
+msgid "Days left"
+msgstr "أيام فاضلة"
+
+msgid "Hijri date"
+msgstr "التاريخ الهجري"
+
+msgid "Large time"
+msgstr "الوقت كبير"
+
+msgid "Last files"
+msgstr "آخر الملفات"
+
+msgid "Last note"
+msgstr "آخر ملاحظة"
+
+msgid "Moon"
+msgstr "القمر"
+
+msgid "New moon"
+msgstr "محاق"
+
+msgid "Waxing crescent"
+msgstr "هلال متزايد"
+
+msgid "First quarter"
+msgstr "تربيع أول"
+
+msgid "Waxing gibbous"
+msgstr "أحدب متزايد"
+
+msgid "Full moon"
+msgstr "بدر"
+
+msgid "Waning gibbous"
+msgstr "أحدب متناقص"
+
+msgid "Last quarter"
+msgstr "تربيع أخير"
+
+msgid "Waning crescent"
+msgstr "هلال متناقص"
+
+msgid "Muharram"
+msgstr "محرم"
+
+msgid "Safar"
+msgstr "صفر"
+
+msgid "Rabi al-Awwal"
+msgstr "ربيع الأول"
+
+msgid "Rabi al-Thani"
+msgstr "ربيع الآخر"
+
+msgid "Jumada al-Ula"
+msgstr "جمادى الأولى"
+
+msgid "Jumada al-Akhira"
+msgstr "جمادى الآخرة"
+
+msgid "Rajab"
+msgstr "رجب"
+
+msgid "Shaban"
+msgstr "شعبان"
+
+msgid "Ramadan"
+msgstr "رمضان"
+
+msgid "Shawwal"
+msgstr "شوال"
+
+msgid "Dhu al-Qadah"
+msgstr "ذو القعدة"
+
+msgid "Dhu al-Hijjah"
+msgstr "ذو الحجة"
+
+msgid "Next prayer"
+msgstr "الصلاة الجاية"
+
+msgid "Switches"
+msgstr "مفاتيح سريعة"
+
+msgid "The day so far"
+msgstr "اليوم لحد دلوقتي"
+
+msgid "The month"
+msgstr "الشهر"
+
+msgid "The year"
+msgstr "السنة"
+
+msgid "Up next"
+msgstr "اللي جاي"
+
+msgid "Water today"
+msgstr "المية النهارده"
+
+msgid "Weather by the hour"
+msgstr "الطقس بالساعة"
+
+msgid "Weather now"
+msgstr "الطقس دلوقتي"
+
+msgid "World clocks"
+msgstr "ساعات العالم"
+
+msgid "Place icons freely"
+msgstr "حط الأيقونات في أي مكان"
+
+msgid "An icon stays wherever you put it, with empty places around it"
+msgstr "الأيقونة بتفضل مكان ما تحطها، حتى لو حواليها فاضي"
+
+msgid "Tidy icons"
+msgstr "رتّب الأيقونات"
+
+msgid "Fold"
+msgstr "اطوي"
+
+msgid "This month"
+msgstr "الشهر ده"
+
+msgid "The month before"
+msgstr "الشهر اللي فات"
+
+msgid "Nothing opened lately"
+msgstr "مافيش برامج اتفتحت قريب"
+
+msgid "Go on"
+msgstr "كمّل"
+
+msgid "Find my devices"
+msgstr "العثور على أجهزتي"
+
+msgid "Google's map of your phones"
+msgstr "خريطة جوجل لموبايلاتك"
+
+msgid "In the browser too"
+msgstr "في المتصفح كمان"
+
+msgid "Your files, to open, download and add to"
+msgstr "ملفاتك: افتحها ونزّلها وضيف عليها"
+
+msgid "Your name and picture here, and Google Drive for your files. You sign in on Google's own page, NOXEN never sees the password"
+msgstr "اسمك وصورتك هنا، وجوجل درايف لملفاتك. بتسجّل الدخول في صفحة جوجل نفسها، ونوكسن مش بيشوف الباسورد"
+
+msgid "Animation speed"
+msgstr "سرعة الحركات"
+
+msgid "Calm motion"
+msgstr "حركة هادية"
+
+msgid "Shorter, quieter animations everywhere"
+msgstr "حركات أقصر وأهدى في كل مكان"
+
+msgid "Groups of tabs"
+msgstr "مجموعات تبويبات"
+
+msgid "Holiday, work…"
+msgstr "سفر، شغل…"
+
+msgid "Keep these tabs together"
+msgstr "احفظ التبويبات دي مع بعض"
+
+msgid "Name of the group"
+msgstr "اسم المجموعة"
+
+msgid "Remove the last kept group"
+msgstr "امسح آخر مجموعة محفوظة"
+
+msgid "Picture of all of it"
+msgstr "صورة للصفحة كلها"
+
+msgid "Your note"
+msgstr "ملاحظتك"
+
+msgid "A page with lines, for the finger or a pen"
+msgstr "صفحة مسطّرة للصباع أو القلم"
+
+msgid "Draw shapes"
+msgstr "ارسم أشكال"
+
+msgid "Squared paper, shapes made straight"
+msgstr "ورق مربعات والأشكال بتتعدل لوحدها"
+
+msgid "Straight shapes"
+msgstr "أشكال مظبوطة"
+
+msgid "Write by hand"
+msgstr "اكتب بإيدك"
+
+msgid "What it said"
+msgstr "قال إيه"
+
+msgid "NOXEN Recovery"
+msgstr "ريكفري NOXEN"
+
+msgid "Keep the system, repair it, go back"
+msgstr "احفظ النظام وصلّحه وارجع لورا"
+
+msgid "A small system of its own beside this one. It can help when this one can't"
+msgstr "نظام صغير لوحده جنب النظام ده، بيساعد لما ده ميقدرش"
+
+msgid "Do it now"
+msgstr "اعملها دلوقتي"
+
+msgid "Keep the system now"
+msgstr "احفظ النظام دلوقتي"
+
+msgid "A copy of the whole system without your files. Some minutes"
+msgstr "نسخة من النظام كله من غير ملفاتك. كام دقيقة"
+
+msgid "Check and repair the storage"
+msgstr "افحص التخزين وصلّحه"
+
+msgid "Only possible while the system does not run. A minute or two"
+msgstr "بينفع بس والنظام مقفول. دقيقة أو اتنين"
+
+msgid "Full health check"
+msgstr "فحص شامل"
+
+msgid "Battery, storage chip, speed and system files, measured from outside"
+msgstr "البطارية وشريحة التخزين والسرعة وملفات النظام، من بره النظام"
+
+msgid "Write a report"
+msgstr "اكتب تقرير"
+
+msgid "What went wrong at the last starts, in a file"
+msgstr "إيه اللي حصل في آخر مرات التشغيل، في ملف"
+
+msgid "Tap again: the tablet restarts, does it and comes back by itself"
+msgstr "المس تاني: التابلت هيعيد التشغيل ويعملها ويرجع لوحده"
+
+msgid "Kept systems"
+msgstr "نسخ النظام المحفوظة"
+
+msgid "None yet. Keep one before an update: it is the way back"
+msgstr "مافيش لسه. احفظ واحدة قبل أي تحديث: دي طريق الرجوع"
+
+msgid "They are brought back in the recovery itself, because this system can't be replaced while it runs"
+msgstr "بترجع من الريكفري نفسه، لأن النظام مينفعش يتبدل وهو شغال"
+
+msgid "Last job"
+msgstr "آخر عملية"
+
+msgid "It went well"
+msgstr "تمت بنجاح"
+
+msgid "It failed"
+msgstr "فشلت"
+
+msgid "Another job"
+msgstr "عملية تانية"
+
+msgid "Fix it for me"
+msgstr "تصليح تلقائي"
+
+msgid "The system brought back"
+msgstr "رجوع النظام"
+
+msgid "The kernel brought back"
+msgstr "رجوع الكيرنل"
+
+msgid "If it is lost or does not start"
+msgstr "لو ضاع أو مفتحش"
+
+msgid "Number to call when it is found"
+msgstr "رقم اللي يلاقيه يكلمه"
+
+msgid "Shown on the recovery's first page. Empty now"
+msgstr "بيظهر في أول صفحة في الريكفري. فاضي دلوقتي"
+
+msgid "Turn the boot guard off"
+msgstr "اقفل حارس الإقلاع"
+
+msgid "Turn the boot guard on"
+msgstr "شغّل حارس الإقلاع"
+
+msgid "It is off: failed starts are not helped"
+msgstr "مقفول: لو النظام مفتحش مش هيساعد"
+
+msgid "It is on: after failed starts it tries a safe one, then the interface before, then the recovery"
+msgstr "شغال: لو النظام مفتحش كذا مرة بيجرب تشغيل آمن، وبعدين الواجهة القديمة، وبعدين الريكفري"
+
+msgid "Restart to NOXEN Recovery"
+msgstr "افتح ريكفري NOXEN"
+
+msgid "Going back, starting over, memory card, screen tests"
+msgstr "رجوع لورا، بداية من جديد، كارت الذاكرة، اختبار الشاشة"
+
+msgid "Tap again: open apps close"
+msgstr "المس تاني: البرامج المفتوحة هتتقفل"
+
+msgid "This tablet's recovery can't do that yet"
+msgstr "الريكفري اللي على التابلت لسه مش بيعمل كدا"
+
+msgid "Join in: the photo is taken when a new face shows up"
+msgstr "ادخل معاهم: الصورة بتتاخد لما وش جديد يظهر"
+
+msgid "Hold still…"
+msgstr "اثبت…"
+
+msgid "Making the page…"
+msgstr "بيجهّز الصفحة…"
+
+msgid "Point at a page"
+msgstr "وجّه الكاميرا على ورقة"
+
+msgid "Hold still: it is taken by itself"
+msgstr "اثبت: هتتاخد لوحدها"
+
+msgid "Page found"
+msgstr "لقى الورقة"
+
+msgid "Auto"
+msgstr "تلقائي"
+
+msgid "Manual"
+msgstr "يدوي"
+
+msgid "Save as PDF"
+msgstr "احفظ PDF"
+
+msgid "Drop last"
+msgstr "شيل الأخيرة"
+
+msgid "Night"
+msgstr "ليلي"
+
+msgid "Scan"
+msgstr "مسح ضوئي"
+
+msgid "Time-lapse"
+msgstr "تصوير متسارع"
+
+msgid "Radians"
+msgstr "راديان"
+
+msgid "Degrees"
+msgstr "درجات"
+
+msgid "Screen Cast"
+msgstr "عرض الشاشة"
+
+msgid "Show another device's screen on this tablet"
+msgstr "اعرض شاشة جهاز تاني على التابلت"
+
+msgid "Add the screen receivers"
+msgstr "ضيف مستقبلات الشاشة"
+
+msgid "scrcpy for Android, UxPlay for iPhone, Miracast for Windows. About 25 MB from the Alpine repositories."
+msgstr "scrcpy للأندرويد وUxPlay للآيفون وMiracast لويندوز. حوالي 25 ميجا من مستودعات Alpine."
+
+msgid "Laptop or computer"
+msgstr "لابتوب أو كمبيوتر"
+
+msgid "Windows, Mac, Linux: Chrome or Edge shares its screen"
+msgstr "ويندوز وماك ولينكس: كروم أو إيدج بيشارك شاشته"
+
+msgid "Android phone"
+msgstr "موبايل أندرويد"
+
+msgid "Over Wi-Fi with Wireless debugging, with touch control"
+msgstr "بالواي فاي عن طريق Wireless debugging، مع التحكم باللمس"
+
+msgid "iPhone, iPad or Mac"
+msgstr "آيفون أو آيباد أو ماك"
+
+msgid "AirPlay: Screen Mirroring from Control Center"
+msgstr "AirPlay: ‏Screen Mirroring من مركز التحكم"
+
+msgid "Windows PC (Miracast)"
+msgstr "كمبيوتر ويندوز (Miracast)"
+
+msgid "Win+K, Connect. Experimental: Wi-Fi pauses while it runs"
+msgstr "Win+K وبعدين Connect. تجريبي: الواي فاي بيقف وهو شغال"
+
+msgid "The computer and the tablet must be on the same Wi-Fi. Nothing to install on the computer."
+msgstr "الكمبيوتر والتابلت لازم يبقوا على نفس الواي فاي. مش محتاج تثبّت حاجة على الكمبيوتر."
+
+msgid "1. On the computer, open Chrome or Edge and go to:"
+msgstr "1. على الكمبيوتر افتح كروم أو إيدج وروح على:"
+
+msgid "2. The browser warns about the tablet's own certificate: Advanced, then Continue."
+msgstr "2. المتصفح هيحذرك من شهادة التابلت: اختار Advanced وبعدين Continue."
+
+msgid "3. Type this code and tap Share screen:"
+msgstr "3. اكتب الكود ده ودوس Share screen:"
+
+msgid "On the phone: Settings, About phone, tap Build number 7 times. Then Developer options, Wireless debugging: on."
+msgstr "على الموبايل: الإعدادات، حول الهاتف، دوس على Build number ‏7 مرات. بعدها خيارات المطوّر وشغّل Wireless debugging."
+
+msgid "Once: pair"
+msgstr "مرة واحدة: الإقران"
+
+msgid "Tap Pair device with pairing code on the phone, then type what it shows:"
+msgstr "دوس Pair device with pairing code على الموبايل واكتب اللي هيظهر:"
+
+msgid "Pairing address, like 192.168.1.20:41235"
+msgstr "عنوان الإقران، زي 192.168.1.20:41235"
+
+msgid "6-digit code"
+msgstr "كود من 6 أرقام"
+
+msgid "Pair"
+msgstr "إقران"
+
+msgid "Show the phone's screen"
+msgstr "اعرض شاشة الموبايل"
+
+msgid "Type the address at the top of the Wireless debugging page:"
+msgstr "اكتب العنوان اللي فوق في صفحة Wireless debugging:"
+
+msgid "IP address and port, like 192.168.1.20:37155"
+msgstr "العنوان والبورت، زي 192.168.1.20:37155"
+
+msgid "Show"
+msgstr "اعرض"
+
+msgid "The iPhone and the tablet must be on the same Wi-Fi."
+msgstr "الآيفون والتابلت لازم يبقوا على نفس الواي فاي."
+
+msgid "Tap Start, then on the iPhone open Control Center, Screen Mirroring, and choose NOXEN Tablet."
+msgstr "دوس ابدأ، وعلى الآيفون افتح مركز التحكم ثم Screen Mirroring واختار NOXEN Tablet."
+
+msgid "Tap Start, then on the Windows PC press Win+K and choose NOXEN Tablet."
+msgstr "دوس ابدأ، وعلى كمبيوتر ويندوز دوس Win+K واختار NOXEN Tablet."
+
+msgid "Take off the shelf"
+msgstr "شيل من الرف"
+
+msgid "Keep on the shelf"
+msgstr "حط على الرف"
+
+msgid "Apps, settings, files, notes, 12×7…"
+msgstr "برامج، إعدادات، ملفات، ملاحظات، 12×7…"
+
+msgid "What you open, copy and save shows up here"
+msgstr "اللي بتفتحه وبتنسخه وبتحفظه بيظهر هنا"
+
+msgid "Folder colour"
+msgstr "لون الفولدر"
+
+msgid "As it was"
+msgstr "زي ما كان"
+
+msgid "Hidden apps"
+msgstr "البرامج المخفية"
+
+msgid "No hidden app. Hold an app on the home screen, then choose Hide from the home screen"
+msgstr "مافيش برامج مخفية. دوس مطوّل على برنامج في الشاشة الرئيسية واختار إخفاء"
+
+msgid "Not playing"
+msgstr "مافيش حاجة شغالة"
+
+msgid "Tablet mode"
+msgstr "وضع التابلت"
+
+msgid "Desktop mode"
+msgstr "وضع الكمبيوتر"
+
+msgid "Free memory"
+msgstr "فضّي الرام"
+
+msgid "Quick note"
+msgstr "ملاحظة سريعة"
+
+msgid "Screenshot"
+msgstr "لقطة شاشة"
+
+msgid "Performance meter"
+msgstr "عداد الأداء"
+
+msgid "Balanced"
+msgstr "متوازن"
+
+msgid "Turbo"
+msgstr "تيربو"
+
+msgid "Saver"
+msgstr "توفير"
+
+msgid "Ultra Lite"
+msgstr "خفيف جدا"
+
+msgid "Desktop"
+msgstr "سطح المكتب"
+
+msgid "Getting your desktop ready"
+msgstr "بيجهّز سطح المكتب"
+
+msgid "About NOXEN OS"
+msgstr "عن NOXEN OS"
+
+msgid "System Settings…"
+msgstr "إعدادات النظام…"
+
+msgid "Themes & effects…"
+msgstr "الثيمات والمؤثرات…"
+
+msgid "Shut Down…"
+msgstr "إيقاف التشغيل…"
+
+msgid "Minimise"
+msgstr "تصغير"
+
+msgid "Zoom"
+msgstr "تكبير"
+
+msgid "Show Desktop"
+msgstr "اعرض سطح المكتب"
+
+msgid "Recently deleted"
+msgstr "المحذوفات الأخيرة"
+
+msgid "Private"
+msgstr "خاص"
+
+msgid "Kept for 30 days in Recently deleted. From an SD card it goes for good"
+msgstr "بتفضل 30 يوم في المحذوفات الأخيرة. من كارت الذاكرة بتتمسح نهائي"
+
+msgid "One name for all, then a number"
+msgstr "اسم واحد للكل وبعده رقم"
+
+msgid "Pause"
+msgstr "وقفة"
+
+msgid "Video speed"
+msgstr "سرعة الفيديو"
+
+msgid "Slideshow"
+msgstr "عرض شرائح"
+
+msgid "Open in Split View"
+msgstr "افتح في شاشة مقسومة"
+
+msgid "Open in Slide Over"
+msgstr "افتح في نافذة جانبية"
+
+msgid "Open in a new window"
+msgstr "افتح في نافذة جديدة"
+
+msgid "Remove from Dock"
+msgstr "شيل من الدوك"
+
+msgid "Add to Dock"
+msgstr "حط في الدوك"
+
+msgid "Change the icon"
+msgstr "غيّر الأيقونة"
+
+msgid "Hide from the home screen"
+msgstr "إخفاء من الشاشة الرئيسية"
+
+msgid "More apps"
+msgstr "برامج أكتر"
+
+msgid "App Library"
+msgstr "مكتبة البرامج"
+
+msgid "All apps"
+msgstr "كل البرامج"
+
+msgid "Undo"
+msgstr "تراجع"
+
+msgid "Write, or pick one below"
+msgstr "اكتب، أو اختار من تحت"
+
+msgid "Emergency info"
+msgstr "بيانات الطوارئ"
+
+msgid "Restart the interface"
+msgstr "إعادة تشغيل الواجهة"
+
+msgid "Full screen"
+msgstr "شاشة كاملة"
+
+msgid "Split View"
+msgstr "شاشة مقسومة"
+
+msgid "Slide Over"
+msgstr "نافذة جانبية"
+
+msgid "Save this pair on the home screen"
+msgstr "احفظ الاتنين مع بعض على الشاشة الرئيسية"
+
+msgid "Choose an app for Split View"
+msgstr "اختار برنامج للشاشة المقسومة"
+
+msgid "Choose an app for Slide Over"
+msgstr "اختار برنامج للنافذة الجانبية"
+
+msgid "Choose an app to open in a window"
+msgstr "اختار برنامج يتفتح في نافذة"
+
+msgid "Suggested"
+msgstr "مقترح"
+
+msgid "Swap sides"
+msgstr "بدّل الجهتين"
+
+msgid "Hide"
+msgstr "إخفاء"
+
+msgid "10 min"
+msgstr "10 دقايق"
+
+msgid "1 hour"
+msgstr "ساعة"
+
+msgid "Tomorrow"
+msgstr "بكرة"
+
+msgid "No more events today"
+msgstr "مافيش مواعيد تانية النهاردة"
+
+msgid "Try again in {} s"
+msgstr "جرّب تاني بعد {} ثانية"
+
+msgid "Swipe up to open"
+msgstr "اسحب لفوق عشان تفتح"
+
+msgid "Your pictures"
+msgstr "صورك"
+
+msgid "Recent apps, all apps, mobile apps"
+msgstr "البرامج الأخيرة وكل البرامج وبرامج أندرويد"
+
+msgid "Themes & effects"
+msgstr "الثيمات والمؤثرات"
+
+msgid "Theme, accent colour, shadows, motion"
+msgstr "الثيم واللون والظلال والحركة"
+
+msgid "Multitasking & desktop"
+msgstr "تعدد المهام وسطح المكتب"
+
+msgid "Desktop mode on"
+msgstr "وضع الكمبيوتر شغال"
+
+msgid "Split View, Slide Over, desktop mode"
+msgstr "شاشة مقسومة، نافذة جانبية، وضع الكمبيوتر"
+
+msgid "Speed & performance"
+msgstr "السرعة والأداء"
+
+msgid "Made by"
+msgstr "عمل"
+
+msgid "Mobile apps open straight on the system, with ART and no Android behind them. Many open apps from the Store work; apps that need Google services may not."
+msgstr "برامج أندرويد بتفتح على النظام مباشرة بـ ART من غير أندرويد وراها. برامج مفتوحة كتير من المتجر شغالة، واللي محتاجة خدمات جوجل ممكن متشتغلش."
+
+msgid "The old mobile apps system is still on the storage, with its apps and their data. It is not used any more."
+msgstr "نظام برامج أندرويد القديم لسه على التخزين ببرامجه وبياناتها. مش مستخدم دلوقتي."
+
+msgid "Same as lock"
+msgstr "زي شاشة القفل"
+
+msgid "Lock screen: your pictures"
+msgstr "شاشة القفل: صورك"
+
+msgid "Home screen: your pictures"
+msgstr "الشاشة الرئيسية: صورك"
+
+msgid "Looking for pictures…"
+msgstr "بيدوّر على الصور…"
+
+msgid "No pictures yet. Put JPG or PNG files in Pictures or Download (Files app, or a USB cable)"
+msgstr "مافيش صور لسه. حط صور JPG أو PNG في Pictures أو Download (من الملفات أو بكابل USB)"
+
+msgid "Swipe up or tap to begin"
+msgstr "اسحب لفوق أو المس عشان تبدأ"
+
+msgid "Language"
+msgstr "اللغة"
+
+msgid "Every word changes at once. You can choose another later in Settings."
+msgstr "كل الكلام بيتغير فورا. تقدر تختار لغة تانية بعدين من الإعدادات."
+
+msgid "Appearance"
+msgstr "المظهر"
+
+msgid "Choose how your tablet looks. Auto is light by day and dark at night."
+msgstr "اختار شكل التابلت. التلقائي فاتح بالنهار وغامق بالليل."
+
+msgid "Light"
+msgstr "فاتح"
+
+msgid "Dark"
+msgstr "غامق"
+
+msgid "Choose a Wi-Fi Network"
+msgstr "اختار شبكة واي فاي"
+
+msgid "For the right time by itself, the weather, the Store and updates."
+msgstr "عشان الوقت يتظبط لوحده، والطقس والمتجر والتحديثات."
+
+msgid "Set up without internet"
+msgstr "كمّل من غير إنترنت"
+
+msgid "Wi-Fi"
+msgstr "واي فاي"
+
+msgid "Time Zone"
+msgstr "المنطقة الزمنية"
+
+msgid "Summer time is followed by itself."
+msgstr "التوقيت الصيفي بيتظبط لوحده."
+
+msgid "City"
+msgstr "المدينة"
+
+msgid "Date and Time"
+msgstr "التاريخ والوقت"
+
+msgid "Turn the wheels until they are right."
+msgstr "لف العجلات لحد ما يبقوا مظبوطين."
+
+msgid "The internet keeps them right. Change them only if they are wrong."
+msgstr "الإنترنت بيظبطهم. غيّرهم بس لو غلط."
+
+msgid "Set"
+msgstr "ظبط"
+
+msgid "Create a Passcode"
+msgstr "اعمل رقم سري"
+
+msgid "4 to 8 digits. It locks the screen and protects your saved passwords and private files."
+msgstr "من 4 لـ 8 أرقام. بيقفل الشاشة ويحمي الباسوردات المحفوظة والملفات الخاصة."
+
+msgid "Your tablet has a passcode."
+msgstr "التابلت عليه رقم سري."
+
+msgid "Create a passcode"
+msgstr "اعمل رقم سري"
+
+msgid "Set up later"
+msgstr "بعدين"
+
+msgid "Data and Privacy"
+msgstr "البيانات والخصوصية"
+
+msgid "There is no NOXEN account and no usage report. What you write and save stays on this tablet."
+msgstr "مافيش حساب NOXEN ومافيش تقارير استخدام. اللي بتكتبه وبتحفظه بيفضل على التابلت."
+
+msgid "Getting Around"
+msgstr "إزاي تستخدمه"
+
+msgid "Go home"
+msgstr "الشاشة الرئيسية"
+
+msgid "Swipe up from the bottom edge"
+msgstr "اسحب لفوق من الحافة اللي تحت"
+
+msgid "See your open apps"
+msgstr "شوف البرامج المفتوحة"
+
+msgid "Swipe up further from the bottom edge"
+msgstr "اسحب لفوق أكتر من الحافة اللي تحت"
+
+msgid "Go back"
+msgstr "ارجع"
+
+msgid "Swipe in from the left or right edge"
+msgstr "اسحب من الحافة اليمين أو الشمال"
+
+msgid "Control Center"
+msgstr "مركز التحكم"
+
+msgid "Swipe down from the top edge"
+msgstr "اسحب لتحت من الحافة اللي فوق"
+
+msgid "Join"
+msgstr "اتصال"
+
+msgid "Enter Password"
+msgstr "اكتب الباسورد"
+
+msgid "Choose a picture"
+msgstr "اختار صورة"
+
+msgid "No pictures yet. Take a screenshot or a photo first"
+msgstr "مافيش صور لسه. خد لقطة شاشة أو صورة الأول"
+
+msgid "One moment…"
+msgstr "لحظة…"
+
+msgid "Pen"
+msgstr "قلم"
+
+msgid "Marker"
+msgstr "ماركر"
+
+msgid "Box"
+msgstr "مربع"
+
+msgid "Hide a part"
+msgstr "اخفي جزء"
+
+msgid "Crop"
+msgstr "قص"
+
+msgid "Black and white"
+msgstr "أبيض وأسود"
+
+msgid "Clean page"
+msgstr "صفحة نضيفة"
+
+msgid "Turn"
+msgstr "لف"
+
+msgid "Save a copy"
+msgstr "احفظ نسخة"
+
+msgid "In Pictures, Studio. The picture you started from stays, and the copy carries no place or camera details"
+msgstr "في Pictures جوه Studio. الصورة الأصلية بتفضل، والنسخة مفيهاش مكان التصوير ولا بيانات الكاميرا"
+
+msgid "Boards"
+msgstr "السبورات"
+
+msgid "Mind maps, flowcharts and mood boards. Kept in Documents, NOXEN Boards"
+msgstr "خرايط ذهنية ومخططات وأفكار. محفوظة في Documents جوه NOXEN Boards"
+
+msgid "Mind maps, flowcharts and mood boards"
+msgstr "خرايط ذهنية ومخططات وأفكار"
+
+msgid "Name of a new board"
+msgstr "اسم السبورة الجديدة"
+
+msgid "Create"
+msgstr "إنشاء"
+
+msgid "Tap the bin again to delete it"
+msgstr "المس السلة تاني عشان تتمسح"
+
+msgid "Add a linked one"
+msgstr "ضيف واحدة مربوطة"
+
+msgid "Add a picture"
+msgstr "ضيف صورة"
+
+msgid "Shape"
+msgstr "الشكل"
+
+msgid "Write on it"
+msgstr "اكتب عليها"
+
+msgid "White on it {}"
+msgstr "أبيض عليه {}"
+
+msgid "Black on it {}"
+msgstr "أسود عليه {}"
+
+msgid "Hue"
+msgstr "درجة اللون"
+
+msgid "Strength"
+msgstr "القوة"
+
+msgid "A text is easy to read from 4.5 up"
+msgstr "الكلام بيبقى مقروء من 4.5 وطالع"
+
+msgid "Ruler"
+msgstr "مسطرة"
+
+msgid "{}% answered"
+msgstr "{}% استجاب"
+
+msgid "Storage cleaner"
+msgstr "منضف التخزين"
+
+msgid "Nothing is deleted before the second tap"
+msgstr "مافيش حاجة بتتمسح قبل اللمسة التانية"
+
+msgid "Delete now"
+msgstr "امسح دلوقتي"
+
+msgid "Looking…"
+msgstr "بيدوّر…"
+
+msgid "Picture editor"
+msgstr "محرر الصور"
+
+msgid "Draw, hide, crop, scan a page, change the format"
+msgstr "ارسم واخفي وقص وامسح ورقة وغيّر النوع"
+
+msgid "Codes, contrast, your palette"
+msgstr "أكواد وتباين ومجموعة ألوانك"
+
+msgid "Millimetres and pixels on the glass"
+msgstr "مللي وبيكسل على الشاشة"
+
+msgid "Touch test"
+msgstr "اختبار اللمس"
+
+msgid "Find a spot that does not answer"
+msgstr "لاقي أي حتة مش بتستجيب"
+
+msgid "Caches, old screenshots, installers"
+msgstr "ملفات مؤقتة ولقطات قديمة وملفات تثبيت"
+
+msgid "Search or paste a link"
+msgstr "ابحث أو الصق لينك"
+
+msgid "Clear history"
+msgstr "امسح السجل"
+
+msgid "Following"
+msgstr "بتتابعهم"
+
+msgid "Follow"
+msgstr "متابعة"
+
+msgid "Kept"
+msgstr "المحفوظ"
+
+msgid "Autoplay"
+msgstr "تشغيل تلقائي"
+
+msgid "You're up to date"
+msgstr "عندك آخر إصدار"
+
+msgid "Request desktop or mobile site"
+msgstr "اطلب نسخة الكمبيوتر أو الموبايل من الموقع"
+
+msgid "Reader"
+msgstr "وضع القراءة"
+
+msgid "Save page"
+msgstr "احفظ الصفحة"
+
+msgid "Translate"
+msgstr "ترجمة"
+
+msgid "Forget site"
+msgstr "انسى الموقع"
+
+msgid "Windows programs"
+msgstr "برامج ويندوز"
+
+msgid "Wine and Hangover run .exe programs made for PCs"
+msgstr "واين وHangover بيشغلوا برامج exe المعمولة للكمبيوتر"
+
+msgid "Set up Windows programs"
+msgstr "جهّز برامج ويندوز"
+
+msgid "A small Debian box is made on the data partition (the system stays as it is)"
+msgstr "بيتعمل نظام Debian صغير على بارتشن البيانات (النظام بيفضل زي ما هو)"
+
+msgid "Hangover is put in it: Wine for Windows, Box64 and FEX for the PC's code"
+msgstr "بيتحط جواه Hangover: ‏Wine لويندوز، وBox64 وFEX لكود الكمبيوتر"
+
+msgid "Open any .exe from Files or from here"
+msgstr "افتح أي exe من الملفات أو من هنا"
+
+msgid "Download: {}. Small and older programs run well; big new programs and games are too heavy for this tablet."
+msgstr "التحميل: {}. البرامج الصغيرة والقديمة شغالة كويس، والبرامج والألعاب الجديدة الكبيرة تقيلة على التابلت ده."
+
+msgid "Setting up Windows programs…"
+msgstr "بيجهّز برامج ويندوز…"
+
+msgid "Open a .exe"
+msgstr "افتح ملف exe"
+
+msgid "Programs folder"
+msgstr "فولدر البرامج"
+
+msgid "No programs yet. Open a setup .exe to install one, or a program that runs by itself."
+msgstr "مافيش برامج لسه. افتح ملف تثبيت exe، أو برنامج شغال لوحده."
+
+msgid "Your programs"
+msgstr "برامجك"
+
+msgid "Smooth, and the battery lasts"
+msgstr "سلس والبطارية بتعيش"
+
+msgid "Every core and the graphics at full speed"
+msgstr "كل الأنوية وكارت الشاشة بأقصى سرعة"
+
+msgid "Slower, 30 frames, the battery lasts much longer"
+msgstr "أبطأ، 30 كادر، والبطارية بتعيش أكتر بكتير"
+
+msgid "Full speed with no animations, shadows or wallpaper"
+msgstr "أقصى سرعة من غير حركات ولا ظلال ولا خلفية"
+
+msgid "   Home screen wallpaper"
+msgstr "   خلفية الشاشة الرئيسية"
+
+msgid "   Languages"
+msgstr "   اللغات"
+
+msgid "   Lock screen wallpaper"
+msgstr "   خلفية شاشة القفل"
+
+msgid "Apps that need the internet, such as Weather, Browser, Mail and the Store, talk to their own services when you use them. Settings, Security shows which app used the camera and the microphone."
+msgstr "البرامج اللي محتاجة إنترنت، زي الطقس والمتصفح والبريد والمتجر، بتكلم خدماتها لما تستخدمها. الإعدادات ثم الأمان بتوريك أنهي برنامج استخدم الكاميرا والميكروفون."
+
+msgid "Designed for what's next, on the "
+msgstr "معمول للي جاي، على "
+
+msgid "Experimental. The tablet uses Wi-Fi Direct for Miracast, so its Wi-Fi disconnects until you tap Stop. If it doesn't show up on the PC, use Laptop or computer instead: it works on any Wi-Fi."
+msgstr "تجريبي. التابلت بيستخدم Wi-Fi Direct مع Miracast، فالواي فاي بيفصل لحد ما تدوس إيقاف. لو مظهرش على الكمبيوتر استخدم لابتوب أو كمبيوتر: شغال على أي واي فاي."
+
+msgid "Copy here"
+msgstr "انسخ هنا"
+
+msgid "Move here"
+msgstr "انقل هنا"
+
+msgid "Small window"
+msgstr "شباك صغير"
+
+msgid "Three side by side"
+msgstr "3 جنب بعض"
+
+msgid "Desktop {}"
+msgstr "ديسكتوب {}"
+
+msgid "Drag each button to the place it should press"
+msgstr "اسحب كل زرار للمكان اللي هيدوس عليه"
+
+msgid "Find an emoji"
+msgstr "دوّر على إيموجي"
+
+msgid "Find an open app"
+msgstr "دوّر على برنامج مفتوح"
+
+msgid "Guest"
+msgstr "ضيف"
+
+msgid "Holding"
+msgstr "ماسك"
+
+msgid "Joining the computer…"
+msgstr "بيوصل بالكمبيوتر…"
+
+msgid "Left"
+msgstr "شمال"
+
+msgid "Middle"
+msgstr "النص"
+
+msgid "Right"
+msgstr "يمين"
+
+msgid "Mark"
+msgstr "علامة"
+
+msgid "Record"
+msgstr "سجّل"
+
+msgid "Recording"
+msgstr "بيسجّل"
+
+msgid "Tap to click, hold to drag"
+msgstr "دوس للضغط، واستنى بصباعك للسحب"
+
+msgid "The computer did not take it. Is the cable a data cable, and is the computer awake?"
+msgstr "الكمبيوتر ماقبلوش. الكابل بينقل بيانات؟ والكمبيوتر صاحي؟"
+
+msgid "Trackpad and keyboard"
+msgstr "تاتش باد وكيبورد"
+
+msgid "Type here, it appears on the computer"
+msgstr "اكتب هنا، هيظهر على الكمبيوتر"
+
+msgid "Use keys instead"
+msgstr "استخدم زراير بدلها"
+
+msgid "Close apps you do not use, or set a memory limit in Each app on its own"
+msgstr "اقفل البرامج اللي مش بتستخدمها، أو حط حد للرامات من «كل برنامج لوحده»"
+
+msgid "Free some room, and check the storage chip in Storage"
+msgstr "فضّي مساحة، وافحص شريحة التخزين من صفحة التخزين"
+
+msgid "If it happens again with the same app, that app is the reason"
+msgstr "لو حصل تاني مع نفس البرنامج، يبقى هو السبب"
+
+msgid "It was too hot"
+msgstr "كان سخن زيادة"
+
+msgid "It was waiting for the storage"
+msgstr "كان مستني التخزين"
+
+msgid "Let it cool down, and do not charge it while it works hard"
+msgstr "سيبه يبرد، وماتشحنوش وهو شغال جامد"
+
+msgid "Nothing odd in the last minute"
+msgstr "مافيش حاجة غريبة في آخر دقيقة"
+
+msgid "The battery may have run out, or the power button was held"
+msgstr "ممكن البطارية خلصت، أو زرار الباور اتداس عليه كتير"
+
+msgid "The interface stopped answering"
+msgstr "الواجهة وقفت عن الرد"
+
+msgid "The memory was full"
+msgstr "الرامات كانت مليانة"
+
+msgid "The numbers"
+msgstr "الأرقام"
+
+msgid "Charging slowly until 6 in the morning"
+msgstr "بيشحن براحة لحد 6 الصبح"
+
+msgid "Held at 80%. The tablet runs from the cable"
+msgstr "واقف عند 80%. التابلت شغال من الكابل"
+
+msgid "The usual charge now"
+msgstr "الشحن العادي دلوقتي"
+
+msgid "to 100 % this once"
+msgstr "لحد 100% المرة دي بس"
+
+msgid "15 minutes"
+msgstr "15 دقيقة"
+
+msgid "30 minutes"
+msgstr "30 دقيقة"
+
+msgid "45 minutes"
+msgstr "45 دقيقة"
+
+msgid "60 minutes"
+msgstr "60 دقيقة"
+
+msgid "90 minutes"
+msgstr "90 دقيقة"
+
+msgid "120 minutes"
+msgstr "120 دقيقة"
+
+msgid "180 minutes"
+msgstr "180 دقيقة"
+
+msgid "A button on the lock screen, and a second PIN"
+msgstr "زرار على شاشة القفل، ورقم سري تاني"
+
+msgid "And again from 75%. The battery ages much more slowly"
+msgstr "ويشحن تاني من 75%. البطارية بتعيش أكتر بكتير"
+
+msgid "Change the second PIN"
+msgstr "غيّر الرقم السري التاني"
+
+msgid "Choose the minutes, then the app. It opens and is the only one until the time is over. No notification shows. Your PIN or pattern ends it before"
+msgstr "اختار الدقايق وبعدين البرنامج. هيفتح ويبقى هو الوحيد لحد ما الوقت يخلص، ومافيش إشعارات هتظهر. رقمك السري أو النقش بينهيه قبلها"
+
+msgid "Drag copied text"
+msgstr "اسحب الكلام المنسوخ"
+
+msgid "End it now"
+msgstr "انهيه دلوقتي"
+
+msgid "Exam mode"
+msgstr "وضع الامتحان"
+
+msgid "Exam mode uses the PIN or pattern of the screen lock. Set one first"
+msgstr "وضع الامتحان بيستخدم رقم أو نقش قفل الشاشة. حط واحد الأول"
+
+msgid "Fill it this once"
+msgstr "املاها المرة دي"
+
+msgid "From 23:00 to 6:00: less heat"
+msgstr "من 23:00 لـ6:00، حرارة أقل"
+
+msgid "Guest button on the lock screen"
+msgstr "زرار ضيف على شاشة القفل"
+
+msgid "Guests"
+msgstr "الضيوف"
+
+msgid "Guests use the PIN or pattern of the screen lock. Set one first"
+msgstr "وضع الضيف محتاج رقم أو نقش لقفل الشاشة. حط واحد الأول"
+
+msgid "It ends when the screen locks: what the guest opened is closed. Your notifications don't show meanwhile, and every other app asks for your PIN or pattern"
+msgstr "بيخلص لما الشاشة تتقفل، واللي الضيف فتحه بيتقفل. إشعاراتك مش بتظهر وقتها، وأي برنامج تاني بيطلب رقمك أو نقشك"
+
+msgid "Minutes"
+msgstr "الدقايق"
+
+msgid "Minutes left:"
+msgstr "الدقايق الباقية:"
+
+msgid "One app for as long as you say, nothing else"
+msgstr "برنامج واحد للمدة اللي تحددها، ومافيش غيره"
+
+msgid "Opens the tablet without the PIN, with only the apps chosen here"
+msgstr "بيفتح التابلت من غير رقم سري، بالبرامج اللي تختارها هنا بس"
+
+msgid "Remove the second PIN"
+msgstr "شيل الرقم السري التاني"
+
+msgid "Set a second PIN"
+msgstr "حط رقم سري تاني"
+
+msgid "Slide over the letters of a word without lifting the finger. It knows the common words and those you wrote before"
+msgstr "اسحب صباعك على حروف الكلمة من غير ما ترفعه. بيعرف الكلمات المشهورة واللي كتبتها قبل كده"
+
+msgid "Slow charge at night"
+msgstr "شحن بطيء بالليل"
+
+msgid "Stop charging at 80%"
+msgstr "وقّف الشحن عند 80%"
+
+msgid "The app"
+msgstr "البرنامج"
+
+msgid "The charger"
+msgstr "الشاحن"
+
+msgid "To end it now"
+msgstr "عشان تنهيه دلوقتي"
+
+msgid "Typed on the lock screen it opens the tablet as a guest, and looks like an ordinary unlock"
+msgstr "لما يتكتب على شاشة القفل بيفتح التابلت كضيف، وشكله فتح عادي"
+
+msgid "Until you pull the cable"
+msgstr "لحد ما تشيل الكابل"
+
+msgid "With two apps on screen, what you copy can be dragged into the other one"
+msgstr "لو فيه برنامجين على الشاشة، اللي تنسخه تقدر تسحبه للتاني"
+
+msgid "Write by sliding"
+msgstr "الكتابة بالسحب"
+
+msgid "Saved in Videos, Screen"
+msgstr "اتحفظ في الفيديوهات، فولدر Screen"
+
+msgid "The recording could not be saved"
+msgstr "التسجيل ماتحفظش"
+
+msgid "The exam is over"
+msgstr "الامتحان خلص"
+
+msgid "As smooth as the version before"
+msgstr "سلس زي النسخة اللي قبلها"
+
+msgid "Eight seconds: the screen moves by itself"
+msgstr "8 ثواني، والشاشة بتتحرك لوحدها"
+
+msgid "Frames that came late"
+msgstr "الكادرات اللي اتأخرت"
+
+msgid "It could not be measured here"
+msgstr "ماينفعش يتقاس هنا"
+
+msgid "Meet the finger"
+msgstr "لاحق الصباع"
+
+msgid "Memory had to come back first"
+msgstr "الرامات كان لازم ترجع الأول"
+
+msgid "None written down yet"
+msgstr "مافيش حاجة متسجلة لسه"
+
+msgid "Since the start"
+msgstr "من ساعة التشغيل"
+
+msgid "Smoothness"
+msgstr "السلاسة"
+
+msgid "Smoothness test"
+msgstr "اختبار السلاسة"
+
+msgid "Test it now"
+msgstr "اختبرها دلوقتي"
+
+msgid "The graphics were still busy"
+msgstr "كارت الشاشة كان لسه مشغول"
+
+msgid "This version drops more frames than the one before"
+msgstr "النسخة دي بتقطّع أكتر من اللي قبلها"
+
+msgid "This version is smoother than the one before"
+msgstr "النسخة دي أسلس من اللي قبلها"
+
+msgid "Too much to draw"
+msgstr "رسم كتير مرة واحدة"
+
+msgid "What you drag stays under the finger instead of behind it"
+msgstr "اللي بتسحبه بيفضل تحت صباعك بدل ما يتأخر وراه"
+
+msgid "Work in the background waits while you touch the screen"
+msgstr "شغل الخلفية بيستنى وأنت بتلمس الشاشة"
+
+msgid "A link: https://..."
+msgstr "لينك: https://..."
+
+msgid "Read later"
+msgstr "اقراه بعدين"
+
+msgid "Tap one to read it. Read, it leaves the list"
+msgstr "دوس على واحد عشان تقراه. بعد القراية بيخرج من الليستة"
+
+msgid "What is to be done. With a day it shows in Calendar too: 2027-06-15 18:00 Call the bank"
+msgstr "إيه المطلوب. لو كتبت يوم هيظهر في التقويم كمان: 2027-06-15 18:00 كلّم البنك"
+
+msgid "Task"
+msgstr "مهمة"
+
+msgid "4 to 8 digits, not longer than your own PIN"
+msgstr "من 4 لـ8 أرقام، ومش أطول من رقمك"
+
+msgid "4 to 8 digits, not your own PIN"
+msgstr "من 4 لـ8 أرقام، غير رقمك"
+
+msgid "A second PIN"
+msgstr "رقم سري تاني"
+
+msgid "Black wallpaper at 15%"
+msgstr "خلفية سودا عند 15%"
+
+msgid "Eight pictures a second. Tap the red time at the top to stop"
+msgstr "8 صور في الثانية. دوس على الوقت الأحمر فوق عشان توقف"
+
+msgid "It needs no program there. The cable's network stops for a moment"
+msgstr "مش محتاج برنامج على الكمبيوتر. شبكة الكابل بتقف لحظة"
+
+msgid "Late frames with their reason, and a test for each version"
+msgstr "الكادرات المتأخرة وسببها، واختبار لكل نسخة"
+
+msgid "Over the cable"
+msgstr "بالكابل"
+
+msgid "Places for a game controller"
+msgstr "أماكن لدراع الألعاب"
+
+msgid "Record the screen"
+msgstr "سجّل الشاشة"
+
+msgid "Record the screen and your voice"
+msgstr "سجّل الشاشة وصوتك"
+
+msgid "That is your own PIN"
+msgstr "ده رقمك أنت"
+
+msgid "The second PIN is set"
+msgstr "الرقم السري التاني اتحط"
+
+msgid "Trackpad and keyboard of the computer"
+msgstr "تاتش باد وكيبورد للكمبيوتر"
+
+msgid "Until it charges again. This screen lights all of itself, so it saves next to nothing"
+msgstr "لحد ما يتشحن تاني. الشاشة دي بتنوّر كلها، فالتوفير شبه صفر"
+
+msgid "Voice recorder"
+msgstr "مسجل الصوت"
+
+msgid "Which part of the screen each button touches"
+msgstr "كل زرار بيلمس أنهي حتة في الشاشة"
+
+msgid "With marks, and recordings that belong to a note"
+msgstr "بعلامات، وتسجيلات مربوطة بالنوت"
+
+msgid "From the mark at"
+msgstr "من العلامة عند"
+
+msgid "It goes on with the screen off. Mark the moments you want to find again"
+msgstr "بيكمّل والشاشة مقفولة. علّم على اللحظات اللي عايز ترجعلها"
+
+msgid "Mark this moment"
+msgstr "علّم على اللحظة دي"
+
+msgid "Marked at"
+msgstr "علامة عند"
+
+msgid "Play it from the start"
+msgstr "شغّله من الأول"
+
+msgid "Recordings"
+msgstr "التسجيلات"
+
+msgid "Recordings are kept in Files, in the folder Recordings"
+msgstr "التسجيلات بتتحفظ في الملفات، فولدر Recordings"
+
+msgid "Tap again to delete it"
+msgstr "دوس تاني عشان يتمسح"
+
+msgid "The microphone did not open"
+msgstr "المايك مافتحش"
+
+msgid "The microphone is turned off in Security & privacy"
+msgstr "المايك مقفول من الأمان والخصوصية"
+
+msgid "The recording stopped by itself"
+msgstr "التسجيل وقف لوحده"
+
+msgid "Created, designed and engineered by"
+msgstr "فكرة وتصميم وتنفيذ"
+
+msgid "Built with open source"
+msgstr "مبني على مشاريع مفتوحة المصدر"
+
+msgid "Licences"
+msgstr "التراخيص"
+
+msgid "The people behind the code it began from"
+msgstr "الناس اللي كتبوا الكود اللي بدأ منه"
+
+msgid "On the web"
+msgstr "على الإنترنت"
+
+msgid "Source code"
+msgstr "الكود المصدري"
+
+msgid "Architecture"
+msgstr "المعمارية"
+
+msgid "System base"
+msgstr "أساس النظام"
+
+msgid "Packages"
+msgstr "الحزم"
+
+msgid "Graphics driver"
+msgstr "تعريف الجرافيكس"
+
+msgid "Interface toolkit"
+msgstr "أداة بناء الواجهة"
+
+msgid "Drawing"
+msgstr "الرسم"
+
+msgid "Android apps"
+msgstr "برامج أندرويد"
+
+msgid "Video and sound"
+msgstr "الفيديو والصوت"
+
+msgid "Website"
+msgstr "الموقع"
+
+msgid "{cores} cores · {top}"
+msgstr "{cores} أنوية · {top}"
+
+msgid "Clock position"
+msgstr "مكان الساعة"
+
+msgid "Top"
+msgstr "فوق"
+
+msgid "Lower"
+msgstr "أنزل شوية"
+
+msgid "Where the picture is calm"
+msgstr "في المكان الهادي من الصورة"
+
+msgid "Solid when it gets slow"
+msgstr "زجاج سادة لما يبطّأ"
+
+msgid "Many late frames in a row: the glass turns solid until the next restart"
+msgstr "لو كادرات كتير اتأخرت ورا بعض: الزجاج بيبقى سادة لحد الريستارت الجاي"
+
+msgid "The recovery and the system are of two versions. Install the whole update to bring them together"
+msgstr "الريكفري والسيستم من نسختين مختلفتين. ثبّت التحديث كامل علشان يبقوا نسخة واحدة"
+
+msgid "Created by {}"
+msgstr "صنع {}"
+
+msgid "The start of the tablet"
+msgstr "بداية تشغيل التابلت"
+
+msgid "What is running now and began in the first two minutes, in its order. What began and ended is not seen here"
+msgstr "اللي شغال دلوقتي وبدأ في أول دقيقتين، بالترتيب. اللي بدأ وخلص مش باين هنا"
+
+msgid "The interface began after"
+msgstr "الواجهة بدأت بعد"
+
+msgid "The longest waits"
+msgstr "أطول انتظار"
+
+msgid "Step by step"
+msgstr "خطوة بخطوة"
+
+msgid "What began when, and the longest waits"
+msgstr "إيه بدأ إمتى، وأطول انتظار"
+
+msgid "Move to a new tablet"
+msgstr "الانتقال لتابلت جديد"
+
+msgid "On the new tablet"
+msgstr "على التابلت الجديد"
+
+msgid "1. Make an encrypted backup"
+msgstr "1. اعمل نسخة احتياطية مشفرة"
+
+msgid "2. Open the link"
+msgstr "2. افتح الرابط"
+
+msgid "3. Restore the newest encrypted one"
+msgstr "3. رجّع أحدث نسخة مشفرة"
+
+msgid "Notes, settings, looks and lists. It asks for a password"
+msgstr "الملاحظات والإعدادات والشكل والقوايم. هتطلب باسورد"
+
+msgid "The new tablet scans its code and takes the file from Documents, NOXEN Backups"
+msgstr "التابلت الجديد يصوّر الكود وياخد الملف من Documents ثم NOXEN Backups"
+
+msgid "Without Wi-Fi the file can go over on a memory card"
+msgstr "من غير Wi-Fi، الملف ممكن يتنقل على كارت ميموري"
+
+msgid "Put the file in Documents, NOXEN Backups"
+msgstr "حط الملف في Documents ثم NOXEN Backups"
+
+msgid "It needs its password"
+msgstr "محتاجة الباسورد بتاعها"
+
+msgid "Apps are not in the backup: install them again from the Store. Photos and files go over with the link or the card"
+msgstr "البرامج مش في النسخة: ثبّتها تاني من المتجر. الصور والملفات بتتنقل بالرابط أو الكارت"
+
+msgid "Draw it with a quarter of the points"
+msgstr "ارسمه بربع عدد النقط"
+
+msgid "For heavy games: softer, and much less work. Counts from its next start"
+msgstr "للألعاب التقيلة: الصورة أنعم والشغل أقل بكتير. بيشتغل من الفتحة الجاية"
+
+msgid "Don't touch the screen for six seconds"
+msgstr "ماتلمسش الشاشة 6 ثواني"
+
+msgid "Does it rest?"
+msgstr "بيرتاح؟"
+
+msgid "Looks for drawing while nothing on the screen changes"
+msgstr "بيدوّر على رسم شغال ومفيش حاجة بتتغير على الشاشة"
+
+msgid "Good: it rests while nothing moves"
+msgstr "تمام: بيرتاح لما مفيش حاجة بتتحرك"
+
+msgid "Something small keeps moving"
+msgstr "فيه حاجة صغيرة بتتحرك على طول"
+
+msgid "Something draws all the time: close apps and widgets one by one to find it"
+msgstr "فيه حاجة بترسم طول الوقت: اقفل البرامج والويدجت واحدة واحدة علشان تعرفها"
+
+msgid "On the same Wi-Fi, or with the USB cable between them. Nothing to install on the computer."
+msgstr "على نفس الواي فاي، أو بكابل USB بينهم. مفيش حاجة تتثبت على الكمبيوتر."
+
+msgid "Over the USB cable: {}"
+msgstr "بكابل USB: {}"
+
+msgid "The first time, let the phone scan the code: Wireless debugging, Pair device with QR code. After that Show finds it by itself."
+msgstr "أول مرة خلّي التليفون يصوّر الكود: Wireless debugging وبعدها Pair device with QR code. بعد كده زرار عرض بيلاقيه لوحده."
+
+msgid "Pair with a code"
+msgstr "ربط بكود"
+
+msgid "If the phone has no QR code"
+msgstr "لو التليفون مفيهوش كود QR"
+
+msgid "Join this Wi-Fi on the iPhone: {}"
+msgstr "وصّل الأيفون بالواي فاي ده: {}"
+
+msgid "The tablet is not on a Wi-Fi now."
+msgstr "التابلت مش متوصل بواي فاي دلوقتي."
+
+msgid "Tap any .exe in Files: it opens like an app, with its icon on the home"
+msgstr "دوس على أي ملف ‎.exe‎ في الملفات: بيفتح زي أي برنامج، وأيقونته بتيجي على الشاشة الرئيسية"
+
+msgid "Type the phone's address and port, like 192.168.1.20:37155"
+msgstr "اكتب عنوان التليفون والمنفذ، زي 192.168.1.20:37155"
+
+msgid "Starting Miracast. The Wi-Fi disconnects while it runs…"
+msgstr "بيشغّل Miracast. الواي فاي بيفصل وهو شغال…"
+
+msgid "Ready: on the Windows PC press Win+K and choose NOXEN Tablet"
+msgstr "جاهز: على كمبيوتر ويندوز دوس Win+K واختار NOXEN Tablet"
+
+msgid "Miracast didn't start on this Wi-Fi chip. Use the laptop option instead"
+msgstr "Miracast ماشتغلش على شريحة الواي فاي دي. استخدم اختيار اللابتوب بداله"
+
+msgid "Type the pairing address (IP:port) and the 6-digit code the phone shows"
+msgstr "اكتب عنوان الربط والكود اللي من 6 أرقام اللي ظاهر على التليفون"
+
+msgid "Paired. Now type the address on the Wireless debugging page and tap Show"
+msgstr "اتربط. دلوقتي اكتب العنوان اللي في صفحة Wireless debugging ودوس عرض"
+
+msgid "Pairing failed: check the code and that both are on the same Wi-Fi"
+msgstr "الربط فشل: راجع الكود وإن الاتنين على نفس الواي فاي"
+
+msgid "Waiting for the phone to scan the code"
+msgstr "مستني التليفون يصوّر الكود"
+
+msgid "No phone scanned the code. Both must be on the same Wi-Fi"
+msgstr "مفيش تليفون صوّر الكود. لازم الاتنين يبقوا على نفس الواي فاي"
+
+msgid "Pairing failed. Try the code again"
+msgstr "الربط فشل. جرّب الكود تاني"
+
+msgid "Connecting to the phone…"
+msgstr "بيتوصل بالتليفون…"
+
+msgid "No phone found. Turn Wireless debugging on, on the same Wi-Fi, and pair it once"
+msgstr "مفيش تليفون ظاهر. شغّل Wireless debugging على نفس الواي فاي واربطه مرة واحدة"
+
+msgid "Couldn't reach the phone: pair it first, and keep Wireless debugging on"
+msgstr "ماعرفش يوصل للتليفون: اربطه الأول وسيب Wireless debugging شغال"
+
+msgid "Showing the phone's screen. Tap Stop to end"
+msgstr "شاشة التليفون معروضة. دوس إيقاف علشان تنهي"
+
+msgid "Starting AirPlay…"
+msgstr "بيشغّل AirPlay…"
+
+msgid "AirPlay can't be announced on this Wi-Fi. Restart the tablet and try again"
+msgstr "AirPlay مش عارف يظهر على الواي فاي ده. أعد تشغيل التابلت وجرّب تاني"
+
+msgid "AirPlay stopped at once."
+msgstr "AirPlay قفل على طول."
+
+msgid "Ready: on the iPhone open Control Center, Screen Mirroring, NOXEN Tablet"
+msgstr "جاهز: على الأيفون افتح مركز التحكم، انعكاس الشاشة، NOXEN Tablet"
+
+msgid "Connect the tablet to the computer's Wi-Fi, or to the computer with the USB cable"
+msgstr "وصّل التابلت بنفس واي فاي الكمبيوتر، أو بالكمبيوتر بكابل USB"
+
+msgid "Waiting for the computer"
+msgstr "مستني الكمبيوتر"
+
+msgid "The computer is connected: choose the screen to share there"
+msgstr "الكمبيوتر اتوصل: اختار من عليه الشاشة اللي هتتعرض"
+
+msgid "The computer stopped sharing"
+msgstr "الكمبيوتر وقف العرض"
+
+msgid "Installing the screen receivers (about 25 MB)…"
+msgstr "بيثبّت برامج استقبال الشاشة (حوالي 25 ميجا)…"
+
+msgid "Install failed. Check the Wi-Fi and try again"
+msgstr "التثبيت فشل. راجع الواي فاي وجرّب تاني"
+
+msgid "The new program is on the home screen"
+msgstr "البرنامج الجديد على الشاشة الرئيسية"
+
+msgid "The program didn't start"
+msgstr "البرنامج مافتحش"
+
+msgid "Windows programs are ready"
+msgstr "برامج ويندوز جاهزة"
+
+msgid "Setting up stopped. Check the internet connection and try again"
+msgstr "التجهيز وقف. راجع الإنترنت وجرّب تاني"
+
+msgid "Set up Windows programs first"
+msgstr "جهّز برامج ويندوز الأول"
+
+msgid "Choose a Windows program (.exe)"
+msgstr "اختار برنامج ويندوز (.exe)"
+
+msgid "That's not a Windows program"
+msgstr "ده مش برنامج ويندوز"
+
+msgid "Installing from a file"
+msgstr "التثبيت من ملف"
+
+msgid "Install from a file"
+msgstr "ثبّت من ملف"
+
+msgid "System, kernel, recovery and start picture together. Your files stay"
+msgstr "السيستم والكيرنال والريكافري وصورة البداية مع بعض. ملفاتك بتفضل"
+
+msgid "Choose another file"
+msgstr "اختار ملف تاني"
+
+msgid "Choose a NOXEN ZIP"
+msgstr "اختار ملف NOXEN ZIP"
+
+msgid "The recovery checks it, installs it and comes back by itself"
+msgstr "الريكافري بيراجعه ويثبته ويرجع لوحده"
+
+msgid "That's not a NOXEN ZIP"
+msgstr "ده مش ملف NOXEN ZIP"
+
+msgid "The recovery can't take this file. Put it in Downloads, with a simple name"
+msgstr "الريكافري مش هيعرف ياخد الملف ده. حطه في التنزيلات باسم بسيط"
+
+msgid "Bold text"
+msgstr "خط أتقل"
+
+msgid "Every letter a little heavier, easier to read"
+msgstr "كل حرف أتقل شوية وأسهل في القراءة"
+
+msgid "Two taps wake the screen"
+msgstr "ضغطتين يفتحوا الشاشة"
+
+msgid "While the tablet is awake with a dark screen: on the charger, or playing music"
+msgstr "والتابلت صاحي والشاشة مقفولة: على الشاحن أو وهو مشغل موسيقى"
+
+msgid "At most half of the processor"
+msgstr "نص المعالج بالكتير"
+
+msgid "Four of the eight cores: slower itself, cooler, and nothing else waits for it. Counts from its next start"
+msgstr "أربع أنوية من التمانية: هو أبطأ وأبرد ومفيش حاجة تانية بتستناه. من الفتحة الجاية"
+
+msgid "Try a name, an album, a month or a year"
+msgstr "جرّب اسم أو ألبوم أو شهر أو سنة"
+
+msgid "A name, an album, a month or a year"
+msgstr "اسم أو ألبوم أو شهر أو سنة"
+
+msgid "Rubber"
+msgstr "ممحاة"
+
+msgid "Pull the home down to search"
+msgstr "اسحب الشاشة الرئيسية لتحت تبحث"
+
+msgid "A pen on the boards"
+msgstr "قلم على السبورات"
+
+msgid "A folder on both"
+msgstr "فولدر واحد على الاتنين"
+
+msgid "Screen reader"
+msgstr "قارئ الشاشة"
+
+msgid "Websites as apps"
+msgstr "المواقع كبرامج"
+
+msgid "An app of its own"
+msgstr "برنامج مستقل"
+
+msgid "No address bar, its own window and logins"
+msgstr "من غير شريط عنوان، وله شباك وتسجيل دخول لوحده"
+
+msgid "Menu"
+msgstr "القايمة"
+
+msgid "Previous"
+msgstr "اللي قبله"
+
+msgid "Favourite"
+msgstr "مفضل"
+
+msgid "Download"
+msgstr "تنزيل"
+
+msgid "Refresh"
+msgstr "تحديث"
+
+msgid "Flash"
+msgstr "فلاش"
+
+msgid "Turn the camera"
+msgstr "اقلب الكاميرا"
+
+msgid "Torch"
+msgstr "كشاف"
+
+msgid "Rotation"
+msgstr "دوران الشاشة"
+
+msgid "Do not disturb"
+msgstr "عدم الإزعاج"
+
+msgid "Flight mode"
+msgstr "وضع الطيران"
+
+msgid "Unlocked"
+msgstr "مفتوح"
+
+msgid "Home"
+msgstr "الرئيسية"
+
+msgid "Delete the last letter"
+msgstr "امسح آخر حرف"
+
+msgid "Help"
+msgstr "مساعدة"
+
+msgid "About"
+msgstr "حول"
+
+msgid "Folder"
+msgstr "فولدر"
+
+msgid "Picture"
+msgstr "صورة"
+
+msgid "Attach"
+msgstr "إرفاق"
+
+msgid "Up"
+msgstr "لفوق"
+
+msgid "Down"
+msgstr "لتحت"
+
+msgid "Button"
+msgstr "زرار"
+
+msgid "Screen reader on. Tap to hear, tap twice to use, two fingers to scroll"
+msgstr "قارئ الشاشة اشتغل. دوسة تسمع، دوستين تستخدم، وصباعين تحرك الصفحة"
+
+msgid "Keep a folder the same on a computer"
+msgstr "خلي فولدر زي ما هو على الكمبيوتر"
+
+msgid "'Computer' in Files. Get its program from the page of the link, once. The older version of a file goes to Recently deleted"
+msgstr "فولدر 'Computer' في الملفات. نزّل برنامجه مرة واحدة من صفحة الربط. النسخة الأقدم من أي ملف بتروح للمحذوف قريب"
+
+msgid "One tap says what is there, two taps use it, two fingers scroll. Not for what websites and Android apps draw"
+msgstr "دوسة بتقول فيه إيه، ودوستين بتستخدمه، وصباعين بيحركوا الصفحة. مش بيقرا اللي جوه المواقع وبرامج أندرويد"
+
+msgid "It could not be added"
+msgstr "ماقدرتش أضيفه"
+
+msgid "Dictionary"
+msgstr "القاموس"
+
+msgid "I heard nothing, try again"
+msgstr "ماسمعتش حاجة، جرّب تاني"
+
+msgid "The microphone did not answer"
+msgstr "الميكروفون مش شغال"
+
+msgid "The microphone is off in Settings, Security"
+msgstr "الميكروفون مقفول من الإعدادات، الأمان"
+
+msgid "NOXEN number"
+msgstr "رقم NOXEN"
+
+msgid "Starting Miracast…"
+msgstr "جاري تشغيل Miracast…"
+
+msgid "Ready: on Windows press Win+K and choose NOXEN Tablet. On an Android phone: Cast or Smart View"
+msgstr "جاهز: على ويندوز اضغط Win+K واختار NOXEN Tablet. وعلى موبايل أندرويد: Cast أو Smart View"
+
+msgid "Miracast didn't start. Turn the Wi-Fi on and try again."
+msgstr "Miracast ما اشتغلش. افتح الواي فاي وجرّب تاني."
+
+msgid "Joining"
+msgstr "جاري الاتصال مع"
+
+msgid "Type this number there:"
+msgstr "اكتب الرقم ده هناك:"
+
+msgid "It joined, but sent no picture. Disconnect it there and connect again"
+msgstr "اتصل بس ما بعتش صورة. افصله من هناك واتصل تاني"
+
+msgid "Windows or Android (Miracast)"
+msgstr "ويندوز أو أندرويد (Miracast)"
+
+msgid "Win+K on Windows, Cast or Smart View on a phone. Nothing to install there"
+msgstr "Win+K على ويندوز، وCast أو Smart View على الموبايل. من غير تثبيت أي حاجة هناك"
+
+msgid "They join the tablet directly, without a router. Your Wi-Fi stays connected, a little slower until you tap Stop."
+msgstr "بيتصلوا بالتابلت على طول من غير راوتر. الواي فاي بيفضل متصل، أبطأ شوية لحد ما تدوس إيقاف."
+
+msgid "Tap Start, then press Win+K on Windows, or open Cast or Smart View on the phone, and choose NOXEN Tablet."
+msgstr "دوس ابدأ، وبعدها اضغط Win+K على ويندوز، أو افتح Cast أو Smart View على الموبايل، واختار NOXEN Tablet."
+
+msgid "scrcpy for Android and UxPlay for iPhone. About 25 MB from the Alpine repositories."
+msgstr "scrcpy لأندرويد وUxPlay للآيفون. حوالي 25 ميجا من مخازن Alpine."
+
+msgid "Put mistakes right"
+msgstr "تصليح الغلطات"
+
+msgid "English, only when it is sure. Backspace brings your word back"
+msgstr "للإنجليزي، ولما يكون متأكد بس. زرار المسح بيرجّع كلمتك"
+
+msgid "Capital letters by themselves"
+msgstr "الحروف الكبيرة لوحدها"
+
+msgid "At the start of a sentence"
+msgstr "في أول الجملة"
+
+msgid "Two spaces for a full stop"
+msgstr "مسافتين يعملوا نقطة"
+
+msgid "Kind of build"
+msgstr "نوع النسخة"
+
+msgid "Serial number of the build"
+msgstr "الرقم التسلسلي للنسخة"
+
+msgid "Official"
+msgstr "رسمية"
+
+msgid "Test"
+msgstr "تجريبية"
+
+msgid "Private"
+msgstr "خاصة"
+
+msgid "Unfinished"
+msgstr "لسه بتتعمل"
+
+msgid "Tested, for everybody"
+msgstr "متجرّبة وللكل"
+
+msgid "Being tried out: things may still go wrong"
+msgstr "لسه بتتجرّب: ممكن يحصل فيها مشاكل"
+
+msgid "Made for this tablet, not to be shared"
+msgstr "معمولة للتابلت ده بس ومش للمشاركة"
+
+msgid "Made while working on it"
+msgstr "معمولة أثناء الشغل"
+
+msgid "Quick"
+msgstr "سريع"
+
+msgid "Sharp"
+msgstr "أوضح"
+
+msgid "A change counts from the next connection."
+msgstr "التغيير بيشتغل من الاتصال الجاي."
+
+msgid "Quick: 720p at 60 pictures a second, for a weak Wi-Fi."
+msgstr "سريع: 720p بـ 60 صورة في الثانية، للواي فاي الضعيف."
+
+msgid "Sharp: 1080p at 60 pictures a second."
+msgstr "أوضح: 1080p بـ 60 صورة في الثانية."
+
+msgid "Sharp: 1080p at 30 pictures a second, a little later."
+msgstr "أوضح: 1080p بـ 30 صورة في الثانية، بتأخير أكتر شوية."
+
+msgid "Miracast picture"
+msgstr "صورة Miracast"
+
+msgid "Sharp, 1080p"
+msgstr "أوضح، 1080p"
+
+msgid "Quick, 720p"
+msgstr "سريع، 720p"
+
+msgid "Checking that it opens…"
+msgstr "بنتأكد إنه بيفتح…"
+
+msgid "Repairing it…"
+msgstr "بنصلّحه…"
+
+msgid "Opening the app file…"
+msgstr "بنفتح ملف البرنامج…"
+
+msgid "{} is installed and checked. You'll find it on the home screen."
+msgstr "{} اتثبّت واتجرّب. هتلاقيه على الشاشة الرئيسية."
+
+msgid "{} is installed. It did not open at first: repaired."
+msgstr "{} اتثبّت. مافتحش في الأول واتصلّح."
+
+msgid "{} is installed. You'll find it on the home screen."
+msgstr "{} اتثبّت. هتلاقيه على الشاشة الرئيسية."
+
+msgid "{} is installed, but it does not run here yet."
+msgstr "{} اتثبّت، بس لسه مش بيشتغل هنا."
+
+msgid "There is not enough free space"
+msgstr "مفيش مساحة فاضية كفاية"
+
+msgid "It needs Google Play services, which this tablet does not have"
+msgstr "محتاج خدمات Google Play، ومش موجودة على التابلت"
+
+msgid "A part of it for this processor is missing. Try the full package (XAPK)"
+msgstr "ناقصه جزء للمعالج ده. جرّب الملف الكامل (XAPK)"
+
+msgid "It needs more memory than this tablet has"
+msgstr "محتاج ذاكرة أكبر من اللي في التابلت"
+
+msgid "It closes while it starts"
+msgstr "بيقفل وهو بيفتح"
+
+msgid "May {} see your photos and files?"
+msgstr "تسمح لـ {} يشوف صورك وملفاتك؟"
+
+msgid "May {} use the microphone?"
+msgstr "تسمح لـ {} يستخدم الميكروفون؟"
+
+msgid "May {} use the camera?"
+msgstr "تسمح لـ {} يستخدم الكاميرا؟"
+
+msgid "Allow"
+msgstr "اسمح"
+
+msgid "Don't allow"
+msgstr "ما تسمحش"
+
+msgid "It opens again by itself"
+msgstr "هيفتح تاني لوحده"
+
+msgid "Also the microphone or camera it asks for. It opens again by itself"
+msgstr "ومعاها الميكروفون أو الكاميرا اللي طالبها. هيفتح تاني لوحده"
+
+msgid "You can change this in Settings > Apps"
+msgstr "تقدر تغيّرها من الإعدادات > التطبيقات"

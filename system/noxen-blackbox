@@ -1,0 +1,34 @@
+#!/bin/sh
+# The black box at the start of the tablet, once per boot, as root: the memory
+# that survived the restart (ramoops) is read. If the last line in it is not
+# the goodbye of a proper shutdown, the last minute is kept in
+# /var/log/noxen-blackbox.txt. $1: the user the interface runs as
+P=${PSTORE:-/sys/fs/pstore}
+OUT=${OUT:-/var/log/noxen-blackbox.txt}
+if [ -z "$PSTORE" ]; then
+	[ -e /dev/pmsg0 ] && [ -n "$1" ] && chown "$1" /dev/pmsg0 2>/dev/null
+	[ -e /run/noxen-blackbox-read ] && exit 0
+	touch /run/noxen-blackbox-read
+	mountpoint -q "$P" || mount -t pstore pstore "$P" 2>/dev/null
+fi
+set -- "$P"/pmsg-ramoops-*
+[ -s "$1" ] || exit 0
+# the first line may be half overwritten; only our own ones
+last=$(tr -d '\000' < "$1" | grep -a '^noxen ' | tail -n 16)
+case "$(echo "$last" | tail -n 1)" in
+"noxen goodbye"*|"") ;;
+*)
+	{
+		echo "stopped $(echo "$last" | tail -n 1 | cut -d' ' -f2,3)"
+		echo "$last"
+		for f in "$P"/dmesg-ramoops-* "$P"/console-ramoops-*; do
+			[ -s "$f" ] || continue
+			echo "-- the kernel's last words (${f##*/})"
+			tr -d '\000' < "$f" | tail -n 40 | cut -c1-200
+		done
+	} > "$OUT.tmp" && mv "$OUT.tmp" "$OUT" && chmod 644 "$OUT"
+	;;
+esac
+# free for the next time
+rm -f "$P"/pmsg-ramoops-* "$P"/dmesg-ramoops-* "$P"/console-ramoops-* 2>/dev/null
+exit 0

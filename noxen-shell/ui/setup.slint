@@ -1,246 +1,401 @@
 import { Theme } from "theme.slint";
-import { Setup, Clock, Settings, Shell } from "data.slint";
-import { Icon, Icons, PillButton } from "components.slint";
-import { TimePicker } from "clock.slint";
+import { Setup, Clock, Settings, Shell, Sys, Style } from "data.slint";
+import { Icon, Icons, Switch, Field, NOXENLoader, NoxenMark, Wheel } from "components.slint";
+import { LockAuth } from "screens.slint";
 
-// Quadrante circolare: 12 posizioni con selettore che scivola (come l'Orologio)
-component Dial inherits Rectangle {
-    in property <[string]> labels;
-    in property <int> selected;
-    in property <string> center-text;
-    in property <string> center-sub;
-    callback picked(int);
-    callback prev();
-    callback next();
-    property <length> c: self.width / 2;
-    property <length> rr: self.width * 0.38;
-    height: self.width;
-    border-radius: self.width / 2;
-    background: Theme.container-highest;
-    Path {
-        width: root.width; height: root.height;
-        viewbox-width: root.width / 1px; viewbox-height: root.height / 1px;
-        stroke: Theme.primary; stroke-width: 2px;
-        commands: "M " + root.c / 1px + " " + root.c / 1px + " L " + (root.c + root.rr * sin(root.selected * 30deg)) / 1px + " " + (root.c - root.rr * cos(root.selected * 30deg)) / 1px;
-    }
-    Rectangle {
-        x: root.c + root.rr * sin(root.selected * 30deg) - 23px; y: root.c - root.rr * cos(root.selected * 30deg) - 23px;
-        width: 46px; height: 46px; border-radius: 23px; background: Theme.primary;
-        animate x, y { duration: Shell.rotating ? 0ms : 320ms; easing: spring(0.3); }
-    }
-    for l[i] in root.labels: Rectangle {
-        x: root.c + root.rr * sin(i * 30deg) - 23px; y: root.c - root.rr * cos(i * 30deg) - 23px;
-        width: 46px; height: 46px;
-        Text { text: l; color: i == root.selected ? Theme.on-primary : Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600; }
-        TouchArea { clicked => { root.picked(i); } }
-    }
-    // Centro: valore grande con frecce
-    Rectangle {
-        x: root.c - 70px; y: root.c - 40px; width: 140px; height: 80px; border-radius: 24px;
-        background: Theme.container-high;
-        Text { y: 8px; height: 44px; width: parent.width; text: root.center-text; color: Theme.on-surface; font-family: Theme.display; font-size: 30px; font-weight: 500; horizontal-alignment: center; vertical-alignment: center; }
-        Text { y: 50px; width: parent.width; text: root.center-sub; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; horizontal-alignment: center; }
-        if root.center-sub != "": Rectangle {
-            x: 0; y: 0; width: 32px; height: parent.height;
-            Icon { d: Icons.back; size: 18px; tint: Theme.on-surface-variant; }
-            TouchArea { clicked => { root.prev(); } }
-        }
-        if root.center-sub != "": Rectangle {
-            x: parent.width - 32px; y: 0; width: 32px; height: parent.height;
-            Icon { d: Icons.fwd; size: 18px; tint: Theme.on-surface-variant; }
-            TouchArea { clicked => { root.next(); } }
-        }
-    }
+// The first start, a page for each question, in the manner of a tablet: a
+// greeting, then one thing at a time in the middle of the screen, a blue
+// button at the bottom and a quiet way to put it off.
+//
+// The pages (Setup.step): 0 hello, 6 language, 7 light or dark, 8 Wi-Fi,
+// 5 time zone, 1 date and time (alone when opened from Settings), 9 the
+// passcode, 11 privacy, 12 gestures, 10 welcome, 4 the way to the home
+
+component BlueButton inherits Rectangle {
+    transform-scale: ta.pressed ? 0.96 : 1;
+    animate transform-scale { duration: ta.pressed ? 90ms : 300ms; easing: Theme.spring; }
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback clicked();
+    height: 52px; border-radius: 26px;
+    background: Theme.primary;
+    opacity: !root.enabled ? 0.4 : ta.pressed ? 0.7 : 1; animate opacity { duration: ta.pressed ? 60ms : 260ms; easing: ease-out; }
+    accessible-role: button; accessible-label: root.label;
+    Text { text: root.label; color: Theme.on-primary; font-family: Theme.body; font-size: 17px; font-weight: 600; }
+    ta := TouchArea { x: self.pressed ? -root.width * 0.06 : 0px; y: self.pressed ? -root.height * 0.06 : 0px; width: root.width * (self.pressed ? 1.12 : 1); height: root.height * (self.pressed ? 1.12 : 1); enabled: root.enabled; clicked => { root.clicked(); } }
 }
 
-component BigButton inherits Rectangle {
+component TextButton inherits Rectangle {
+    transform-scale: ta.pressed ? 0.94 : 1;
+    animate transform-scale { duration: ta.pressed ? 90ms : 300ms; easing: Theme.spring; }
     in property <string> label;
-    in property <bool> solid: true;
     callback clicked();
-    height: 56px; width: t.preferred-width + 48px;
-    border-radius: ta.pressed ? 16px : 28px;
-    background: root.solid ? Theme.primary : Theme.container-highest;
-    animate border-radius { duration: 300ms; easing: spring(0.35); }
-    t := Text { text: root.label; color: root.solid ? Theme.on-primary : Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 600; }
+    height: 44px; width: t.preferred-width + 32px;
+    opacity: ta.pressed ? 0.45 : 1; animate opacity { duration: ta.pressed ? 60ms : 260ms; easing: ease-out; }
+    accessible-role: button; accessible-label: root.label;
+    t := Text { text: root.label; color: Theme.primary; font-family: Theme.body; font-size: 17px; }
+    ta := TouchArea { x: self.pressed ? -root.width * 0.06 : 0px; y: self.pressed ? -root.height * 0.06 : 0px; width: root.width * (self.pressed ? 1.12 : 1); height: root.height * (self.pressed ? 1.12 : 1); clicked => { root.clicked(); } }
+}
+
+// One row of a white (or dark grey) card
+component CardRow inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <bool> on: false;
+    in property <bool> more: false;
+    in property <bool> line: true;
+    callback clicked();
+    height: 54px;
+    background: ta.pressed ? Theme.on-surface.with-alpha(0.08) : transparent; animate background { duration: ta.pressed ? 0ms : 240ms; easing: ease-out; }
+    Text {
+        x: Sys.rtl ? 48px : 20px; width: root.width - 68px; height: root.height;
+        text: root.label; color: Theme.on-surface; font-family: Theme.body; font-size: 17px;
+        horizontal-alignment: Sys.rtl ? right : left; vertical-alignment: center; overflow: elide;
+    }
+    if root.value != "": Text {
+        x: Sys.rtl ? 44px : root.width * 0.4; width: root.width * 0.6 - 44px; height: root.height;
+        text: root.value; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 17px;
+        horizontal-alignment: Sys.rtl ? left : right; vertical-alignment: center; overflow: elide;
+    }
+    if root.on: Icon { x: Sys.rtl ? 16px : root.width - 38px; d: Icons.check; size: 22px; tint: Theme.primary; }
+    if root.more: Icon { x: Sys.rtl ? 14px : root.width - 34px; d: Sys.rtl ? Icons.back : Icons.chevron; size: 20px; tint: Theme.on-surface-variant.with-alpha(0.6); }
+    if root.line: Rectangle { x: Sys.rtl ? 0px : 20px; y: root.height - 1px; width: root.width - 20px; height: 1px; background: Theme.on-surface.with-alpha(0.1); }
     ta := TouchArea { clicked => { root.clicked(); } }
 }
 
+// A page: icon, big title, a line about it; the children between them and
+// the buttons. It comes in from the side it belongs to
+component SetupPage inherits Rectangle {
+    in property <string> icon;
+    in property <color> tile: Theme.primary;
+    in property <string> title;
+    in property <string> text;
+    in property <string> action: @tr("Continue");
+    in property <bool> ready: true;
+    in property <string> later: "";
+    in property <bool> way-back: true;
+    in property <string> back-label: @tr("Back");
+    callback next();
+    callback skip();
+    callback back();
+    // sideways there is no room for the icon
+    property <bool> low: root.height < 720px;
+    out property <length> cw: min(560px, root.width - 48px);
+    out property <length> cx: (root.width - root.cw) / 2;
+    property <length> head: root.low ? 60px : 176px;
+    out property <length> top: root.head + ti.preferred-height + tx.preferred-height + (root.low ? 26px : 44px);
+    out property <length> foot: 78px + (root.later != "" ? 48px : 16px);
+    out property <length> room: root.height - root.top - root.foot - 12px;
+    property <bool> here: false;
+    init => { root.here = true; }
+    opacity: root.here ? 1 : 0;
+    animate opacity { duration: 260ms; }
+    moving := Rectangle {
+        x: root.here ? 0px : (Setup.forward != Sys.rtl ? 56px : -56px); y: 0;
+        width: root.width; height: root.height;
+        animate x { duration: Shell.rotating ? 0ms : 380ms; easing: Theme.ease; }
+        if !root.low: Rectangle {
+            x: (parent.width - 72px) / 2; y: 84px; width: 72px; height: 72px; border-radius: 20px; border-width: 1px; border-color: @linear-gradient(150deg, #ffffffb0 0%, #ffffff24 35%, #ffffff66 100%);
+            background: root.tile;
+            Icon { d: root.icon; size: 42px; tint: #ffffff; }
+        }
+        ti := Text {
+            x: root.cx; y: root.head; width: root.cw;
+            text: root.title; color: Theme.on-surface; font-family: Theme.display; font-size: root.low ? 28px : 34px; font-weight: 700;
+            horizontal-alignment: center; wrap: word-wrap;
+        }
+        tx := Text {
+            x: root.cx + 12px; y: root.head + ti.preferred-height + 10px; width: root.cw - 24px;
+            text: root.text; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 17px;
+            horizontal-alignment: center; wrap: word-wrap;
+        }
+        @children
+    }
+    if root.way-back: Rectangle {
+        x: Sys.rtl ? root.width - self.width - 12px : 12px; y: 30px; width: bt.preferred-width + 44px; height: 44px;
+        opacity: bta.pressed ? 0.45 : 1; animate opacity { duration: bta.pressed ? 60ms : 260ms; easing: ease-out; }
+        accessible-role: button; accessible-label: root.back-label;
+        Icon { x: Sys.rtl ? parent.width - 30px : 4px; d: Sys.rtl ? Icons.fwd : Icons.back; size: 24px; tint: Theme.primary; }
+        bt := Text { x: Sys.rtl ? 12px : 30px; height: parent.height; vertical-alignment: center; text: root.back-label; color: Theme.primary; font-family: Theme.body; font-size: 17px; }
+        bta := TouchArea { clicked => { root.back(); } }
+    }
+    BlueButton {
+        x: (root.width - self.width) / 2; y: root.height - root.foot; width: min(360px, root.cw);
+        label: root.action; enabled: root.ready;
+        clicked => { root.next(); }
+    }
+    if root.later != "": TextButton {
+        x: (root.width - self.width) / 2; y: root.height - root.foot + 58px;
+        label: root.later; clicked => { root.skip(); }
+    }
+}
+
 export component SetupScreen inherits Rectangle {
-    background: Theme.surface;
-    property <[string]> month-names: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    property <[string]> month-long: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-    property <length> dial-w: min(root.width - 48px, 300px);
-    TouchArea { } // blocca i tocchi sotto
+    background: Theme.dark ? #000000 : #f2f2f7;
+    property <[string]> months: [@tr("January"), @tr("February"), @tr("March"), @tr("April"), @tr("May"), @tr("June"), @tr("July"), @tr("August"), @tr("September"), @tr("October"), @tr("November"), @tr("December")];
+    property <color> card: Theme.dark ? #1c1c1e : #ffffff;
+    property <string> wifi-name;
+    property <string> wifi-pass;
+    property <bool> code-open: false;
+    TouchArea { } // nothing under it is touched
 
-    // Indicatore dei passi
-    // welcome, time zone (step 5), date (1), time (2)
-    property <int> dot: Setup.step == 5 ? 1 : Setup.step == 0 ? 0 : Setup.step + 1;
-    if (Setup.step < 4 || Setup.step == 5) && !Setup.editing: HorizontalLayout {
-        y: 40px; height: 8px; alignment: center; spacing: 6px;
-        for i in 4: Rectangle {
-            width: i == root.dot ? 28px : 8px; height: 8px; border-radius: 4px;
-            background: i <= root.dot ? Theme.primary : Theme.container-highest;
-            animate width { duration: Shell.rotating ? 0ms : 300ms; easing: spring(0.35); }
+    function go(to: int, onward: bool) { Setup.forward = onward; Setup.step = to; }
+    function to-zone(onward: bool) { root.go(5, onward); }
+
+    // 0. Hello, in one language after the other
+    if Setup.step == 0: hello := Rectangle {
+        property <[string]> words: ["Hello", "أهلا", "Hola", "Bonjour", "Ciao", "Hallo", "Olá", "Merhaba", "Привет"];
+        property <int> i: 0;
+        property <bool> seen: false;
+        background: @linear-gradient(160deg, #1b2a6b 0%, #5a3fc0 38%, #c6539a 72%, #f39a5b 100%);
+        init => { self.seen = true; }
+        // two soft lights, still: nothing is drawn again but the word
+        Rectangle { x: -parent.width * 0.3; y: -parent.height * 0.15; width: parent.width * 1.1; height: self.width; background: @radial-gradient(circle, #6fb7ff66 0%, #6fb7ff00 70%); }
+        Rectangle { x: parent.width * 0.3; y: parent.height * 0.5; width: parent.width * 1.1; height: self.width; background: @radial-gradient(circle, #ffb08a55 0%, #ffb08a00 70%); }
+        Timer { interval: 2400ms; running: hello.seen; triggered => { hello.seen = false; } }
+        Timer { interval: 520ms; running: !hello.seen; triggered => { hello.i = mod(hello.i + 1, hello.words.length); hello.seen = true; } }
+        Text {
+            y: parent.height * 0.4 - self.height / 2; width: parent.width;
+            text: hello.words[hello.i]; color: #ffffff; font-family: Theme.display; font-weight: 500;
+            font-size: min(112px, parent.width * 0.17); horizontal-alignment: center;
+            opacity: hello.seen ? 1 : 0;
+            animate opacity { duration: 480ms; easing: ease-in-out; }
+        }
+        Text {
+            y: parent.height - 92px; width: parent.width; horizontal-alignment: center;
+            text: @tr("Swipe up or tap to begin"); color: #ffffffd0; font-family: Theme.body; font-size: 17px; font-weight: 500;
+        }
+        Rectangle { x: (parent.width - 140px) / 2; y: parent.height - 14px; width: 140px; height: 5px; border-radius: 2.5px; background: #ffffffe0; }
+        TouchArea { clicked => { root.go(6, true); } }
+    }
+
+    // 6. Language
+    if Setup.step == 6: lang := SetupPage {
+        icon: Icons.globe-f; title: @tr("Language"); text: @tr("Every word changes at once. You can choose another later in Settings.");
+        next => { root.go(7, true); }
+        back => { root.go(0, false); }
+        Rectangle {
+            x: lang.cx; y: lang.top; width: lang.cw; height: min(lang.room, Setup.langs.length * 54px); border-radius: 26px; clip: true; background: root.card;
+            Flickable {
+                viewport-height: Setup.langs.length * 54px;
+                for l[i] in Setup.langs: CardRow {
+                    y: i * 54px; width: lang.cw; label: l; on: i == Setup.lang; line: i < Setup.langs.length - 1;
+                    clicked => { Setup.pick-lang(i); }
+                }
+            }
         }
     }
 
-    // 0. Benvenuto
-    if Setup.step == 0: Rectangle {
-        Rectangle {
-            x: (parent.width - 168px) / 2; y: parent.height * 0.2; width: 168px; height: 168px;
-            border-radius: 56px; background: Theme.primary-container;
-            Text { text: "C"; color: Theme.on-primary-container; font-family: Theme.display; font-size: 96px; font-weight: 700; }
+    // 7. Light, dark, or by the hour
+    if Setup.step == 7: look := SetupPage {
+        icon: Icons.contrast-f; tile: #5e5ce6; title: @tr("Appearance"); text: @tr("Choose how your tablet looks. Auto is light by day and dark at night.");
+        next => { if (Sys.has-wifi) { Settings.wifi-scan(); root.go(8, true); } else { root.to-zone(true); } }
+        back => { root.go(6, false); }
+        for m[i] in [{ t: @tr("Light"), v: 1 }, { t: @tr("Dark"), v: 0 }, { t: @tr("Auto"), v: 2 }]: Rectangle {
+            property <length> w: (look.cw - 48px) / 3;
+            property <length> h: min(self.w * 1.25, look.room - 70px);
+            x: look.cx + i * (self.w + 24px); y: look.top; width: self.w; height: self.h + 66px;
+            opacity: lta.pressed ? 0.7 : 1; animate opacity { duration: lta.pressed ? 60ms : 260ms; easing: ease-out; }
+            // a small home screen
+            Rectangle {
+                y: 0; width: parent.width; height: parent.h; border-radius: 14px; clip: true;
+                border-width: Style.theme-mode == m.v ? 3px : 1px; border-color: Style.theme-mode == m.v ? Theme.primary : Theme.on-surface.with-alpha(0.16);
+                background: m.v == 1 ? #f2f2f7 : #101012;
+                if m.v == 2: Rectangle { x: 0; width: parent.width / 2; background: #f2f2f7; }
+                for k in 9: Rectangle {
+                    property <length> s: parent.width * 0.16;
+                    property <bool> day: m.v == 1 || (m.v == 2 && mod(k, 3) == 0);
+                    x: parent.width * 0.16 + mod(k, 3) * parent.width * 0.26; y: parent.height * 0.16 + floor(k / 3) * parent.width * 0.26;
+                    width: self.s; height: self.s; border-radius: self.s * 0.26;
+                    background: self.day ? #c9ccd6 : #3a3a3e;
+                }
+                Rectangle { x: parent.width * 0.14; y: parent.height - 34px; width: parent.width * 0.72; height: 22px; border-radius: 8px; background: m.v == 1 ? #ffffff : m.v == 2 ? #8e8e93 : #2c2c2e; }
+            }
+            Text { y: parent.h + 8px; width: parent.width; text: m.t; horizontal-alignment: center; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; }
+            Rectangle {
+                x: (parent.width - 24px) / 2; y: parent.h + 36px; width: 24px; height: 24px; border-radius: 12px;
+                background: Style.theme-mode == m.v ? Theme.primary : transparent;
+                border-width: Style.theme-mode == m.v ? 0px : 1.5px; border-color: Theme.on-surface.with-alpha(0.3);
+                if Style.theme-mode == m.v: Icon { d: Icons.check; size: 17px; tint: Theme.on-primary; }
+            }
+            lta := TouchArea { clicked => { Style.set-theme(m.v); } }
         }
-        Text {
-            x: 24px; y: parent.height * 0.2 + 200px; width: parent.width - 48px;
-            text: @tr("Welcome to NOXEN OS");
-            color: Theme.on-surface; font-family: Theme.display; font-size: 32px; font-weight: 500;
-            horizontal-alignment: center; wrap: word-wrap;
-        }
-        Text {
-            x: 32px; y: parent.height * 0.2 + 290px; width: parent.width - 64px;
-            text: @tr("Let's set your time zone, the date and the time. It takes ten seconds.");
-            color: Theme.on-surface-variant; font-family: Theme.body; font-size: 16px;
-            horizontal-alignment: center; wrap: word-wrap;
-        }
-        BigButton { x: (parent.width - self.width) / 2; y: parent.height - 96px; label: @tr("Get started"); clicked => { Setup.step = 5; } }
     }
 
-    // 0b. Time zone: where you are, before the clock (step 5)
-    if Setup.step == 5: Rectangle {
-        Text { x: 24px; y: 72px; text: @tr("Time zone"); color: Theme.on-surface; font-family: Theme.display; font-size: 30px; font-weight: 500; }
-        Text {
-            x: 24px; y: 120px; width: parent.width - 48px;
-            text: @tr("The clock follows it, summer time included.");
-            color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; wrap: word-wrap;
+    // 8. Wi-Fi
+    if Setup.step == 8: net := SetupPage {
+        property <bool> joined: Sys.wifi-connected || (Settings.networks.length > 0 && Settings.networks[0].active);
+        icon: Icons.wifi-f; title: @tr("Choose a Wi-Fi Network"); text: @tr("For the right time by itself, the weather, the Store and updates.");
+        ready: self.joined; later: self.joined ? "" : @tr("Set up without internet");
+        next => { root.to-zone(true); }
+        skip => { root.to-zone(true); }
+        back => { root.go(7, false); }
+        Rectangle {
+            x: net.cx; y: net.top; width: net.cw; height: 54px; border-radius: 26px; background: root.card;
+            Text { x: Sys.rtl ? parent.width - 20px - self.width : 20px; height: parent.height; vertical-alignment: center; text: @tr("Wi-Fi"); color: Theme.on-surface; font-family: Theme.body; font-size: 17px; }
+            if Settings.wifi-busy: NOXENLoader { x: Sys.rtl ? 84px : parent.width - 108px; size: 22px; }
+            Switch { x: Sys.rtl ? 14px : parent.width - 66px; on: Sys.wifi-on; toggled(v) => { Sys.toggle("wifi"); if (v) { Settings.wifi-scan(); } } }
+        }
+        Text { x: net.cx + 20px; y: net.top + 60px; width: net.cw - 40px; height: 24px; text: Settings.wifi-msg; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; horizontal-alignment: Sys.rtl ? right : left; overflow: elide; }
+        if Sys.wifi-on: Rectangle {
+            x: net.cx; y: net.top + 90px; width: net.cw; height: max(0px, min(net.room - 90px, Settings.networks.length * 54px)); border-radius: 26px; clip: true; background: root.card;
+            Flickable {
+                viewport-height: Settings.networks.length * 54px;
+                for n[i] in Settings.networks: Rectangle {
+                    y: i * 54px; width: net.cw; height: 54px;
+                    CardRow {
+                        width: net.cw; label: n.ssid; on: n.active; line: i < Settings.networks.length - 1;
+                        clicked => {
+                            if (!n.active && n.secure) { root.wifi-pass = ""; root.wifi-name = n.ssid; }
+                            else if (!n.active) { Settings.wifi-connect(n.ssid, ""); }
+                        }
+                    }
+                    Icon { x: Sys.rtl ? 50px : parent.width - 72px; d: n.signal > 70 ? Icons.wifi-4 : n.signal > 50 ? Icons.wifi-3 : n.signal > 30 ? Icons.wifi-2 : Icons.wifi-1; size: 20px; tint: Theme.on-surface; }
+                    if n.secure: Icon { x: Sys.rtl ? 80px : parent.width - 98px; d: Icons.lock-f; size: 16px; tint: Theme.on-surface-variant; }
+                }
+            }
+        }
+    }
+
+    // 5. Time zone
+    if Setup.step == 5: zone := SetupPage {
+        icon: Icons.world-f; tile: #30b0c7; title: @tr("Time Zone"); text: @tr("Summer time is followed by itself.");
+        next => { Setup.now(); root.go(1, true); }
+        back => { if (Sys.has-wifi) { root.go(8, false); } else { root.go(7, false); } }
+        Rectangle {
+            x: zone.cx; y: zone.top; width: zone.cw; height: 54px; border-radius: 26px; clip: true; background: root.card;
+            CardRow {
+                label: @tr("City"); value: Clock.local-city != "" ? Clock.local-city : Settings.timezone; more: true; line: false;
+                clicked => { Clock.city-mode = 2; Clock.city-search(""); Clock.city-picking = true; }
+            }
+        }
+        Text { x: zone.cx + 20px; y: zone.top + 64px; width: zone.cw - 40px; text: Settings.timezone; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; horizontal-alignment: Sys.rtl ? right : left; }
+    }
+
+    // 1. Date and time, on wheels
+    if Setup.step == 1: when := SetupPage {
+        icon: Icons.clock-f; tile: #ff9500; title: @tr("Date and Time");
+        text: Setup.editing || !Sys.wifi-connected ? @tr("Turn the wheels until they are right.") : @tr("The internet keeps them right. Change them only if they are wrong.");
+        action: Setup.editing ? @tr("Set") : @tr("Continue");
+        back-label: Setup.editing ? @tr("Cancel") : @tr("Back");
+        next => {
+            Setup.day = min(Setup.day, Setup.days);
+            if (Setup.editing) { Setup.finish(); } else { root.go(9, true); }
+        }
+        back => { if (Setup.editing) { Setup.show = false; Setup.editing = false; } else { root.go(5, false); } }
+        property <length> wh: min(210px, (when.room - 16px) / (when.side ? 1 : 2));
+        // sideways: the two next to each other
+        property <bool> side: root.width > root.height;
+        property <length> bw: when.side ? min(root.width - 48px, 860px) : when.cw;
+        property <length> bx: (root.width - when.bw) / 2;
+        Rectangle {
+            x: when.bx; y: when.top; width: when.side ? when.bw * 0.6 : when.bw; height: when.wh; border-radius: 26px; background: root.card;
+            Rectangle { x: 10px; width: parent.width - 20px; height: 38px; border-radius: 19px; background: Theme.on-surface.with-alpha(0.08); }
+            Wheel { x: parent.width * 0.04; width: parent.width * 0.2; height: parent.height; count: Setup.days; from: 1; selected: Setup.day - 1; turned(v) => { Setup.day = v + 1; Setup.touched = true; } }
+            Wheel { x: parent.width * 0.25; width: parent.width * 0.42; height: parent.height; count: 12; names: root.months; selected: Setup.month - 1; turned(v) => { Setup.month = v + 1; Setup.touched = true; Setup.month-changed(Setup.year, Setup.month); } }
+            Wheel { x: parent.width * 0.68; width: parent.width * 0.28; height: parent.height; count: 76; from: 2024; selected: Setup.year - 2024; turned(v) => { Setup.year = v + 2024; Setup.touched = true; Setup.month-changed(Setup.year, Setup.month); } }
         }
         Rectangle {
-            x: 24px; y: 176px; width: parent.width - 48px; height: 88px; border-radius: 28px;
-            background: zt.pressed ? Theme.container-highest : Theme.container-high;
-            Icon { x: 22px; d: Icons.world-f; size: 28px; tint: Theme.primary; }
+            x: when.side ? when.bx + when.bw * 0.6 + 16px : when.bx; y: when.side ? when.top : when.top + when.wh + 16px;
+            width: when.side ? when.bw * 0.4 - 16px : when.bw; height: when.wh; border-radius: 26px; background: root.card;
+            Rectangle { x: 10px; width: parent.width - 20px; height: 38px; border-radius: 19px; background: Theme.on-surface.with-alpha(0.08); }
+            Text { text: ":"; color: Theme.on-surface; font-family: Theme.body; font-size: 23px; font-weight: 600; }
+            Wheel { x: parent.width / 2 - 110px; width: 90px; height: parent.height; count: 24; pad: true; selected: Setup.hour; turned(v) => { Setup.hour = v; Setup.touched = true; } }
+            Wheel { x: parent.width / 2 + 20px; width: 90px; height: parent.height; count: 60; pad: true; selected: Setup.minute; turned(v) => { Setup.minute = v; Setup.touched = true; } }
+        }
+    }
+
+    // 9. The passcode
+    if Setup.step == 9: SetupPage {
+        icon: Icons.lock-f; tile: #34c759; title: @tr("Create a Passcode"); text: Sys.lock-type == 0 ? @tr("4 to 8 digits. It locks the screen and protects your saved passwords and private files.") : @tr("Your tablet has a passcode.");
+        action: Sys.lock-type == 0 ? @tr("Create a passcode") : @tr("Continue");
+        later: Sys.lock-type == 0 ? @tr("Set up later") : "";
+        next => { if (Sys.lock-type == 0) { root.code-open = true; } else { root.go(11, true); } }
+        skip => { root.go(11, true); }
+        back => { root.go(1, false); }
+    }
+
+    // 11. Privacy
+    if Setup.step == 11: priv := SetupPage {
+        icon: Icons.privacy-f; tile: #007aff; title: @tr("Data and Privacy");
+        text: @tr("There is no NOXEN account and no usage report. What you write and save stays on this tablet.");
+        next => { root.go(12, true); }
+        back => { root.go(9, false); }
+        Text {
+            x: priv.cx + 12px; y: priv.top + 6px; width: priv.cw - 24px;
+            text: @tr("Apps that need the internet, such as Weather, Browser, Mail and the Store, talk to their own services when you use them. Settings, Security shows which app used the camera and the microphone.");
+            color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; horizontal-alignment: center; wrap: word-wrap;
+        }
+    }
+
+    // 12. The three moves worth knowing
+    if Setup.step == 12: moves := SetupPage {
+        icon: Icons.gesture-f; tile: #af52de; title: @tr("Getting Around"); text: "";
+        next => { root.go(10, true); }
+        back => { root.go(11, false); }
+        for g[i] in [
+            { d: Icons.home-f, t: @tr("Go home"), s: @tr("Swipe up from the bottom edge") },
+            { d: Icons.tabs-f, t: @tr("See your open apps"), s: @tr("Swipe up further from the bottom edge") },
+            { d: Icons.back, t: @tr("Go back"), s: @tr("Swipe in from the left or right edge") },
+            { d: Icons.tune, t: @tr("Control Center"), s: @tr("Swipe down from the top edge") }]: Rectangle {
+            x: moves.cx + 20px; y: moves.top + i * min(84px, moves.room / 4); width: moves.cw - 40px; height: 64px;
+            Icon { x: Sys.rtl ? parent.width - 40px : 0px; d: g.d; size: 36px; tint: Theme.primary; }
             VerticalLayout {
-                x: 66px; width: parent.width - 120px; alignment: center; spacing: 2px;
-                Text { text: Clock.local-city != "" ? Clock.local-city : Settings.timezone; color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 500; overflow: elide; }
-                Text { text: Settings.timezone; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
+                x: Sys.rtl ? 0px : 60px; width: parent.width - 60px; height: parent.height; alignment: center; spacing: 3px;
+                Text { text: g.t; color: Theme.on-surface; font-family: Theme.body; font-size: 17px; font-weight: 600; horizontal-alignment: Sys.rtl ? right : left; }
+                Text { text: g.s; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; horizontal-alignment: Sys.rtl ? right : left; wrap: word-wrap; }
             }
-            Icon { x: parent.width - 40px; d: Icons.chevron; size: 22px; tint: Theme.on-surface-variant; }
-            zt := TouchArea { clicked => { Clock.city-mode = 2; Clock.city-search(""); Clock.city-picking = true; } }
         }
-        BigButton { x: 24px; y: parent.height - 96px; label: @tr("Back"); solid: false; clicked => { Setup.step = 0; } }
-        BigButton { x: parent.width - self.width - 24px; y: parent.height - 96px; label: @tr("Next"); clicked => { Setup.step = 1; } }
     }
 
-    // 1. Date: Material date picker (month arrows, day grid, tap the year for the year list)
-    if Setup.step == 1: dstep := Rectangle {
-        property <length> cell: (self.width - 48px) / 7;
-        property <bool> years: false;
-        Text { x: 24px; y: 72px; text: @tr("Date"); color: Theme.on-surface; font-family: Theme.display; font-size: 30px; font-weight: 500; }
+    // 10. Welcome, and 4 while the home gets ready under it
+    if Setup.step == 10 || Setup.step == 4: bye := Rectangle {
+        property <bool> here: false;
+        init => { self.here = true; }
+        opacity: self.here ? 1 : 0;
+        animate opacity { duration: 420ms; }
+        background: @linear-gradient(160deg, #1b2a6b 0%, #5a3fc0 38%, #c6539a 72%, #f39a5b 100%);
+        NoxenMark { x: (parent.width - self.width) / 2; y: parent.height * 0.3 - 60px; width: 120px; height: 120px; ink: #ffffff; }
         Text {
-            x: 24px; y: 112px;
-            text: root.month-long[Setup.month - 1] + " " + Setup.day + ", " + Setup.year;
-            color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px;
+            x: 24px; y: parent.height * 0.3 + 92px; width: parent.width - 48px;
+            text: @tr("Welcome to NOXEN OS"); color: #ffffff; font-family: Theme.display; font-size: 40px; font-weight: 700; horizontal-alignment: center; wrap: word-wrap;
         }
-        // month + year header: tap opens the years
+        if Setup.step == 4: NOXENLoader { x: (parent.width - 32px) / 2; y: parent.height - 120px; size: 32px; tint: #ffffff; }
+        if Setup.step == 10: Rectangle {
+            x: (parent.width - self.width) / 2; y: parent.height - 120px; width: min(360px, parent.width - 48px); height: 52px; border-radius: 26px;
+            background: #ffffff; opacity: gs.pressed ? 0.7 : 1; animate opacity { duration: gs.pressed ? 60ms : 260ms; easing: ease-out; }
+            accessible-role: button; accessible-label: @tr("Get started");
+            Text { text: @tr("Get started"); color: #1c1c1e; font-family: Theme.body; font-size: 17px; font-weight: 600; }
+            gs := TouchArea { clicked => { Setup.finish(); } }
+        }
+    }
+
+    // the password of a network: a card over the page
+    if root.wifi-name != "": Rectangle {
+        background: #00000066;
+        TouchArea { }
         Rectangle {
-            x: 16px; y: 146px; width: yl.preferred-width + 52px; height: 44px; border-radius: 22px;
-            background: ya.pressed ? Theme.container-highest : transparent;
-            yl := Text { x: 12px; text: root.month-long[Setup.month - 1] + " " + Setup.year; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 600; }
-            Icon { x: yl.preferred-width + 18px; d: dstep.years ? Icons.expand-less : Icons.expand-more; size: 22px; tint: Theme.on-surface-variant; }
-            ya := TouchArea { clicked => { dstep.years = !dstep.years; } }
-        }
-        if !dstep.years: Rectangle {
-            x: parent.width - 112px; y: 146px; width: 44px; height: 44px; border-radius: 22px;
-            background: pa.pressed ? Theme.container-highest : transparent;
-            Icon { d: Icons.back; size: 22px; tint: Theme.on-surface; }
-            pa := TouchArea { clicked => {
-                if (Setup.month == 1) { Setup.month = 12; Setup.year = max(2024, Setup.year - 1); } else { Setup.month = Setup.month - 1; }
-                Setup.month-changed(Setup.year, Setup.month);
-            } }
-        }
-        if !dstep.years: Rectangle {
-            x: parent.width - 60px; y: 146px; width: 44px; height: 44px; border-radius: 22px;
-            background: na.pressed ? Theme.container-highest : transparent;
-            Icon { d: Icons.fwd; size: 22px; tint: Theme.on-surface; }
-            na := TouchArea { clicked => {
-                if (Setup.month == 12) { Setup.month = 1; Setup.year = min(2099, Setup.year + 1); } else { Setup.month = Setup.month + 1; }
-                Setup.month-changed(Setup.year, Setup.month);
-            } }
-        }
-        if !dstep.years: Rectangle {
-            for d[i] in [@tr("Monday" => "M"), @tr("Tuesday" => "T"), @tr("Wednesday" => "W"), @tr("Thursday" => "T"), @tr("Friday" => "F"), @tr("Saturday" => "S"), @tr("Sunday" => "S")]: Text {
-                x: 24px + i * dstep.cell; y: 204px; width: dstep.cell; text: d;
-                color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; font-weight: 600; horizontal-alignment: center;
+            x: (parent.width - self.width) / 2; y: max(40px, parent.height * 0.16); width: min(480px, parent.width - 32px); height: 178px; border-radius: 34px;
+            background: Theme.dark ? #2c2c2e : #f2f2f7;
+            TextButton { x: Sys.rtl ? parent.width - self.width : 0px; y: 4px; label: @tr("Cancel"); clicked => { root.wifi-name = ""; } }
+            TextButton {
+                x: Sys.rtl ? 0px : parent.width - self.width; y: 4px; label: @tr("Join"); opacity: root.wifi-pass.character-count >= 8 ? 1 : 0.4;
+                clicked => { if (root.wifi-pass.character-count >= 8) { Settings.wifi-connect(root.wifi-name, root.wifi-pass); root.wifi-name = ""; root.wifi-pass = ""; } }
             }
-            for k[i] in Setup.days: Rectangle {
-                property <int> pos: i + Setup.first-dow;
-                x: 24px + mod(pos, 7) * dstep.cell + (dstep.cell - 44px) / 2;
-                y: 230px + floor(pos / 7) * 50px;
-                width: 44px; height: 44px;
-                border-radius: 22px;
-                background: i + 1 == Setup.day ? Theme.primary : (dta.pressed ? Theme.container-highest : transparent);
-                animate background { duration: 150ms; }
-                Text { text: i + 1; color: i + 1 == Setup.day ? Theme.on-primary : Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 500; }
-                dta := TouchArea { clicked => { Setup.day = i + 1; } }
+            Text { x: 100px; y: 4px; width: parent.width - 200px; height: 44px; text: @tr("Enter Password"); color: Theme.on-surface; font-family: Theme.body; font-size: 17px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+            Text { x: 20px; y: 54px; width: parent.width - 40px; text: root.wifi-name; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; horizontal-alignment: center; overflow: elide; }
+            pf := Field {
+                x: 16px; y: 92px; width: parent.width - 32px; placeholder: @tr("Password"); kind: InputType.password; text <=> root.wifi-pass;
+                init => { self.focus-it(); }
             }
         }
-        // years: a grid, scroll to find yours
-        if dstep.years: Flickable {
-            x: 16px; y: 200px; width: parent.width - 32px; height: parent.height - 320px;
-            content-height: 26 * 56px / 3 + 60px;
-            for yv[i] in 26: Rectangle {
-                x: mod(i, 3) * (parent.width / 3) + 8px; y: floor(i / 3) * 56px + 4px;
-                width: parent.width / 3 - 16px; height: 44px; border-radius: 22px;
-                background: 2024 + i == Setup.year ? Theme.primary : (yy.pressed ? Theme.container-highest : transparent);
-                Text { text: 2024 + i; color: 2024 + i == Setup.year ? Theme.on-primary : Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 500; }
-                yy := TouchArea { clicked => { Setup.year = 2024 + i; Setup.month-changed(Setup.year, Setup.month); dstep.years = false; } }
-            }
-        }
-        BigButton { x: 24px; y: parent.height - 96px; label: Setup.editing ? @tr("Cancel") : @tr("Back"); solid: false; clicked => { if (Setup.editing) { Setup.show = false; Setup.editing = false; } else { Setup.step = 5; } } }
-        BigButton { x: parent.width - self.width - 24px; y: parent.height - 96px; label: Setup.editing ? @tr("Done") : @tr("Next"); clicked => { Setup.day = min(Setup.day, Setup.days); if (Setup.editing) { Setup.finish(); } else { Setup.step = 2; } } }
     }
 
-    // 2. Time: the Clock app's circular picker (24 hours on two rings, then minutes)
-    if Setup.step == 2: Rectangle {
-        Text { x: 24px; y: parent.width > parent.height ? 30px : 72px; text: @tr("Time"); color: Theme.on-surface; font-family: Theme.display; font-size: 30px; font-weight: 500; }
-        TimePicker {
-            // landscape: between the title and the buttons, digits beside the dial
-            x: 16px; y: parent.width > parent.height ? 76px : 120px; width: parent.width - 32px;
-            height: parent.width > parent.height ? parent.height - 76px - 104px : 420px;
-            hour <=> Setup.hour;
-            minute <=> Setup.minute;
-            show-buttons: false;
-        }
-        BigButton { x: 24px; y: parent.height - 96px; label: Setup.editing ? @tr("Cancel") : @tr("Back"); solid: false; clicked => { if (Setup.editing) { Setup.show = false; Setup.editing = false; } else { Setup.step = 1; } } }
-        BigButton { x: parent.width - self.width - 24px; y: parent.height - 96px; label: @tr("Done"); clicked => { Setup.finish(); } }
-    }
-
-    // 4. Pronto: forme che pulsano e ruotano mentre la home si prepara sotto
-    if Setup.step == 4: Rectangle {
-        property <float> t: mod(animation-tick() / 1ms, 1600) / 1600;
-        opacity: 1;
-        for i in 3: Rectangle {
-            property <float> ph: mod(parent.t + i / 3, 1);
-            x: (parent.width - self.width) / 2;
-            width: 72px + ph * 120px; height: self.width;
-            y: parent.height / 2 - 60px - self.height / 2;
-            border-radius: self.width * (0.30 + 0.2 * (1 - ph));
-            background: Theme.primary.with-alpha(0.55 * (1 - ph));
-        }
-        Rectangle {
-            x: (parent.width - 72px) / 2; y: parent.height / 2 - 96px;
-            width: 72px; height: 72px; border-radius: 24px;
-            background: Theme.primary;
-            Text { text: "C"; color: Theme.on-primary; font-family: Theme.display; font-size: 40px; font-weight: 700; }
-        }
-        Text {
-            x: 24px; y: parent.height / 2 + 40px; width: parent.width - 48px;
-            text: @tr("Getting things ready");
-            color: Theme.on-surface; font-family: Theme.display; font-size: 24px; font-weight: 500; horizontal-alignment: center;
-        }
-        Text {
-            x: 24px; y: parent.height / 2 + 76px; width: parent.width - 48px;
-            text: @tr("Your home is almost here");
-            color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; horizontal-alignment: center;
-        }
+    // typed twice, over everything
+    LockAuth {
+        width: root.width; height: root.height;
+        kind: 1; set-mode: true;
+        shown <=> root.code-open;
+        done(code) => { Settings.lock-set(1, code); root.code-open = false; root.go(11, true); }
     }
 }

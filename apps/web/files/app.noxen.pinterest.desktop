@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Pinterest
+Comment=Ideas to keep
+Exec=/usr/bin/noxen-app pinterest
+Icon=/usr/share/noxen/apps/pinterest.png
+StartupWMClass=app.noxen.pinterest
+Categories=Network;
+Terminal=false

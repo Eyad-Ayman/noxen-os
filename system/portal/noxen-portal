@@ -11,6 +11,7 @@ import json
 import os
 import socket
 import threading
+import time
 import urllib.parse
 
 from gi.repository import Gio, GLib
@@ -173,7 +174,21 @@ def handle(method, params, invocation):
     return (2, {})
 
 
+# D-Bus starts this program when an app asks: after two minutes with nothing
+# to do it leaves (20 MB)
+waiting = 0
+last = 0.0
+
+
+def idle_check():
+    if not inhibits and waiting == 0 and time.monotonic() - last > 120:
+        loop.quit()
+    return True
+
+
 def on_call(conn, sender, path, iface, method, params, invocation):
+    global waiting, last
+    last = time.monotonic()
     if iface == "org.freedesktop.impl.portal.Inhibit":
         on_inhibit(conn, method, params, invocation)
         return
@@ -184,8 +199,17 @@ def on_call(conn, sender, path, iface, method, params, invocation):
         except Exception as e:  # never leave the app waiting
             print("noxen-portal:", e)
             code, res = 2, {}
-        GLib.idle_add(lambda: invocation.return_value(GLib.Variant("(ua{sv})", (code, res))) and False)
+        GLib.idle_add(answer, invocation, code, res)
+    waiting += 1
     threading.Thread(target=run, daemon=True).start()
+
+
+def answer(invocation, code, res):
+    global waiting, last
+    invocation.return_value(GLib.Variant("(ua{sv})", (code, res)))
+    waiting -= 1
+    last = time.monotonic()
+    return False
 
 
 def on_bus(conn, name):
@@ -197,4 +221,6 @@ def on_bus(conn, name):
 
 Gio.bus_own_name(Gio.BusType.SESSION, BUS, Gio.BusNameOwnerFlags.NONE, on_bus, None, lambda *a: loop.quit())
 loop = GLib.MainLoop()
+last = time.monotonic()
+GLib.timeout_add_seconds(30, idle_check)
 loop.run()

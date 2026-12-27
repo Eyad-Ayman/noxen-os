@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Telegram
+Comment=Chats and channels
+Exec=/usr/bin/noxen-app telegram
+Icon=/usr/share/noxen/apps/telegram.png
+StartupWMClass=app.noxen.telegram
+Categories=Network;
+Terminal=false

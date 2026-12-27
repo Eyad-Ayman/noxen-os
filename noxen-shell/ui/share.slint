@@ -8,16 +8,16 @@ import { Icon, BottomSheet, AppIcon } from "components.slint";
 export component ShareSheet inherits Rectangle {
     property <bool> land: root.width > root.height;
     property <int> cols: root.land ? 6 : 4;
-    property <length> cw: (root.width - 32px) / root.cols;
+    property <length> cw: (min(root.width, 620px) - 32px) / root.cols;
     property <int> rows: ceil(ShareG.targets.length / root.cols);
     BottomSheet {
-        width: root.width; height: root.height;
+        width: min(root.width, 620px); height: root.height;
         open: ShareG.open;
         sheet-height: 196px + root.rows * 100px;
         closed => { ShareG.open = false; }
         Text {
             x: 24px; y: 22px; width: parent.width - 48px;
-            text: @tr("Share"); color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 500;
+            text: @tr("Share"); color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 700;
         }
         // what goes out, and Copy
         Rectangle {
@@ -30,7 +30,7 @@ export component ShareSheet inherits Rectangle {
             }
             Rectangle {
                 x: parent.width - 60px; y: 12px; width: 48px; height: 48px; border-radius: 24px;
-                background: cp.pressed ? Theme.state-pressed : transparent;
+                background: cp.pressed ? Theme.state-pressed : transparent; animate background { duration: cp.pressed ? 0ms : 240ms; easing: ease-out; }
                 Icon { d: Icons.copy; size: 22px; tint: Theme.on-surface-variant; }
                 cp := TouchArea { clicked => { ShareG.copy(); } }
             }

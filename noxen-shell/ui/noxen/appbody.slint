@@ -20,6 +20,9 @@ import { StatusBar, NOXENLoader, Icon } from "../components.slint";
 import { Wm, WinItem } from "wm.slint";
 import { WindowsApp } from "windows.slint";
 import { CastApp } from "cast.slint";
+import { StudioApp } from "studio.slint";
+import { PhotosApp } from "photos.slint";
+import { TubeApp } from "../tube.slint";
 
 // An outside app's picture in a window, and the touches back to it
 export component WlSurface inherits Rectangle {
@@ -99,6 +102,9 @@ export component AppBody inherits Rectangle {
     if !root.win.wl && root.app == "calculator": CalculatorApp { }
     if !root.win.wl && root.app == "windows": WindowsApp { }
     if !root.win.wl && root.app == "cast": CastApp { }
+    if !root.win.wl && root.app == "studio": StudioApp { }
+    if !root.win.wl && root.app == "photos": PhotosApp { }
+    if !root.win.wl && root.app == "tube": TubeApp { }
     if !root.win.wl && root.app == "maps": Rectangle {
         MapsApp { }
         StatusBar { y: 0; width: parent.width; }

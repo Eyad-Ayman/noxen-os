@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering::Relaxed};
 use std::time::UNIX_EPOCH;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -74,7 +75,7 @@ pub fn kind_of(name: &str, is_dir: bool) -> Kind {
         "mp3" | "ogg" | "oga" | "opus" | "flac" | "wav" | "m4a" | "aac" | "wma" => Kind::Audio,
         "pdf" => Kind::Pdf,
         "docx" | "odt" => Kind::Doc,
-        "apk" => Kind::Apk,
+        "apk" | "xapk" | "apks" | "apkm" => Kind::Apk,
         _ => Kind::Other,
     }
 }
@@ -154,15 +155,25 @@ pub fn mkdir(dir: &Path, name: &str) -> bool {
     valid_name(name) && allowed(dir) && !protected(dir) && fs::create_dir(dir.join(name.trim())).is_ok()
 }
 
+/// Files may delete it: in the user's folders, not hidden, not the home
+pub fn removable(p: &Path) -> bool {
+    allowed(p) && !protected(p) && p.canonicalize().ok() != home().canonicalize().ok()
+}
+
+/// For the history of what Files did
+pub fn note_removed(p: &Path) {
+    crate::flow::file_done("Deleted", p);
+}
+
 pub fn remove(p: &Path) -> bool {
-    if !allowed(p) || protected(p) || p.canonicalize().ok() == home().canonicalize().ok() {
+    if !removable(p) {
         return false;
     }
-    if p.is_dir() {
-        fs::remove_dir_all(p).is_ok()
-    } else {
-        fs::remove_file(p).is_ok()
+    let ok = if p.is_dir() { fs::remove_dir_all(p).is_ok() } else { fs::remove_file(p).is_ok() };
+    if ok {
+        note_removed(p);
     }
+    ok
 }
 
 /// A free name in `dir` for `name`: "a.txt", then "a (2).txt", "a (3).txt"...
@@ -176,6 +187,79 @@ pub fn free_name(dir: &Path, name: &str) -> PathBuf {
         _ => (name.to_string(), String::new()),
     };
     (2..10_000).map(|i| dir.join(format!("{stem} ({i}){ext}"))).find(|p| !p.exists()).unwrap_or(first)
+}
+
+/// Every file of `a` is in `b` with the same bytes
+fn same_tree(a: &Path, b: &Path) -> bool {
+    let (Ok(x), Ok(y)) = (fs::symlink_metadata(a), fs::symlink_metadata(b)) else { return false };
+    if x.is_dir() {
+        let Ok(list) = fs::read_dir(a) else { return false };
+        return y.is_dir() && list.into_iter().all(|e| e.is_ok_and(|e| same_tree(&e.path(), &b.join(e.file_name()))));
+    }
+    if x.file_type().is_symlink() {
+        return fs::read_link(a).ok() == fs::read_link(b).ok();
+    }
+    y.is_file() && x.len() == y.len() && crate::extra::same(a, b)
+}
+
+// The copy that runs: how much of how much, and whether it waits
+static ALL: AtomicU64 = AtomicU64::new(0);
+static DONE: AtomicU64 = AtomicU64::new(0);
+static HOLD: AtomicU8 = AtomicU8::new(0);
+
+/// 0 go on, 1 wait, 2 give up
+pub fn hold(n: u8) {
+    HOLD.store(n, Relaxed);
+}
+
+/// As long as this lives a copy is counted
+pub struct Counting;
+
+impl Drop for Counting {
+    fn drop(&mut self) {
+        ALL.store(0, Relaxed);
+        HOLD.store(0, Relaxed);
+    }
+}
+
+pub fn counting(items: &[PathBuf]) -> Counting {
+    fn weigh(p: &Path) -> u64 {
+        match fs::symlink_metadata(p) {
+            Ok(m) if m.is_dir() => fs::read_dir(p).map(|d| d.flatten().map(|e| weigh(&e.path())).sum()).unwrap_or(0),
+            Ok(m) => m.len(),
+            Err(_) => 0,
+        }
+    }
+    HOLD.store(0, Relaxed);
+    DONE.store(0, Relaxed);
+    ALL.store(items.iter().map(|p| weigh(p)).sum(), Relaxed);
+    Counting
+}
+
+/// The part that is done, and in words. None: nothing is counted
+pub fn copied() -> Option<(f32, String)> {
+    let (a, d) = (ALL.load(Relaxed), DONE.load(Relaxed));
+    (a > 0).then(|| ((d as f64 / a as f64).min(1.0) as f32, format!("{} / {}", human_size(d.min(a)), human_size(a))))
+}
+
+/// In pieces, so it can wait between two of them
+fn copy_file(src: &Path, dst: &Path) -> std::io::Result<()> {
+    use std::io::Read;
+    let mut a = fs::File::open(src)?;
+    let mut b = fs::File::create(dst)?;
+    loop {
+        while HOLD.load(Relaxed) == 1 {
+            std::thread::sleep(std::time::Duration::from_millis(120));
+        }
+        if HOLD.load(Relaxed) == 2 {
+            return Err(std::io::Error::other("stopped"));
+        }
+        let n = std::io::copy(&mut (&mut a).take(4 << 20), &mut b)?;
+        DONE.fetch_add(n, Relaxed);
+        if n == 0 {
+            return b.set_permissions(a.metadata()?.permissions());
+        }
+    }
 }
 
 fn copy_tree(src: &Path, dst: &Path) -> std::io::Result<()> {
@@ -197,8 +281,14 @@ fn copy_tree(src: &Path, dst: &Path) -> std::io::Result<()> {
             fs::copy(src, dst).map(|_| ())
         }
     } else {
-        fs::copy(src, dst).map(|_| ())
+        copy_file(src, dst)
     }
+}
+
+/// Tags and favourites follow the file. They live on the interface's thread
+fn keep_marks(from: &Path, to: &Path) {
+    let (from, to) = (from.to_path_buf(), to.to_path_buf());
+    let _ = slint::invoke_from_event_loop(move || crate::filetools::moved(&from, &to));
 }
 
 /// Copy (or move, `cut`) `src` into the folder `dir`, under a free name.
@@ -221,17 +311,28 @@ pub fn transfer(src: &Path, dir: &Path, cut: bool) -> Result<PathBuf, String> {
     let dst = free_name(dir, &name);
     if cut {
         if fs::rename(src, &dst).is_ok() {
+            crate::flow::file_done("Moved", &dst);
+            keep_marks(src, &dst);
             return Ok(dst);
         }
         // another disk (SD card): copy, then remove the original
-        copy_tree(src, &dst).map_err(|e| format!("{name}: {e}"))?;
+        if let Err(e) = copy_tree(src, &dst) {
+            let _ = if dst.is_dir() { fs::remove_dir_all(&dst) } else { fs::remove_file(&dst) };
+            return Err(format!("{name}: {e}"));
+        }
+        if !same_tree(src, &dst) {
+            return Err(format!("{name}: the copy is not the same, the original stays"));
+        }
         if src.is_dir() { fs::remove_dir_all(src) } else { fs::remove_file(src) }.map_err(|e| format!("{name}: {e}"))?;
+        crate::flow::file_done("Moved", &dst);
+        keep_marks(src, &dst);
         return Ok(dst);
     }
     if let Err(e) = copy_tree(src, &dst) {
         let _ = if dst.is_dir() { fs::remove_dir_all(&dst) } else { fs::remove_file(&dst) };
         return Err(format!("{name}: {e}"));
     }
+    crate::flow::file_done("Copied", &dst);
     Ok(dst)
 }
 
@@ -254,6 +355,8 @@ pub fn rename(p: &Path, new_name: &str) -> Result<PathBuf, String> {
         return Err(format!("{} already exists", new_name.trim()));
     }
     fs::rename(p, &dst).map_err(|e| e.to_string())?;
+    crate::flow::file_done("Renamed", &dst);
+    keep_marks(p, &dst);
     Ok(dst)
 }
 
@@ -411,6 +514,17 @@ mod tests {
         assert!(!valid_name("../x"));
         assert!(!valid_name("  "));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_copy_waits_and_gives_up() {
+        let d = std::env::temp_dir().join(format!("noxen-hold-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let (a, b) = (d.join("a"), d.join("b"));
+        fs::write(&a, vec![7u8; 9 << 20]).unwrap();
+        copy_file(&a, &b).unwrap();
+        assert_eq!(fs::read(&b).unwrap(), fs::read(&a).unwrap());
+        fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

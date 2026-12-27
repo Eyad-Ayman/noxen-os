@@ -10,12 +10,12 @@
 // nothing happens.
 
 import { Theme } from "../theme.slint";
-import { Sys, Shell, Style, AppEntry, Settings } from "../data.slint";
+import { Sys, Shell, Style, AppEntry, Settings, Plus } from "../data.slint";
 import { Icon, Icons, AppIcon, NoxenMark } from "../components.slint";
 import { Wallpaper } from "../screens.slint";
 import { Glass } from "home.slint";
 import { AppBody } from "appbody.slint";
-import { Wm, Perf, NoxIcons, WinItem } from "wm.slint";
+import { Wm, Perf, NoxIcons, WinItem, Nx } from "wm.slint";
 
 // the three round buttons of a window: close, minimise, zoom
 component Light inherits Rectangle {
@@ -23,7 +23,7 @@ component Light inherits Rectangle {
     in property <string> glyph;
     in property <bool> show-glyph;
     callback tap();
-    width: 13px; height: 13px; border-radius: 6.5px;
+    width: 14px; height: 14px; border-radius: 7px;
     background: root.tint;
     border-width: 0.5px; border-color: #00000033;
     if root.show-glyph: Path {
@@ -31,7 +31,8 @@ component Light inherits Rectangle {
         commands: root.glyph;
         stroke: #000000a0; stroke-width: 1.3px; stroke-line-cap: round; fill: transparent;
     }
-    TouchArea { clicked => { root.tap(); } }
+    // never into the next one: they are 8px apart
+    TouchArea { x: -min(4px, Theme.touch-pad); y: -Theme.touch-pad; width: root.width + 2 * min(4px, Theme.touch-pad); height: root.height + 2 * Theme.touch-pad; clicked => { root.tap(); } }
 }
 
 // One window on the desktop
@@ -54,7 +55,7 @@ component WinFrame inherits Rectangle {
     property <length> by: root.win.max ? 0px : root.win.y;
     property <length> bw: root.win.max ? root.aw : root.win.w;
     property <length> bh: root.win.max ? root.ah : root.win.h;
-    property <length> radius: root.win.max ? 0px : 14px;
+    property <length> radius: root.win.max ? 0px : 20px;
     // zoom and snap glide (only then: a window that is dragged follows the
     // finger with no delay)
     property <bool> glide: false;
@@ -63,14 +64,14 @@ component WinFrame inherits Rectangle {
     // opening: grows in from 92 %; minimising: shrinks and drops into the Dock
     property <float> shown: 0;
     init => { root.shown = 1; }
-    animate shown { duration: Theme.calm ? 140ms : 220ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1); }
+    animate shown { duration: Nx.win-anim == 3 ? 0ms : Theme.calm ? 140ms : 220ms; easing: cubic-bezier(0.2, 0.9, 0.25, 1); }
     property <float> mint: root.win.min ? 1 : 0;
-    animate mint { duration: Theme.calm ? 160ms : 280ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
+    animate mint { duration: Nx.win-anim == 3 ? 0ms : Theme.calm ? 160ms : 280ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
     visible: root.win.desk == Wm.desk && (!root.win.min || root.mint < 0.98);
     opacity: root.shown * (1 - root.mint);
-    transform-scale: (0.92 + 0.08 * root.shown) * (1 - 0.75 * root.mint);
+    transform-scale: (Nx.win-anim == 0 ? 0.92 + 0.08 * root.shown : 1) * (Nx.win-anim >= 2 ? 1 : 1 - 0.75 * root.mint);
     x: root.bx + root.dx;
-    y: root.by + root.dy + root.mint * (root.sh - root.by - root.bh / 2);
+    y: root.by + root.dy + (Nx.win-anim == 1 ? (1 - root.shown) * 70px : 0px) + (Nx.win-anim >= 2 ? 0px : root.mint * (root.sh - root.by - root.bh / 2));
     // live size: the window follows the corner while it is dragged
     width: root.bw + root.dw;
     height: root.bh + root.dh;
@@ -84,7 +85,7 @@ component WinFrame inherits Rectangle {
     // the title bar
     Rectangle {
         y: 0; height: 36px; width: root.width;
-        background: root.focused ? Theme.container-high : Theme.container;
+        background: Theme.surface;
         Text {
             x: 80px; width: parent.width - 160px; text: root.win.name; vertical-alignment: center; horizontal-alignment: center; overflow: elide;
             color: root.focused ? Theme.on-surface : Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; font-weight: 600;
@@ -98,12 +99,14 @@ component WinFrame inherits Rectangle {
                         // the screen's edges: left or right half, top maximises
                         let px = root.bx + root.dx + self.mouse-x + 72px;
                         let py = root.by + root.dy + self.mouse-y;
-                        if (Wm.snap-on && px < 8px) { root.glide = true; Wm.snap-win(root.win.key, -1); }
+                        if (Wm.drop-desk >= 0 && Wm.drop-desk != Wm.desk) { Wm.win-to-desk(root.win.key, Wm.drop-desk); }
+                        else if (Wm.snap-on && px < 8px) { root.glide = true; Wm.snap-win(root.win.key, -1); }
                         else if (Wm.snap-on && px > root.aw - 8px) { root.glide = true; Wm.snap-win(root.win.key, 1); }
                         else if (Wm.snap-on && py < 4px) { root.glide = true; Wm.max-win(root.win.key); }
                         else { Wm.move-win(root.win.key, Math.max(-root.bw + 120px, Math.min(root.aw - 120px, root.bx + root.dx)), Math.max(0px, Math.min(root.ah - 36px, root.by + root.dy))); }
                     }
                     root.dx = 0; root.dy = 0; root.moving = false;
+                    Wm.moving-win = false; Wm.drop-desk = -1;
                 }
             }
             moved => {
@@ -111,15 +114,18 @@ component WinFrame inherits Rectangle {
                 root.moving = true;
                 root.dx = self.mouse-x - self.pressed-x;
                 root.dy = self.mouse-y - self.pressed-y;
+                Wm.moving-win = true;
+                let px = root.bx + root.dx + self.mouse-x + 72px - (root.aw - Wm.desks * 132px) / 2;
+                Wm.drop-desk = root.by + root.dy + self.mouse-y < 56px && px >= 0px && px < Wm.desks * 132px ? floor(px / 132px) : -1;
             }
             double-clicked => { root.glide = true; Wm.max-win(root.win.key); }
         }
         // close, minimise, zoom: coloured on the window in front, the
         // symbols when the pointer is over them
         lights := TouchArea {
-            x: 8px; width: 68px; height: 36px;
+            x: 8px; width: 74px; height: 36px;
             HorizontalLayout {
-                x: 6px; spacing: 8px; alignment: start; padding-top: 11.5px; padding-bottom: 11.5px;
+                x: 8px; spacing: 8px; alignment: start; padding-top: 11px; padding-bottom: 11px;
                 Light { tint: root.focused || lights.has-hover ? #ff5f57 : Theme.on-surface.with-alpha(0.22); show-glyph: lights.has-hover; glyph: "M2.5 2.5 L7.5 7.5 M7.5 2.5 L2.5 7.5"; tap => { Wm.close-win(root.win.key); } }
                 Light { tint: root.focused || lights.has-hover ? #febc2e : Theme.on-surface.with-alpha(0.22); show-glyph: lights.has-hover; glyph: "M2 5 L8 5"; tap => { Wm.min-win(root.win.key); } }
                 Light { tint: root.focused || lights.has-hover ? #28c840 : Theme.on-surface.with-alpha(0.22); show-glyph: lights.has-hover; glyph: root.win.max ? "M3 5 L7 5" : "M5 2 L5 8 M2 5 L8 5"; tap => { root.glide = true; Wm.max-win(root.win.key); } }
@@ -132,6 +138,7 @@ component WinFrame inherits Rectangle {
         win: root.win;
         wl-top: 0px;
     }
+    if !root.focused && Nx.dim-others: Rectangle { background: #00000066; }
     // a window behind the others: the first tap brings it forward
     if !root.focused: TouchArea {
         y: 36px; height: root.bh - 36px;
@@ -168,37 +175,48 @@ component WinFrame inherits Rectangle {
         pointer-event(e) => { if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { root.size-done(); } }
     }
     if !root.win.max: Rectangle {
-        border-width: 1px; border-radius: 14px; border-color: root.focused ? Theme.outline-variant : Theme.outline-variant.with-alpha(0.5);
+        border-width: 1px; border-radius: 20px; border-color: root.focused ? Theme.outline-variant : Theme.outline-variant.with-alpha(0.5);
     }
 }
 
-// Launchpad: every app on a dimmed desktop
+// Apps: every app in a glass panel that floats over the Dock
 component Launchpad inherits Rectangle {
     in property <length> sw;
     in property <length> sh;
-    property <length> cell: 132px;
-    property <int> cols: Math.max(4, Math.min(8, Math.floor((root.width - 160px) / root.cell)));
-    property <length> gw: root.cols * root.cell;
-    background: Theme.surface.with-alpha(0.9);
+    property <length> cell: 124px;
+    property <length> pw: Math.min(root.width - 80px, 5 * root.cell + 48px + (root.width > 1000px ? 2 * root.cell : 0px));
+    property <int> cols: Math.max(3, Math.floor((root.pw - 48px) / root.cell));
     TouchArea { clicked => { Wm.start-open = false; } }
-    Text {
-        y: 54px; width: root.width; horizontal-alignment: center;
-        text: @tr("Launchpad"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; font-weight: 600; letter-spacing: 1px;
-    }
-    Flickable {
-        x: (root.width - root.gw) / 2; y: 100px; width: root.gw; height: root.height - 200px;
-        viewport-height: Math.ceil(Wm.all-apps.length / root.cols) * 128px + 8px;
-        for a[i] in Wm.all-apps: Rectangle {
-            x: Math.mod(i, root.cols) * root.cell;
-            y: Math.floor(i / root.cols) * 128px;
-            width: root.cell; height: 124px;
-            AppIcon { y: 10px; app: a; size: 72px; interactive: false; transform-scale: ta.pressed ? 0.92 : 1; animate transform-scale { duration: 100ms; } }
-            Text { x: 6px; y: 90px; width: parent.width - 12px; text: a.name; horizontal-alignment: center; overflow: elide; color: Theme.on-surface; font-family: Theme.body; font-size: 13px; }
-            ta := TouchArea {
-                clicked => { Wm.start-open = false; Wm.open-win(a.id); }
-                pointer-event(e) => {
-                    if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
-                        Wm.ctx-app = a.id; Wm.ctx-x = self.absolute-position.x; Wm.ctx-y = self.absolute-position.y;
+    panel := Rectangle {
+        width: root.pw; height: Math.min(root.height - 28px - 64px - 60px, 96px + Math.ceil(Wm.all-apps.length / root.cols) * 118px);
+        x: (root.width - self.width) / 2; y: root.height - 64px - 26px - self.height;
+        border-radius: 34px;
+        drop-shadow-blur: Theme.flat ? 0px : 34px; drop-shadow-offset-y: 10px; drop-shadow-color: #00000066;
+        Glass { width: panel.width; height: panel.height; sw: root.sw; sh: root.sh; tint: 0.62; border-radius: 34px; }
+        TouchArea { }
+        Text { x: 28px; y: 20px; text: @tr("Apps"); color: Theme.on-surface; font-family: Theme.display; font-size: 24px; font-weight: 700; }
+        Rectangle {
+            x: panel.width - self.width - 20px; y: 16px; width: 200px; height: 38px; border-radius: 19px;
+            background: Theme.lift; border-width: 1px; border-color: Theme.rim;
+            Icon { x: 12px; d: Icons.search; size: 18px; tint: Theme.on-surface-variant; }
+            Text { x: 38px; height: parent.height; vertical-alignment: center; text: @tr("Search"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; }
+            TouchArea { clicked => { Wm.start-open = false; Nx.cmd-find(""); Nx.cmd-open = true; } }
+        }
+        Flickable {
+            x: (panel.width - root.cols * root.cell) / 2; y: 68px; width: root.cols * root.cell; height: panel.height - 80px;
+            viewport-height: Math.ceil(Wm.all-apps.length / root.cols) * 118px + 8px;
+            for a[i] in Wm.all-apps: Rectangle {
+                x: Math.mod(i, root.cols) * root.cell;
+                y: Math.floor(i / root.cols) * 118px;
+                width: root.cell; height: 114px;
+                AppIcon { y: 8px; app: a; size: 68px; interactive: false; transform-scale: ta.pressed ? 0.92 : 1; animate transform-scale { duration: 100ms; } }
+                Text { x: 6px; y: 84px; width: parent.width - 12px; text: a.name; horizontal-alignment: center; overflow: elide; color: Theme.on-surface; font-family: Theme.body; font-size: 13px; font-weight: 500; }
+                ta := TouchArea {
+                    clicked => { Wm.start-open = false; Wm.open-win(a.id); }
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                            Wm.ctx-app = a.id; Wm.ctx-x = self.absolute-position.x; Wm.ctx-y = self.absolute-position.y;
+                        }
                     }
                 }
             }
@@ -211,14 +229,28 @@ component DockApp inherits Rectangle {
     in property <AppEntry> app;
     in property <bool> running;
     callback tap();
+    callback peek();
+    property <bool> peeked: false;
     width: 56px; height: 64px;
-    AppIcon {
-        y: ta.has-hover ? 2px : 8px; app: root.app; size: 48px; interactive: false;
-        transform-scale: ta.pressed ? 0.9 : (ta.has-hover ? 1.18 : 1);
-        animate transform-scale, y { duration: 120ms; easing: ease-out; }
+    Timer { interval: 480ms; running: (ta.pressed || ta.has-hover) && !root.peeked; triggered => { root.peeked = true; root.peek(); } }
+    property <float> hop: 0;
+    animate hop { duration: 700ms; easing: linear; }
+    property <float> hp: root.hop - floor(root.hop);
+    Rectangle {
+        y: -abs(sin(root.hp * 540deg)) * 20px * (1 - root.hp);
+        height: root.height;
+        AppIcon {
+            y: ta.has-hover ? 2px : 8px; app: root.app; size: 48px; interactive: false;
+            transform-scale: ta.pressed ? 0.9 : (ta.has-hover ? 1.18 : 1);
+            animate transform-scale, y { duration: 180ms; easing: Theme.spring; }
+        }
     }
     if root.running: Rectangle { x: (root.width - 4px) / 2; y: root.height - 5px; width: 4px; height: 4px; border-radius: 2px; background: Theme.on-surface.with-alpha(0.8); }
-    ta := TouchArea { clicked => { root.tap(); } }
+    ta := TouchArea {
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.peeked = false; } }
+        changed has-hover => { if (!self.has-hover) { root.peeked = false; } }
+        clicked => { if (!root.peeked || Wm.peek-app == "") { root.hop += 1; root.tap(); } }
+    }
 }
 
 // The Dock
@@ -227,8 +259,9 @@ component Dock inherits Rectangle {
     in property <length> sh;
     height: 64px;
     width: lay.preferred-width + 12px;
-    border-radius: 22px;
-    Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; tint: 0.5; border-radius: root.border-radius; }
+    border-radius: 24px * Theme.round;
+    if Theme.dock-look == 0: Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; tint: 0.34; border-radius: root.border-radius; }
+    if Theme.dock-look == 1: Rectangle { width: root.width; height: root.height; border-radius: root.border-radius; background: Theme.container-high; border-width: 1px; border-color: Theme.rim; }
     lay := HorizontalLayout {
         x: 6px; height: root.height; spacing: 2px;
         // Launchpad
@@ -247,17 +280,16 @@ component Dock inherits Rectangle {
         // the pinned apps, a dot under the open ones
         for a in Shell.dock: Rectangle {
             width: 56px;
-            DockApp { app: a; tap => { Wm.start-open = false; Wm.open-win(a.id); } }
+            DockApp { app: a; tap => { Wm.peek-app = ""; Wm.start-open = false; Wm.open-win(a.id); } peek => { Wm.peek-x = self.absolute-position.x + 28px; Wm.peek-app = Wm.has-win(a.id) ? a.id : ""; } }
             for w in Wm.wins: Rectangle {
                 visible: w.app == a.id;
                 x: 26px; y: 59px; width: 4px; height: 4px; border-radius: 2px; background: Theme.on-surface.with-alpha(0.8);
             }
         }
-        // the minimised windows sit on the right, after a line
-        if Wm.wins.length > 0: Rectangle { width: 13px; Rectangle { width: 1px; height: 40px; background: Theme.on-surface.with-alpha(0.22); } }
+        // the minimised windows sit on the right
         for w in Wm.wins: Rectangle {
-            visible: w.min && w.desk == Wm.desk;
-            width: w.min && w.desk == Wm.desk ? 56px : 0px;
+            visible: w.min && w.desk == Wm.desk && !Nx.stage;
+            width: w.min && w.desk == Wm.desk && !Nx.stage ? 56px : 0px;
             Rectangle {
                 y: mw.has-hover ? 2px : 8px; width: 48px; height: 48px; border-radius: 13px; clip: true;
                 background: Theme.primary-container;
@@ -278,7 +310,7 @@ component MenuItem inherits Rectangle {
     in property <bool> line;
     callback tap();
     height: root.line ? 9px : 30px;
-    border-radius: 7px;
+    border-radius: 13px;
     background: !root.line && ma.has-hover ? Theme.primary : transparent;
     if root.line: Rectangle { x: 8px; width: parent.width - 16px; height: 1px; background: Theme.outline-variant; }
     if !root.line: Text { x: 12px; text: root.label; vertical-alignment: center; color: ma.has-hover ? Theme.on-primary : Theme.on-surface; font-family: Theme.body; font-size: 13px; }
@@ -290,9 +322,9 @@ component Menu inherits Rectangle {
     in property <length> sw;
     in property <length> sh;
     width: 250px;
-    border-radius: 12px;
+    border-radius: 18px;
     drop-shadow-blur: Theme.flat ? 0px : 24px; drop-shadow-color: #00000055; drop-shadow-offset-y: 6px;
-    Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; tint: 0.6; border-radius: 12px; }
+    Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; tint: 0.66; border-radius: 18px; }
     TouchArea { }
 }
 
@@ -302,29 +334,28 @@ component MenuBar inherits Rectangle {
     in-out property <int> menu: 0;
     callback open-notifs();
     height: 28px;
-    background: Theme.surface.with-alpha(0.72);
-    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.outline-variant.with-alpha(0.6); }
+    // clear: the wallpaper runs to the top of the screen
     // the N
     Rectangle {
-        x: 10px; width: 34px; height: 24px; y: 2px; border-radius: 6px;
-        background: root.menu == 1 ? Theme.on-surface.with-alpha(0.14) : (na.has-hover ? Theme.on-surface.with-alpha(0.08) : transparent);
-        NoxenMark { width: 16px; height: 16px; ink: Theme.on-surface; }
+        x: 10px; width: 34px; height: 24px; y: 2px; border-radius: 12px;
+        background: root.menu == 1 ? Style.wp-ink.with-alpha(0.14) : (na.has-hover ? Style.wp-ink.with-alpha(0.08) : transparent);
+        NoxenMark { width: 16px; height: 16px; ink: Style.wp-ink; }
         na := TouchArea { clicked => { root.menu = root.menu == 1 ? 0 : 1; } }
     }
     // the app in front
     Rectangle {
-        x: 50px; width: 230px; height: 24px; y: 2px; border-radius: 6px;
-        background: root.menu == 2 ? Theme.on-surface.with-alpha(0.14) : transparent;
+        x: 50px; width: 230px; height: 24px; y: 2px; border-radius: 12px;
+        background: root.menu == 2 ? Style.wp-ink.with-alpha(0.14) : transparent;
         if Wm.wins.length == 0: Text {
             x: 8px; width: parent.width - 16px; vertical-alignment: center; overflow: elide;
             text: @tr("Desktop");
-            color: Theme.on-surface; font-family: Theme.body; font-size: 13px; font-weight: 700;
+            color: Style.wp-ink; font-family: Theme.body; font-size: 13px; font-weight: 700;
         }
         for w in Wm.wins: Text {
             visible: w.key == Wm.focus-key && !w.min;
             x: 8px; width: parent.width - 16px; vertical-alignment: center; overflow: elide;
             text: w.name;
-            color: Theme.on-surface; font-family: Theme.body; font-size: 13px; font-weight: 700;
+            color: Style.wp-ink; font-family: Theme.body; font-size: 13px; font-weight: 700;
         }
         TouchArea { clicked => { root.menu = root.menu == 2 ? 0 : 2; } }
     }
@@ -338,36 +369,36 @@ component MenuBar inherits Rectangle {
                 width: 22px;
                 Rectangle {
                     width: 18px; height: 16px; border-radius: 4px;
-                    background: Wm.desk == d ? Theme.on-surface : transparent;
-                    border-width: 1px; border-color: Theme.on-surface.with-alpha(0.5);
-                    Text { text: d + 1; color: Wm.desk == d ? Theme.surface : Theme.on-surface; font-family: Theme.body; font-size: 10px; font-weight: 700; }
+                    background: Wm.desk == d ? Style.wp-ink : transparent;
+                    border-width: 1px; border-color: Style.wp-ink.with-alpha(0.5);
+                    Text { text: d + 1; color: Wm.desk == d ? (Style.wp-light ? #ffffff : #000000) : Style.wp-ink; font-family: Theme.body; font-size: 10px; font-weight: 700; }
                 }
                 TouchArea { clicked => { Wm.set-desk(d); } }
             }
             Rectangle { width: 6px; }
             Rectangle {
                 width: 28px;
-                Icon { d: Perf.mode == 1 ? NoxIcons.rocket : Perf.mode == 2 ? Icons.leaf-f : Perf.mode == 3 ? Icons.bolt-f : NoxIcons.gauge; size: 16px; tint: Theme.on-surface; }
+                Icon { d: Perf.mode == 1 ? NoxIcons.rocket : Perf.mode == 2 ? Icons.leaf-f : Perf.mode == 3 ? Icons.bolt-f : NoxIcons.gauge; size: 16px; tint: Style.wp-ink; }
             }
-            if Sys.wifi-on && Sys.has-wifi && Sys.wifi-connected: Rectangle { width: 28px; Icon { d: Icons.wifi-4; size: 16px; tint: Theme.on-surface; } }
+            if Sys.wifi-on && Sys.has-wifi && Sys.wifi-connected: Rectangle { width: 28px; Icon { d: Icons.wifi-4; size: 16px; tint: Style.wp-ink; } }
             if Sys.has-battery: Rectangle {
                 width: bt.preferred-width + 10px;
-                bt := Text { text: Sys.battery + "%" + (Sys.charging ? " ⚡" : ""); vertical-alignment: center; color: Theme.on-surface; font-family: Theme.body; font-size: 12px; font-weight: 600; }
+                bt := Text { text: Sys.battery + "%" + (Sys.charging ? " ⚡" : ""); vertical-alignment: center; color: Style.wp-ink; font-family: Theme.body; font-size: 12px; font-weight: 600; }
             }
             // Control Center
             Rectangle {
-                width: 30px; border-radius: 6px; height: 24px; y: 2px;
-                background: Shell.controls-open || cc.has-hover ? Theme.on-surface.with-alpha(0.12) : transparent;
-                Icon { d: NoxIcons.split; size: 16px; tint: Theme.on-surface; }
+                width: 30px; border-radius: 12px; height: 24px; y: 2px;
+                background: Shell.controls-open || cc.has-hover ? Style.wp-ink.with-alpha(0.12) : transparent;
+                Icon { d: NoxIcons.split; size: 16px; tint: Style.wp-ink; }
                 cc := TouchArea { clicked => { root.menu = 0; Wm.start-open = false; Shell.controls-open = !Shell.controls-open; } }
             }
             // date and time: the notifications
             Rectangle {
-                width: dt.preferred-width + 16px; border-radius: 6px; height: 24px; y: 2px;
-                background: Wm.notifs-open || nt.has-hover ? Theme.on-surface.with-alpha(0.12) : transparent;
+                width: dt.preferred-width + 16px; border-radius: 12px; height: 24px; y: 2px;
+                background: Wm.notifs-open || nt.has-hover ? Style.wp-ink.with-alpha(0.12) : transparent;
                 dt := Text {
                     text: Sys.date + "   " + Sys.time + (Sys.notifications.length > 0 ? "  •" : "");
-                    vertical-alignment: center; color: Theme.on-surface; font-family: Theme.body; font-size: 12px; font-weight: 600;
+                    vertical-alignment: center; color: Style.wp-ink; font-family: Theme.body; font-size: 12px; font-weight: 600;
                 }
                 nt := TouchArea { clicked => { root.menu = 0; root.open-notifs(); } }
             }
@@ -382,8 +413,8 @@ component AltTab inherits Rectangle {
     property <int> n: Wm.wins.length;
     width: Math.min(root.sw - 80px, Math.max(1, root.n) * 164px + 24px);
     height: 176px;
-    border-radius: 24px;
-    Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; border-radius: 24px; tint: 0.8; }
+    border-radius: 34px;
+    Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; border-radius: 34px; tint: 0.6; }
     for w[i] in Wm.wins: Rectangle {
         x: 12px + i * 164px; y: 12px; width: 152px; height: 152px; border-radius: 18px;
         background: i == Wm.switch-idx ? Theme.primary.with-alpha(0.25) : transparent;
@@ -436,7 +467,48 @@ component DesktopSplash inherits Rectangle {
     }
 }
 
+// A window that waits at the side: its picture and its icon. A tap brings
+// it back
+component StageCard inherits Rectangle {
+    in property <WinItem> win;
+    property <bool> here: root.win.min && root.win.desk == Wm.desk;
+    height: self.here ? 122px : 0px;
+    animate height { duration: Theme.spatial; easing: Theme.ease; }
+    if root.here: Rectangle {
+        width: 144px; height: 96px;
+        transform-scale: st.pressed ? 0.95 : st.has-hover ? 1.05 : 1;
+        animate transform-scale { duration: 160ms; easing: Theme.ease; }
+        Rectangle {
+            border-radius: 14px; clip: true;
+            background: Theme.dark ? #22252df2 : #f7f8faf2;
+            Icon { d: root.win.glyph; size: 40px; tint: Theme.on-surface.with-alpha(0.28); }
+            if root.win.wl && root.win.ready && !root.win.scene: Image { width: parent.width; height: parent.height; source: root.win.frame; image-fit: cover; }
+            for r in Shell.recents: Rectangle {
+                property <bool> mine: r.id == root.win.app && r.has-shot;
+                if self.mine: Image { width: parent.width; height: parent.height; source: r.shot; image-fit: cover; vertical-alignment: top; }
+            }
+            Rectangle { border-radius: 14px; border-width: 1px; border-color: Theme.rim; }
+        }
+        Rectangle {
+            x: -4px; y: 74px; width: 34px; height: 34px; border-radius: 9px; clip: true;
+            background: @linear-gradient(165deg, #3c4048 0%, #111318 100%); border-width: 1px; border-color: #ffffff40;
+            if root.win.has-picture: Image { width: parent.width; height: parent.height; source: root.win.picture; image-fit: cover; }
+            if !root.win.has-picture: Icon { d: root.win.glyph; size: 20px; tint: #ffffff; }
+        }
+        st := TouchArea { clicked => { Wm.focus(root.win.key); } }
+    }
+}
+
 export component DesktopScreen inherits Rectangle {
+    property <bool> at-on: Wm.switch-open;
+    property <float> at-t: self.at-on ? 1 : 0;
+    animate at-t { duration: root.at-on ? Theme.pop : Theme.pop-out; easing: root.at-on ? Theme.decel : Theme.ease; }
+    property <bool> m2-on: root.menu == 2;
+    property <float> m2-t: self.m2-on ? 1 : 0;
+    animate m2-t { duration: root.m2-on ? Theme.pop : Theme.pop-out; easing: root.m2-on ? Theme.decel : Theme.ease; }
+    property <bool> m1-on: root.menu == 1;
+    property <float> m1-t: self.m1-on ? 1 : 0;
+    animate m1-t { duration: root.m1-on ? Theme.pop : Theme.pop-out; easing: root.m1-on ? Theme.decel : Theme.ease; }
     callback open-notifs();
     property <length> bar-h: 28px;
     property <length> dock-h: 64px;
@@ -449,6 +521,10 @@ export component DesktopScreen inherits Rectangle {
     Wallpaper { home: true; width: root.width; height: root.height; }
     // a tap on the empty desktop closes the menus
     TouchArea { clicked => { Wm.start-open = false; Shell.controls-open = false; root.menu = 0; } }
+    if Nx.stage: VerticalLayout {
+        x: 14px; y: root.bar-h; width: 148px; height: root.ah; alignment: center;
+        for w in Wm.wins: StageCard { win: w; }
+    }
     Rectangle {
         y: root.bar-h; height: root.ah;
         for w in Wm.wins: WinFrame {
@@ -456,9 +532,16 @@ export component DesktopScreen inherits Rectangle {
             aw: root.width; ah: root.ah;
         }
     }
-    if Wm.start-open: Launchpad { sw: root.width; sh: root.height; }
+    property <float> pad-t: Wm.start-open ? 1 : 0;
+    animate pad-t { duration: Wm.start-open ? Theme.pop : Theme.pop-out; easing: Wm.start-open ? Theme.decel : Theme.ease; }
+    if root.pad-t > 0.002: Launchpad { opacity: root.pad-t; y: (1 - root.pad-t) * 44px; height: root.height; sw: root.width; sh: root.height; }
+    // hidden: a touch on the bottom edge brings it back for a while
+    property <bool> dock-up: false;
+    if Plus.dock-hide && !root.dock-up: TouchArea { y: root.height - 14px; height: 14px; clicked => { root.dock-up = true; } }
+    Timer { interval: 5s; running: root.dock-up && Plus.dock-hide; triggered => { root.dock-up = false; } }
     Dock {
-        x: (root.width - self.width) / 2; y: root.height - root.dock-h - root.dock-gap;
+        x: (root.width - self.width) / 2; y: Plus.dock-hide && !root.dock-up ? root.height + 4px : root.height - root.dock-h - root.dock-gap;
+        animate y { duration: Theme.fast; easing: Theme.ease; }
         height: root.dock-h;
         sw: root.width; sh: root.height;
     }
@@ -467,8 +550,48 @@ export component DesktopScreen inherits Rectangle {
         menu <=> root.menu;
         open-notifs => { root.open-notifs(); }
     }
+    // the desktops, while a window is carried
+    if Wm.moving-win && Wm.desks > 1: HorizontalLayout {
+        x: (root.width - Wm.desks * 132px) / 2; y: root.bar-h + 6px; height: 50px; padding-left: 4px; spacing: 8px;
+        for d in Wm.desks: Rectangle {
+            width: 124px; border-radius: 16px;
+            background: Wm.drop-desk == d ? Theme.primary : Theme.container-high;
+            border-width: 1px; border-color: Theme.on-surface.with-alpha(0.15);
+            Text { text: @tr("Desktop {}", d + 1) + (d == Wm.desk ? "  •" : ""); color: Wm.drop-desk == d ? Theme.on-primary : Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+        }
+    }
+    // the windows of an app held on in the Dock
+    if Wm.peek-app != "": Rectangle {
+        TouchArea { clicked => { Wm.peek-app = ""; } }
+        Rectangle {
+            x: Math.max(8px, Math.min(root.width - self.width - 8px, Wm.peek-x - self.width / 2));
+            y: root.height - root.dock-h - root.dock-gap - self.height - 12px;
+            width: pk.preferred-width; height: 158px; border-radius: 22px;
+            background: Theme.container-high; border-width: 1px; border-color: Theme.on-surface.with-alpha(0.12);
+            pk := HorizontalLayout {
+                padding: 10px; spacing: 0px;
+                for w in Wm.wins: Rectangle {
+                    property <bool> mine: w.app == Wm.peek-app;
+                    visible: self.mine; width: self.mine ? 186px : 0px;
+                    Rectangle {
+                        x: 4px; y: 0; width: parent.width - 8px; height: 104px; border-radius: 14px; clip: true; background: Theme.primary-container;
+                        if w.wl && w.ready: Image { width: parent.width; height: parent.height; source: w.frame; image-fit: cover; }
+                        if !(w.wl && w.ready) && w.has-picture: Image { width: 56px; height: 56px; source: w.picture; }
+                        if !(w.wl && w.ready) && !w.has-picture: Icon { d: w.glyph; size: 44px; tint: Theme.on-primary-container; }
+                    }
+                    Text { x: 8px; y: 108px; width: parent.width - 48px; height: 28px; vertical-alignment: center; overflow: elide; text: w.name + (w.desk == Wm.desk ? "" : "  ·  " + (w.desk + 1)); color: Theme.on-surface; font-family: Theme.body; font-size: 13px; }
+                    TouchArea { clicked => { Wm.peek-app = ""; if (w.desk != Wm.desk) { Wm.set-desk(w.desk); } Wm.focus(w.key); } }
+                    Rectangle {
+                        x: parent.width - 36px; y: 106px; width: 32px; height: 32px;
+                        Icon { d: Icons.close; size: 14px; tint: Theme.on-surface-variant; }
+                        TouchArea { clicked => { Wm.peek-app = ""; Wm.close-win(w.key); } }
+                    }
+                }
+            }
+        }
+    }
     // the N menu
-    if root.menu == 1: Menu {
+    if root.m1-t > 0.002: Menu { opacity: root.m1-t;
         x: 8px; y: root.bar-h + 4px; height: 6 * 30px + 2 * 9px + 12px;
         sw: root.width; sh: root.height;
         VerticalLayout {
@@ -477,29 +600,33 @@ export component DesktopScreen inherits Rectangle {
             MenuItem { line: true; }
             MenuItem { label: @tr("System Settings…"); tap => { root.menu = 0; Wm.open-win("settings"); } }
             MenuItem { label: @tr("Themes & effects…"); tap => { root.menu = 0; Wm.open-win("settings"); Settings.open-page("themes"); } }
-            MenuItem { label: @tr("Launchpad"); hint: "Super"; tap => { root.menu = 0; Wm.start-open = true; } }
+            MenuItem { label: @tr("Apps"); hint: "Super"; tap => { root.menu = 0; Wm.start-open = true; } }
             MenuItem { line: true; }
             MenuItem { label: @tr("Tablet mode"); hint: "Super+M"; tap => { root.menu = 0; Wm.set-mode(0); } }
             MenuItem { label: @tr("Shut Down…"); tap => { root.menu = 0; Shell.power-menu = true; } }
         }
     }
     // the Window menu: the one in front, then every window
-    if root.menu == 2: Menu {
-        x: 50px; y: root.bar-h + 4px; height: (4 + Wm.wins.length) * 30px + 9px + 12px;
+    if root.m2-t > 0.002: Menu { opacity: root.m2-t;
+        x: 50px; y: root.bar-h + 4px; height: (5 + Wm.wins.length) * 30px + 9px + 12px;
         sw: root.width; sh: root.height;
         VerticalLayout {
             padding: 6px;
             MenuItem { label: @tr("Minimise"); tap => { root.menu = 0; if (Wm.focus-key >= 0) { Wm.min-win(Wm.focus-key); } } }
             MenuItem { label: @tr("Zoom"); tap => { root.menu = 0; if (Wm.focus-key >= 0) { Wm.max-win(Wm.focus-key); } } }
             MenuItem { label: @tr("Close"); hint: "Alt+F4"; tap => { root.menu = 0; if (Wm.focus-key >= 0) { Wm.close-win(Wm.focus-key); } } }
+            MenuItem { label: @tr("Three side by side"); hint: "Super+T"; tap => { root.menu = 0; Wm.thirds(); } }
             MenuItem { label: @tr("Show Desktop"); hint: "Super+D"; tap => { root.menu = 0; Wm.show-desktop(); } }
             MenuItem { line: true; }
             for w in Wm.wins: MenuItem { label: (w.key == Wm.focus-key ? "✓  " : "     ") + w.name; tap => { root.menu = 0; Wm.focus(w.key); } }
         }
     }
-    if Wm.switch-open: AltTab {
+    if root.at-t > 0.002: AltTab { opacity: root.at-t;
         x: (root.width - self.width) / 2; y: root.bar-h + (root.ah - self.height) / 2;
         sw: root.width; sh: root.height;
     }
     DesktopSplash { width: root.width; height: root.height; }
+    if !root.m1-on && root.m1-t > 0.002: TouchArea { }
+    if !root.m2-on && root.m2-t > 0.002: TouchArea { }
+    if !root.at-on && root.at-t > 0.002: TouchArea { }
 }

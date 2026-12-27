@@ -19,6 +19,8 @@ use std::time::UNIX_EPOCH;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Category {
+    Recent,
+    Screenshots,
     Downloads,
     Images,
     Videos,
@@ -27,10 +29,12 @@ pub enum Category {
 }
 
 impl Category {
-    pub const ALL: [Category; 5] = [Category::Downloads, Category::Images, Category::Videos, Category::Audio, Category::Documents];
+    pub const ALL: [Category; 7] = [Category::Recent, Category::Screenshots, Category::Downloads, Category::Images, Category::Videos, Category::Audio, Category::Documents];
 
     pub fn id(self) -> &'static str {
         match self {
+            Category::Recent => "recent",
+            Category::Screenshots => "screenshots",
             Category::Downloads => "downloads",
             Category::Images => "images",
             Category::Videos => "videos",
@@ -41,6 +45,8 @@ impl Category {
 
     pub fn label(self) -> &'static str {
         match self {
+            Category::Recent => "Last 7 days",
+            Category::Screenshots => "Screenshots",
             Category::Downloads => "Downloads",
             Category::Images => "Images",
             Category::Videos => "Videos",
@@ -55,6 +61,8 @@ impl Category {
 
     pub fn matches(self, e: &Entry, home: &Path) -> bool {
         match self {
+            Category::Recent => e.modified > chrono::Local::now().timestamp() - 7 * 86_400,
+            Category::Screenshots => e.kind == Kind::Image && e.path.starts_with(home.join("Pictures/Screenshots")),
             Category::Downloads => e.path.starts_with(home.join("Downloads")),
             Category::Images => e.kind == Kind::Image,
             Category::Videos => e.kind == Kind::Video,
@@ -141,7 +149,24 @@ static GST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 
 pub fn gst_ready() -> bool {
     #[cfg(feature = "native")]
-    return *GST.get_or_init(|| gst::init().is_ok());
+    return *GST.get_or_init(|| {
+        if gst::init().is_err() {
+            return false;
+        }
+        // Our own player copies every picture. Out of the video chip's memory
+        // that copy crawls (SM-T585: 720p at 10 pictures a second, 1080p at 4)
+        // and a jump never came back (its decoder locks itself in a flush),
+        // the whole interface with it. The processor's decoder plays both at
+        // 30 and jumps in 0.1 s (25/12). The browser keeps the chip: it shows
+        // the pictures without a copy
+        for f in gst::Registry::get().features(gst::ElementFactory::static_type()) {
+            let n = f.name();
+            if n.starts_with("v4l2") && n.ends_with("dec") && !n.contains("jpeg") {
+                f.set_rank(gst::Rank::NONE);
+            }
+        }
+        true
+    });
     #[cfg(not(feature = "native"))]
     false
 }
@@ -195,6 +220,10 @@ pub fn sample_rgba(sample: &gst::Sample) -> Option<(u32, u32, Vec<u8>)> {
     let (w, h) = (info.width(), info.height());
     let stride = info.stride()[0] as usize;
     let row = w as usize * 4;
+    // no gap between the rows: one copy, not one a row
+    if stride == row {
+        return Some((w, h, map.get(..row * h as usize)?.to_vec()));
+    }
     let mut out = Vec::with_capacity(row * h as usize);
     for y in 0..h as usize {
         let start = y * stride;
@@ -384,9 +413,9 @@ mod tests {
         let p = d.join("lettera.docx");
         let mut z = zip::ZipWriter::new(fs::File::create(&p).unwrap());
         z.start_file("word/document.xml", zip::write::SimpleFileOptions::default()).unwrap();
-        z.write_all(br#"<w:document><w:body><w:p><w:r><w:t>Hello</w:t></w:r><w:r><w:t xml:space="preserve"> Lumia &amp; co</w:t></w:r></w:p><w:p><w:r><w:t>Second</w:t></w:r></w:p></w:body></w:document>"#).unwrap();
+        z.write_all(br#"<w:document><w:body><w:p><w:r><w:t>Hello</w:t></w:r><w:r><w:t xml:space="preserve"> Tablet &amp; co</w:t></w:r></w:p><w:p><w:r><w:t>Second</w:t></w:r></w:p></w:body></w:document>"#).unwrap();
         z.finish().unwrap();
-        assert_eq!(office_text(&p).unwrap(), "Hello Lumia & co\nSecond");
+        assert_eq!(office_text(&p).unwrap(), "Hello Tablet & co\nSecond");
     }
 
     #[test]

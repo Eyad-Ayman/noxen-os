@@ -1,0 +1,131 @@
+// Lily, the assistant: a card over what is open, at the bottom where the
+// thumbs are. Built when she is asked for, gone when she leaves
+// (src/system/lily.rs)
+
+import { Theme } from "../theme.slint";
+import { Sys } from "../data.slint";
+import { Icon, Icons, Field } from "../components.slint";
+import { Glass } from "home.slint";
+
+export global LilyG {
+    in-out property <bool> open: false;
+    in property <string> said;
+    in property <string> reply;
+    in property <[string]> tips;
+    in property <bool> voice: true;
+    callback ask(string);
+    callback hush();
+    callback voice-set(bool);
+    // the microphone: 0 off, 1 listening, 2 working the words out
+    in-out property <int> hearing: 0;
+    in property <float> level: 0;
+    // the hearing model is on the tablet
+    in property <bool> can-hear: false;
+    in property <bool> ears-ar: false;
+    callback listen();
+    // two taps on the home bar ask for her
+    callback show();
+    in-out property <duration> tap-at: -10s;
+    public function tapped() {
+        if (animation-tick() - root.tap-at < 350ms) { root.tap-at = -10s; root.show(); } else { root.tap-at = animation-tick(); }
+    }
+    callback ears-set(bool);
+}
+
+component Round inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> lit;
+    callback clicked();
+    width: 48px; height: 48px; border-radius: 24px;
+    background: root.lit ? Theme.primary : ta.pressed ? Theme.state-pressed : Theme.on-surface.with-alpha(0.08);
+    Icon { d: root.icon; size: 22px; tint: root.lit ? Theme.on-primary : Theme.on-surface; }
+    accessible-role: button;
+    accessible-label: root.label;
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component LilyCard inherits Rectangle {
+    in property <length> sw;
+    in property <length> sh;
+    in property <length> kb;
+    in property <float> t: 1;
+    property <bool> rtl: Sys.rtl;
+    function send() {
+        if (q.text != "") { LilyG.ask(q.text); q.text = ""; }
+    }
+    TouchArea { clicked => { LilyG.open = false; } }
+    card := Rectangle {
+        width: min(root.sw - 32px, 640px);
+        height: 96px + max(0px, said.visible ? 26px : 0px) + reply.preferred-height + 24px + 48px + 14px + 48px + 20px;
+        x: (root.sw - self.width) / 2;
+        y: root.sh - root.kb - self.height - 28px + (1 - root.t) * 40px;
+        border-radius: 34px;
+        Glass { width: parent.width; height: parent.height; sw: root.sw; sh: root.sh; border-radius: 34px; tint: 0.8; }
+        TouchArea { }
+        // her mark: two rings of light, still (nothing is drawn while she waits)
+        Rectangle {
+            x: root.rtl ? parent.width - 68px : 20px; y: 20px; width: 48px; height: 48px; border-radius: 24px;
+            background: @linear-gradient(150deg, #2f6bff 0%, #7a4dff 45%, #e0509a 100%);
+            // it opens with the voice while she listens
+            Rectangle { width: 26px + 16px * LilyG.level; height: self.width; border-radius: self.width / 2; border-width: 2.5px; border-color: #ffffff; animate width { duration: 100ms; } }
+            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: #ffffff; }
+        }
+        Text {
+            x: root.rtl ? 132px : 82px; y: 20px; width: parent.width - 214px; height: 48px;
+            text: root.rtl ? "لي لي" : "Lily"; vertical-alignment: center; horizontal-alignment: root.rtl ? right : left;
+            color: Theme.on-surface; font-family: Theme.display; font-size: 24px; font-weight: 700;
+        }
+        Round {
+            x: root.rtl ? 20px : parent.width - 68px; y: 20px;
+            icon: LilyG.voice ? Icons.speaker-f : Icons.bell-off-f; label: @tr("Voice");
+            clicked => { LilyG.voice-set(!LilyG.voice); }
+        }
+        if LilyG.can-hear: Rectangle {
+            x: root.rtl ? 76px : parent.width - 124px; y: 20px; width: 48px; height: 48px; border-radius: 24px;
+            background: lta.pressed ? Theme.state-pressed : Theme.on-surface.with-alpha(0.08);
+            Text { text: LilyG.ears-ar ? "ع" : "EN"; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 700; }
+            accessible-role: button;
+            accessible-label: @tr("Language she listens for");
+            lta := TouchArea { clicked => { LilyG.ears-set(!LilyG.ears-ar); } }
+        }
+        said := Text {
+            visible: LilyG.said != "";
+            x: 24px; y: 84px; width: parent.width - 48px;
+            text: LilyG.said; overflow: elide; horizontal-alignment: root.rtl ? right : left;
+            color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px;
+        }
+        reply := Text {
+            x: 24px; y: 84px + (said.visible ? 26px : 0px); width: parent.width - 48px;
+            text: LilyG.reply; wrap: word-wrap; horizontal-alignment: root.rtl ? right : left;
+            color: Theme.on-surface; font-family: Theme.body; font-size: 20px; font-weight: 600;
+        }
+        Flickable {
+            x: 20px; y: parent.height - 130px; width: parent.width - 40px; height: 48px;
+            content-width: max(self.width, row.preferred-width);
+            row := HorizontalLayout {
+                spacing: 8px; alignment: start;
+                for tip in LilyG.tips: Rectangle {
+                    width: tt.preferred-width + 32px; height: 40px; border-radius: 20px;
+                    background: tta.pressed ? Theme.state-pressed : Theme.on-surface.with-alpha(0.08);
+                    tt := Text { text: tip; color: Theme.on-surface; font-family: Theme.body; font-size: 14px; vertical-alignment: center; }
+                    tta := TouchArea { clicked => { LilyG.ask(tip); } }
+                }
+            }
+        }
+        q := Field {
+            x: 20px; y: parent.height - 68px; width: parent.width - 96px;
+            placeholder: root.rtl ? "اطلب من لي لي" : @tr("Ask Lily");
+            accepted(t) => { root.send(); }
+        }
+        Round {
+            x: parent.width - 68px; y: parent.height - 68px;
+            // one button: what is written goes, else she listens
+            property <bool> mic: q.text == "" && LilyG.can-hear;
+            icon: self.mic ? Icons.mic-f : Icons.send-f; label: self.mic ? @tr("Speak") : @tr("Send"); lit: q.text != "" || LilyG.hearing == 1;
+            clicked => { if (self.mic) { LilyG.listen(); } else { root.send(); } }
+        }
+    }
+    // with ears the keyboard waits for a touch on the field
+    init => { if (!LilyG.can-hear) { q.focus-it(); } }
+}

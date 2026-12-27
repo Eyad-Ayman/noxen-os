@@ -19,6 +19,24 @@ pub(crate) struct TextInput {
     instances: Vec<Instance>,
     focus: Option<WlSurface>,
     active_text_input_id: Option<ObjectId>,
+    field: Field,
+}
+
+/// NOXEN OS: what the app said about the field being written in
+#[derive(Clone, Debug)]
+pub struct Field {
+    /// Hints of the app (spellcheck, sensitive data...)
+    pub hint: ContentHint,
+    /// None: the app did not say
+    pub purpose: Option<ContentPurpose>,
+    /// The text before the cursor, when the app tells it
+    pub before: Option<String>,
+}
+
+impl Default for Field {
+    fn default() -> Self {
+        Field { hint: ContentHint::empty(), purpose: None, before: None }
+    }
 }
 
 impl TextInput {
@@ -77,6 +95,12 @@ impl TextInputHandle {
             serial: 0,
             pending_state: Default::default(),
         });
+    }
+
+    /// NOXEN OS: the field being written in, if there is one
+    pub fn field(&self) -> Option<Field> {
+        let inner = self.inner.lock().unwrap();
+        inner.active_text_input_id.is_some().then(|| inner.field.clone())
     }
 
     fn increment_serial(&self, text_input: &ZwpTextInputV3) {
@@ -265,6 +289,20 @@ where
                     debug!("discarding text_input request since we already have an active one");
                     return;
                 }
+
+                // NOXEN OS: kept for the shell's own keyboard. A new enable
+                // forgets what was said before (text-input-v3)
+                if new_state.enable == Some(true) {
+                    guard.field = Default::default();
+                }
+                if let Some((hint, purpose)) = new_state.content_type.as_ref() {
+                    guard.field.hint = *hint;
+                    guard.field.purpose = Some(*purpose);
+                }
+                if let Some((text, cursor, _)) = new_state.surrounding_text.as_ref() {
+                    guard.field.before = text.get(..*cursor as usize).map(Into::into);
+                }
+                let active_text_input_id = &mut guard.active_text_input_id;
 
                 match new_state.enable {
                     Some(true) => {

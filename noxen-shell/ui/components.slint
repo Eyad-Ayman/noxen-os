@@ -1,7 +1,8 @@
 import { Theme } from "theme.slint";
 import { Icons } from "icons.slint";
 import { Shapes } from "shapes.slint";
-import { Sys, AppEntry, Style, Shell, AppOpts, DetoxG } from "data.slint";
+import { Sys, AppEntry, Style, Shell, AppOpts, DetoxG, Plus } from "data.slint";
+import { Wm } from "noxen/wm.slint";
 
 export { Icons, Shapes }
 
@@ -71,7 +72,7 @@ export component Battery inherits Rectangle {
     property <length> inner: root.body-w - 4px;
     property <length> fill-w: max(3px, root.inner * clamp(root.level, 0, 100) / 100);
     // no number inside: the percentage is written beside it in quick settings
-    property <string> label: "";
+    property <string> label: Theme.bat-style == 1 ? "" + root.level : "";
     width: root.body-w + 3px;
     height: 14px;
 
@@ -141,12 +142,13 @@ export component StatusBar inherits Rectangle {
     // the battery percentage beside the icon (quick settings only)
     in property <bool> pct: false;
     height: 28px;
-    if root.system || !Shell.app-open: HorizontalLayout {
+    // (an app in a window has none: the desktop has its own bar)
+    if root.system || (!Shell.app-open && Wm.mode != 1): HorizontalLayout {
         width: root.width; height: root.height;
         padding-left: 20px;
         padding-right: 18px;
         spacing: 6px;
-        if root.show-time: Text {
+        if root.show-time && !Theme.clock-right: Text {
             text: Sys.time;
             color: root.fg;
             font-family: Theme.body;
@@ -154,9 +156,13 @@ export component StatusBar inherits Rectangle {
             font-weight: 600;
             vertical-alignment: center;
         }
-        // apps with notifications, as on Android (at most four, then a dot)
+        // the date beside the clock, where there is room for it
+        if root.show-time && !Theme.clock-right && root.width >= 700px: Text {
+            text: Sys.date-short; color: root.fg; font-family: Theme.body; font-size: 13px; font-weight: 600; vertical-alignment: center;
+        }
+        // apps with notifications, only when asked for in Settings
         // in Detox only the apps that may still reach you (filtered in Rust)
-        if root.notifs: HorizontalLayout {
+        if root.notifs && !Sys.sb-no-notifs: HorizontalLayout {
             padding-left: 4px; spacing: 5px;
             for g[i] in Sys.notif-icons: Icon { visible: i < 4; width: i < 4 ? 14px : 0px; d: g; size: 14px; tint: root.fg; y: 7px; }
             if Sys.notif-icons.length > 4: Rectangle { width: 4px; height: 4px; border-radius: 2px; background: root.fg; y: 12px; }
@@ -167,10 +173,10 @@ export component StatusBar inherits Rectangle {
         }
         if Sys.ringer == 1: Icon { d: Icons.vibrate-f; size: 15px; tint: root.fg; y: 6.5px; }
         if Sys.ringer == 2: Icon { d: Icons.bell-off-f; size: 15px; tint: root.fg; y: 6.5px; }
-        if Sys.wifi-on && Sys.has-wifi && Sys.wifi-connected: Icon { d: Sys.wifi-level >= 4 ? Icons.wifi-4 : Sys.wifi-level == 3 ? Icons.wifi-3 : Sys.wifi-level == 2 ? Icons.wifi-2 : Icons.wifi-1; size: 15px; tint: root.fg; y: 6.5px; }
+        if !Sys.sb-no-wifi && Sys.wifi-on && Sys.has-wifi && Sys.wifi-connected: Icon { d: Sys.wifi-level >= 4 ? Icons.wifi-4 : Sys.wifi-level == 3 ? Icons.wifi-3 : Sys.wifi-level == 2 ? Icons.wifi-2 : Icons.wifi-1; size: 15px; tint: root.fg; y: 6.5px; }
         if Sys.dnd-on: Icon { d: Icons.dnd-f; size: 15px; tint: root.fg; y: 6.5px; }
-        if Sys.bt-connected: Icon { d: Icons.bluetooth-f; size: 15px; tint: root.fg; y: 6.5px; }
-        // mobile network: the generation, then four bars like Android
+        if !Sys.sb-no-bt && Sys.bt-connected: Icon { d: Icons.bluetooth-f; size: 15px; tint: root.fg; y: 6.5px; }
+        // mobile network: the generation, then four bars
         if Sys.has-cell: HorizontalLayout {
             spacing: 2px;
             if Sys.cell-tech != "": Text { text: Sys.cell-tech; color: root.fg; font-family: Theme.body; font-size: 10px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 0; }
@@ -182,19 +188,16 @@ export component StatusBar inherits Rectangle {
                 }
             }
         }
-        if Sys.has-battery && (root.pct || Sys.sb-pct): Text {
+        if Sys.has-battery && (root.pct || (Sys.sb-pct && Theme.bat-style != 1) || Theme.bat-style == 2): Text {
             text: Sys.battery + "%"; color: root.fg; font-family: Theme.body; font-size: 13px; font-weight: 600; vertical-alignment: center;
         }
-        if Sys.has-battery: Battery { y: (28px - self.height) / 2; fg: root.fg; }
+        // the number alone still says that it charges
+        if Sys.has-battery && Theme.bat-style == 2 && Sys.charging: Icon { d: Icons.bolt-f; size: 13px; tint: root.fg; y: 7.5px; }
+        if Sys.has-battery && Theme.bat-style != 2: Battery { y: (28px - self.height) / 2; fg: root.fg; }
+        if root.show-time && Theme.clock-right: Text {
+            text: Sys.time; color: root.fg; font-family: Theme.body; font-size: 13px; font-weight: 600; vertical-alignment: center;
+        }
     }
-}
-
-export component Badge inherits Rectangle {
-    background: Theme.tertiary;
-    border-radius: 4px;
-    width: 14px;
-    height: 14px;
-    Icon { d: Icons.android-f; size: 11px; tint: Theme.on-tertiary; }
 }
 
 // Forma dell'icona scelta in Stile
@@ -205,81 +208,161 @@ export global IconShape {
 // Icona dell'app: forma Material, pacchetto icone dallo Stile, nessun testo.
 export component AppIcon inherits Rectangle {
     in property <AppEntry> app;
+    // for the screen reader
+    accessible-role: button;
+    accessible-label: root.app.name;
     in property <length> size: 56px;
     in property <bool> interactive: true;
     in property <bool> pressed;
     callback activated(length, length, length);
     property <bool> down: root.pressed || ta.pressed;
     property <int> pack: Style.icon-pack;
-    property <color> bg: root.pack == 0 ? Theme.primary-container : root.pack == 1 ? root.app.tone : root.pack == 2 ? Theme.container-highest : transparent;
-    property <color> fg: root.pack == 0 ? Theme.on-primary-container : root.pack == 1 ? root.app.tone-on : Theme.on-surface;
+    // colourful, tinted (your accent), dark, clear
+    property <color> bg: root.pack == 0 ? Theme.primary-container : root.pack == 1 ? root.app.tone : #3a3a3e;
+    property <color> bg2: root.pack == 0 ? Theme.primary-container.darker(0.25) : root.pack == 1 ? (root.app.tone2.alpha > 0 ? root.app.tone2 : root.bg.darker(0.3)) : #161618;
+    property <color> fg: root.pack == 0 ? Theme.on-primary-container : root.pack == 1 ? root.app.tone-on : root.pack == 3 ? (Theme.dark ? #f4f5f9 : #2a2d36) : root.pack == 2 && root.app.tone.to-hsv().value > 0.5 ? root.app.tone : #ffffff;
+    // a glyph of ours; every app, with a picture or not, gets the plate
+    property <bool> drawn: !root.app.has-picture && !root.app.folder;
+    property <bool> plate: !root.app.folder;
+    // today on the calendar, the time on the clock
+    property <bool> cal: root.drawn && root.app.id == "calendar" && (root.pack == 1 || root.pack == 3);
+    // clear glass: nothing on it has a colour
+    property <bool> clr: root.pack == 3;
+    property <bool> pho: root.drawn && root.app.id == "photos" && (root.pack == 1 || root.pack == 3);
+    property <bool> dial: root.drawn && root.app.id == "clock" && (root.pack == 1 || root.pack == 3);
     width: self.size;
     height: self.size;
-    // Drawn once into a texture and reused: the shape and glyph paths are not
-    // tessellated again on every frame (femtovg; ignored by the CPU renderer)
-    cache-rendering-hint: Sys.icon-cache;
     // press: it sinks quickly, and on release springs back with a small
     // overshoot (Material 3 Expressive)
-    transform-scale: root.down ? 0.88 : 1;
-    animate transform-scale { duration: root.down ? 110ms : 420ms; easing: root.down ? Theme.ease : spring(0.4); }
+    // The scale goes through `sc`, which only changes when it really does:
+    // bound to "which icon is pressed" the press of one started the animation
+    // of every icon on the screen (35 of them, 45 ms a frame, 27/12)
+    in property <float> zoom: 1;
+    property <float> want: root.zoom * (root.down ? 0.88 : 1);
+    changed want => { root.sc = root.want; root.sunk = root.down; }
+    property <bool> sunk: false;
+    init => { root.sc = root.want; }
+    property <float> sc: 1;
+    transform-scale: root.sc;
+    // not while the app it opens grows over it: the home is one saved picture
+    // then, and an icon still moving on it had the whole home drawn again in
+    // every frame of the opening (30 ms instead of 13, measured with taps 25/12)
+    animate sc { duration: root.down ? 110ms : Shell.arming ? 0ms : 420ms; easing: root.down || Shell.arming ? Theme.ease : spring(0.4); }
 
-    if !root.app.has-picture && !root.app.folder: Path {
+    // Drawn once into a texture and reused: the shape and glyph paths are not
+    // worked out again on every frame. Inside of what scales it: around it, the
+    // picture was made anew for every step of the scale
+    Rectangle {
+    width: root.size; height: root.size;
+    cache-rendering-hint: Sys.icon-cache;
+    if root.plate: Path {
         width: root.size; height: root.size;
         commands: IconShape.path;
         viewbox-width: 100; viewbox-height: 100;
-        // NOXEN: each app's own two colours, top to bottom
-        fill: root.pack == 1 ? @linear-gradient(170deg, root.bg 0%, root.app.tone2.alpha > 0 ? root.app.tone2 : root.bg.darker(0.3) 100%) : root.bg;
-        stroke: root.pack == 3 ? Theme.outline : transparent;
-        stroke-width: root.pack == 3 ? 1.5px : 0px;
-        animate fill { duration: Theme.slow; }
+        fill: root.clr ? (Theme.dark ? @linear-gradient(165deg, #3c4048c7 0%, #15171ce0 60%, #0b0c10e6 100%) : @linear-gradient(165deg, #ffffffe0 0%, #ffffff9c 100%)) : root.cal || root.pho ? #ffffff : root.dial ? #101012 : @linear-gradient(172deg, root.bg 0%, root.bg2 100%);
     }
-    // Colorful pack: glass light on the upper half and a soft rim, like a lit object
-    if !root.app.has-picture && !root.app.folder && root.pack == 1: Path {
+    // an app's own picture without its plate (icons.rs): in its colours, or
+    // as one shape in the colour of the pack
+    if root.app.has-picture && !root.app.folder: pic := Rectangle {
+        property <bool> one: root.pack == 0 || root.pack == 3 || (root.pack == 2 && root.app.ink);
         width: root.size; height: root.size;
-        commands: IconShape.path;
-        viewbox-width: 100; viewbox-height: 100;
-        fill: @linear-gradient(180deg, #ffffff2e 0%, #ffffff0a 40%, #ffffff00 60%);
-        stroke: #ffffff2a;
-        stroke-width: 1px;
-    }
-    // Glyph with a short drop shadow so it sits on the tile
-    if !root.app.has-picture && !root.app.folder && root.app.glyph != "" && root.pack == 1: Icon {
-        y: (root.size - self.height) / 2 + root.size * 0.02;
-        d: root.app.glyph; size: root.size * 0.48; tint: #00000033;
-    }
-    if !root.app.has-picture && !root.app.folder && root.app.glyph != "": Icon {
-        d: root.app.glyph; size: root.size * (root.pack == 1 ? 0.48 : 0.46); tint: root.fg;
-    }
-    if !root.app.has-picture && !root.app.folder && root.app.glyph == "": Text {
-        text: root.app.initial;
-        color: root.fg; font-family: Theme.display; font-weight: 800; font-size: root.size * 0.42;
-        horizontal-alignment: center; vertical-alignment: center;
-    }
-    if root.app.has-picture: Rectangle {
-        width: root.size; height: root.size;
-        border-radius: Style.icon-shape == 0 ? root.size / 2 : root.size * 0.3;
+        border-radius: Style.icon-shape == 0 ? root.size / 2 : root.size * 0.27;
         clip: true;
-        Image { source: root.app.picture; width: root.size; height: root.size; image-fit: cover; }
+        if !pic.one: Image { source: root.app.mark; width: root.size; height: root.size; image-fit: fill; }
+        if pic.one: Image { source: root.app.mono; width: root.size; height: root.size; image-fit: fill; colorize: root.fg; }
+    }
+    // a second layer of glass over the lower part, and the light on the rim
+    if root.plate && root.pack == 1 && !root.cal && !root.dial && !root.pho: Path {
+        width: root.size; height: root.size;
+        commands: IconShape.path;
+        viewbox-width: 100; viewbox-height: 100;
+        fill: @linear-gradient(180deg, #ffffff26 0%, #ffffff05 46%, #ffffff00 100%);
+    }
+    if root.plate: Path {
+        x: 0.75px; y: 0.75px; width: root.size - 1.5px; height: root.size - 1.5px;
+        commands: IconShape.path;
+        viewbox-width: 100; viewbox-height: 100;
+        stroke: (root.cal || root.pho) && !root.clr ? @linear-gradient(150deg, #0000000f 0%, #00000026 100%) : @linear-gradient(150deg, #ffffffb0 0%, #ffffff24 32%, #ffffff0d 65%, #ffffff66 100%);
+        stroke-width: 1.2px;
+    }
+    // the glyph: a soft shadow, then white that fades a little downwards
+    if root.drawn && !root.cal && !root.dial && !root.pho && root.app.glyph != "" && root.pack != 3: Icon {
+        y: (root.size - self.height) / 2 + root.size * 0.025;
+        d: root.app.glyph; size: root.size * 0.56; tint: #00000030;
+    }
+    if root.drawn && !root.cal && !root.dial && !root.pho && root.app.glyph != "": Path {
+        width: root.size * 0.56; height: self.width;
+        commands: root.app.glyph;
+        viewbox-x: 0; viewbox-y: -960; viewbox-width: 960; viewbox-height: 960;
+        fill: @linear-gradient(180deg, root.fg 0%, root.fg.with-alpha(0.82) 100%);
+    }
+    if root.cal: Text {
+        y: root.size * 0.12; height: root.size * 0.2; width: root.size; horizontal-alignment: center; vertical-alignment: center;
+        text: Sys.weekday; color: root.clr ? root.fg.with-alpha(0.7) : #ff3b30; font-family: Theme.body; font-weight: 700; overflow: clip;
+        font-size: min(root.size * 0.17, root.size * 1.25 / max(1, Sys.weekday.character-count));
+    }
+    if root.cal: Text {
+        y: root.size * 0.3; height: root.size * 0.6; width: root.size; horizontal-alignment: center; vertical-alignment: center;
+        text: Sys.day-num; color: root.clr ? root.fg : #1c1c1e; font-family: Theme.display; font-weight: 500; font-size: root.size * 0.52;
+    }
+    // three lights over each other
+    if root.pho: Rectangle {
+        property <length> q: root.size * 0.42;
+        width: root.size; height: root.size;
+        Rectangle { x: root.size * 0.29; y: root.size * 0.15; width: parent.q; height: parent.q; border-radius: parent.q / 2; background: root.clr ? root.fg.with-alpha(0.85) : @linear-gradient(160deg, #ffc23d 0%, #ff7a2e 100%); }
+        Rectangle { x: root.size * 0.15; y: root.size * 0.40; width: parent.q; height: parent.q; border-radius: parent.q / 2; background: root.clr ? root.fg.with-alpha(0.5) : @linear-gradient(160deg, #ff4f9ad9 0%, #b03adbd9 100%); }
+        Rectangle { x: root.size * 0.43; y: root.size * 0.40; width: parent.q; height: parent.q; border-radius: parent.q / 2; background: root.clr ? root.fg.with-alpha(0.65) : @linear-gradient(160deg, #2fc4ffd9 0%, #2f5bffd9 100%); }
+    }
+    if root.dial: Rectangle {
+        property <float> mi: Sys.minutes.to-float();
+        property <angle> ma: self.mi * 6deg;
+        property <angle> ha: mod(Sys.hours.to-float(), 12) * 30deg + self.mi * 0.5deg;
+        width: root.size * 0.82; height: self.width; border-radius: self.width / 2; background: root.clr ? root.fg.with-alpha(0.88) : #ffffff;
+        property <color> hand: root.clr && !Theme.dark ? #ffffff : #1c1c1e;
+        Path {
+            width: parent.width; height: parent.height; viewbox-width: 100; viewbox-height: 100;
+            commands: "M50 7 L50 14 M50 86 L50 93 M7 50 L14 50 M86 50 L93 50";
+            stroke: #8e8e93; stroke-width: root.size * 0.03; stroke-line-cap: round; fill: transparent;
+        }
+        Path {
+            width: parent.width; height: parent.height; viewbox-width: 100; viewbox-height: 100;
+            commands: "M50 50 L" + (50 + 24 * sin(parent.ha)) + " " + (50 - 24 * cos(parent.ha));
+            stroke: parent.hand; stroke-width: root.size * 0.055; stroke-line-cap: round; fill: transparent;
+        }
+        Path {
+            width: parent.width; height: parent.height; viewbox-width: 100; viewbox-height: 100;
+            commands: "M50 50 L" + (50 + 37 * sin(parent.ma)) + " " + (50 - 37 * cos(parent.ma));
+            stroke: parent.hand; stroke-width: root.size * 0.04; stroke-line-cap: round; fill: transparent;
+        }
+        Rectangle { width: root.size * 0.09; height: self.width; border-radius: self.width / 2; background: root.clr ? parent.hand : #ff9500; }
+    }
+    if root.drawn && root.app.glyph == "": Text {
+        text: root.app.initial;
+        color: root.fg; font-family: Theme.display; font-weight: 700; font-size: root.size * 0.46;
+        horizontal-alignment: center; vertical-alignment: center;
     }
     // a folder: frosted tile with up to four small icons, like the Pixel
     if root.app.folder: Rectangle {
         width: root.size; height: root.size;
-        border-radius: Style.icon-shape == 0 ? root.size / 2 : root.size * 0.3;
-        background: Theme.surface-bright.with-alpha(0.72);
-        border-width: 1px; border-color: Theme.outline-variant.with-alpha(0.5);
+        border-radius: Style.icon-shape == 0 ? root.size / 2 : root.size * 0.27;
+        // its own colour, when one was chosen
+        background: root.app.tone.alpha > 0 ? root.app.tone.with-alpha(0.72) : !Theme.dark ? #ffffff80 : Style.wp-light ? #1c1c2ea6 : #ffffff2e;
+        border-width: 1px; border-color: Theme.rim;
         for k[j] in root.app.kids: Rectangle {
             property <length> m: root.size * 0.36;
             x: root.size * 0.12 + mod(j, 2) * (self.m + root.size * 0.04);
             y: root.size * 0.12 + floor(j / 2) * (self.m + root.size * 0.04);
-            width: self.m; height: self.m; border-radius: self.m / 2;
-            background: k.has-picture ? transparent : (root.pack == 1 ? k.tone : Theme.primary-container);
+            width: self.m; height: self.m; border-radius: self.m * 0.27;
+            background: k.has-picture && root.pack == 1 ? transparent : (root.pack == 1 ? k.tone : root.pack == 0 ? Theme.primary-container : root.clr ? Theme.on-surface.with-alpha(0.16) : #3a3a3e);
             clip: true;
-            if k.has-picture: Image { source: k.picture; width: parent.width; height: parent.height; image-fit: cover; }
-            if !k.has-picture: Icon { d: k.glyph; size: parent.width * 0.6; tint: root.pack == 1 ? k.tone-on : Theme.on-primary-container; }
+            if k.has-picture && root.pack == 1: Image { source: k.picture; width: parent.width; height: parent.height; image-fit: cover; }
+            if k.has-picture && root.pack != 1: Image { source: k.mono; width: parent.width; height: parent.height; image-fit: fill; colorize: root.pack == 0 ? Theme.on-primary-container : root.clr ? root.fg : #ffffff; }
+            if !k.has-picture: Icon { d: k.glyph; size: parent.width * 0.6; tint: root.pack == 1 ? k.tone-on : root.pack == 0 ? Theme.on-primary-container : root.clr ? root.fg : #ffffff; }
         }
     }
-    // velo di pressione
-    if root.down: Path {
+    // velo di pressione (`sunk`, not `down`: what the picture reads has to
+    // stay as it is for all the others)
+    if root.sunk: Path {
         width: root.size; height: root.size;
         commands: IconShape.path;
         viewbox-width: 100; viewbox-height: 100;
@@ -287,7 +370,9 @@ export component AppIcon inherits Rectangle {
     }
     ta := TouchArea {
         enabled: root.interactive;
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { Shell.touch-app(root.app.id); } }
         clicked => { root.activated(root.absolute-position.x, root.absolute-position.y, root.size); }
+    }
     }
 }
 
@@ -300,32 +385,37 @@ export component Dot inherits Rectangle {
     t := Text { text: root.count > 99 ? "99+" : root.count; color: Theme.on-error; font-family: Theme.body; font-size: 10px; font-weight: 700; }
 }
 
-// Pulsante icona M3: standard, tonale o pieno. La forma si stringe alla pressione.
+// A round button with an icon
 export component RoundButton inherits Rectangle {
+    transform-scale: ta.pressed ? 0.88 : 1;
+    animate transform-scale { duration: ta.pressed ? 90ms : 300ms; easing: Theme.spring; }
     in property <string> icon;
-    in property <color> fill: transparent;
-    in property <color> tint: Theme.on-surface-variant;
+    in property <color> fill: Theme.on-surface.with-alpha(0.09);
+    in property <color> tint: Theme.on-surface;
     in property <bool> outlined: false;
     in property <length> size: 44px;
     in property <length> icon-size: 24px;
     callback clicked();
     width: self.size;
     height: self.size;
-    border-radius: ta.pressed ? self.size * 0.3 : self.size / 2;
-    background: ta.pressed ? (root.fill == transparent ? Theme.state-pressed : root.fill.darker(0.08)) : self.fill;
-    border-width: self.outlined ? 1px : 0px;
-    border-color: Theme.outline-variant;
-    animate border-radius { duration: 300ms; easing: spring(0.3); }
-    animate background { duration: Theme.fast; }
+    border-radius: self.size / 2;
+    background: self.fill;
+    border-width: self.fill.alpha > 0 ? 1px : 0px;
+    border-color: Theme.rim;
+    // pressed: it fades, the shape stays
+    opacity: ta.pressed ? 0.45 : 1; animate opacity { duration: ta.pressed ? 60ms : 260ms; easing: ease-out; }
     Icon { d: root.icon; tint: root.tint; size: root.icon-size; }
     ta := TouchArea {
+        x: -Theme.touch-pad; y: -Theme.touch-pad; width: root.width + 2 * Theme.touch-pad; height: root.height + 2 * Theme.touch-pad;
         pointer-event(ev) => { if (ev.kind == PointerEventKind.down) { Shell.haptic(); } }
         clicked => { root.clicked(); }
     }
 }
 
-// Pulsante M3: pieno (solid), tonale (active) o a contorno
+// A button with a word
 export component PillButton inherits Rectangle {
+    transform-scale: ta.pressed ? 0.94 : 1;
+    animate transform-scale { duration: ta.pressed ? 90ms : 300ms; easing: Theme.spring; }
     in property <string> label;
     in property <string> icon;
     in property <bool> active: false;
@@ -335,26 +425,24 @@ export component PillButton inherits Rectangle {
     callback clicked();
     height: 40px;
     width: txt.preferred-width + 2 * self.pad + (root.icon != "" ? 26px : 0px);
-    border-radius: ta.pressed ? 10px : self.height / 2;
+    border-radius: self.height / 2;
+    // full: the accent; grey; or just the word, in the accent
     background: root.danger ? Theme.error : root.solid ? Theme.primary : (root.active ? Theme.secondary-container : transparent);
-    border-width: (root.active || root.solid || root.danger) ? 0px : 1px;
-    border-color: Theme.outline-variant;
-    animate border-radius { duration: 320ms; easing: spring(0.3); }
     animate background { duration: Theme.fast; }
-    property <color> ink: root.danger ? Theme.on-error : root.solid ? Theme.on-primary : (root.active ? Theme.on-secondary-container : Theme.primary);
+    opacity: ta.pressed ? 0.5 : 1;
+    property <color> ink: root.danger ? Theme.on-error : root.solid ? Theme.on-primary : root.active ? Theme.on-surface : Theme.primary;
     if root.icon != "": Icon { x: root.pad - 4px; d: root.icon; size: 18px; tint: root.ink; }
     txt := Text {
         x: root.pad + (root.icon != "" ? 22px : 0px);
         text: root.label;
         color: root.ink;
         font-family: Theme.body;
-        font-size: 14px;
+        font-size: 15px;
         font-weight: 600;
         vertical-alignment: center;
         height: parent.height;
     }
-    if ta.pressed: Rectangle { border-radius: parent.border-radius; background: Theme.state-pressed; }
-    ta := TouchArea {
+    ta := TouchArea { x: self.pressed ? -root.width * 0.06 : 0px; y: self.pressed ? -root.height * 0.06 : 0px; width: root.width * (self.pressed ? 1.12 : 1); height: root.height * (self.pressed ? 1.12 : 1);
         pointer-event(ev) => { if (ev.kind == PointerEventKind.down) { Shell.haptic(); } }
         clicked => { root.clicked(); }
     }
@@ -368,8 +456,8 @@ export component Card inherits Rectangle {
 export component Title inherits Text {
     color: Theme.on-surface;
     font-family: Theme.display;
-    font-weight: 500;
-    font-size: 32px;
+    font-weight: 700;
+    font-size: 34px;
 }
 
 // Avatar con iniziale, colori tonali
@@ -386,7 +474,7 @@ export component Avatar inherits Rectangle {
     }
 }
 
-// Campo di testo pieno, angoli arrotondati, anello primario a fuoco
+// A text field: a grey box, the caret says where you write
 export component Field inherits Rectangle {
     in property <string> placeholder;
     in-out property <string> text <=> input.text;
@@ -396,12 +484,12 @@ export component Field inherits Rectangle {
     callback edited(string);
     // Password fields: the eye button shows the text in clear
     property <bool> secret: root.kind == InputType.password;
+    // not a password, but nothing to learn from either
+    in property <bool> unlearned: false;
     property <bool> reveal: false;
-    height: 52px;
-    border-radius: Theme.r-lg;
+    height: 48px;
+    border-radius: 16px;
     background: Theme.container-highest;
-    border-width: input.has-focus ? 2px : 0px;
-    border-color: Theme.primary;
     Text {
         x: 16px; y: root.multi ? 14px : 0px;
         height: root.multi ? self.preferred-height : parent.height;
@@ -426,6 +514,7 @@ export component Field inherits Rectangle {
         selection-background-color: Theme.primary.with-alpha(0.35);
         accepted => { root.accepted(self.text); }
         edited => { root.edited(self.text); }
+        changed has-focus => { if (self.has-focus) { Plus.secret = root.secret || root.unlearned; } }
     }
     // hidden password: one dot per character, drawn as shapes (the UI font
     // has no password dot glyph, so a password TextInput showed nothing)
@@ -439,7 +528,7 @@ export component Field inherits Rectangle {
     }
     if root.secret: Rectangle {
         x: parent.width - 52px; width: 44px; height: 44px; border-radius: 22px;
-        background: eye.pressed ? Theme.state-pressed : transparent;
+        background: eye.pressed ? Theme.state-pressed : transparent; animate background { duration: eye.pressed ? 0ms : 240ms; easing: ease-out; }
         Icon { d: root.reveal ? Icons.visibility : Icons.visibility-f; size: 22px; tint: Theme.on-surface-variant; }
         eye := TouchArea { clicked => { root.reveal = !root.reveal; input.focus(); } }
     }
@@ -448,7 +537,7 @@ export component Field inherits Rectangle {
     public function select-all-text() { input.select-all(); }
 }
 
-// Riga di elenco M3 con icona tonale a sinistra
+// A list row: a coloured tile with the icon, the name, a chevron
 export component ListRow inherits Rectangle {
     in property <string> icon;
     in property <string> label;
@@ -457,189 +546,186 @@ export component ListRow inherits Rectangle {
     in property <bool> danger: false;
     callback clicked();
     height: root.detail != "" ? 72px : 56px;
-    border-radius: Theme.r-lg;
-    background: ta.pressed ? Theme.state-pressed : transparent;
-    animate background { duration: Theme.fast; }
+    border-radius: 10px;
+    background: ta.pressed ? Theme.state-pressed : transparent; animate background { duration: ta.pressed ? 0ms : 240ms; easing: ease-out; }
     if root.icon != "": Rectangle {
-        x: Sys.rtl ? parent.width - 44px : 4px; width: 40px; height: 40px; border-radius: 20px;
-        background: root.danger ? Theme.error-container : Theme.secondary-container;
-        Icon { d: root.icon; size: 22px; tint: root.danger ? Theme.on-error-container : Theme.on-secondary-container; }
+        x: Sys.rtl ? parent.width - 40px : 8px; width: 32px; height: 32px; border-radius: 8px;
+        background: root.danger ? Theme.error : Theme.primary;
+        Icon { d: root.icon; size: 20px; tint: root.danger ? Theme.on-error : Theme.on-primary; }
+    }
+    Rectangle {
+        x: Sys.rtl ? 0px : (root.icon != "" ? 54px : 4px); y: root.height - 1px; width: root.width - (root.icon != "" ? 54px : 4px); height: 1px;
+        background: Theme.on-surface.with-alpha(0.08);
     }
     VerticalLayout {
-        property <length> start: root.icon != "" ? 60px : 4px;
+        property <length> start: root.icon != "" ? 54px : 4px;
         property <length> end: root.chevron ? 36px : 8px;
         x: Sys.rtl ? self.end : self.start; width: parent.width - self.start - self.end;
         alignment: center; spacing: 2px;
         Text { horizontal-alignment: Sys.rtl ? right : left; text: root.label; color: root.danger ? Theme.error : Theme.on-surface; font-family: Theme.body; font-size: 16px; overflow: elide; }
         if root.detail != "": Text { horizontal-alignment: Sys.rtl ? right : left; text: root.detail; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; overflow: elide; }
     }
-    if root.chevron: Icon { x: Sys.rtl ? 8px : parent.width - 30px; d: Icons.chevron; size: 22px; tint: Theme.on-surface-variant; }
+    if root.chevron: Icon { x: Sys.rtl ? 8px : parent.width - 30px; d: Icons.chevron; size: 20px; tint: Theme.on-surface-variant.with-alpha(0.6); }
     ta := TouchArea {
         pointer-event(ev) => { if (ev.kind == PointerEventKind.down) { Shell.haptic(); } }
         clicked => { root.clicked(); }
     }
 }
 
-// Interruttore M3 Expressive: pollice che cresce, icona spunta quando acceso
+// A switch
 export component Switch inherits Rectangle {
     in-out property <bool> on;
     in property <bool> enabled: true;
     callback toggled(bool);
-    // NOXEN switch: a solid pill and a round white knob that stretches when held
+    accessible-role: switch;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    // a wide capsule and a wide white knob inside it. 52 x 32 is the room
+    // it was given everywhere: what is drawn reaches 8 px further in
     width: 52px; height: 32px;
-    border-radius: 16px;
-    // green when on, as on iPadOS
-    background: root.on ? #34c759 : Theme.on-surface.with-alpha(0.16);
+    property <length> vw: 60px;
     opacity: root.enabled ? 1 : 0.38;
-    animate background { duration: 200ms; }
-    thumb := Rectangle {
-        property <length> w: ta.pressed ? 32px : 26px;
-        width: self.w; height: 26px; border-radius: 13px;
-        x: root.on ? root.width - self.w - 3px : 3px;
-        y: 3px;
-        background: #ffffff;
-        drop-shadow-blur: Theme.flat ? 0px : 3px; drop-shadow-offset-y: 1px; drop-shadow-color: #00000040;
-        animate x, width { duration: Shell.rotating ? 0ms : 300ms; easing: spring(0.4); }
+    body := Rectangle {
+        x: Sys.rtl ? 0px : -8px; y: 2px; width: root.vw; height: 28px; border-radius: 14px;
+        background: root.on ? #34c759 : Theme.on-surface.with-alpha(0.18);
         animate background { duration: 200ms; }
+        Rectangle {
+            property <length> w: ta.pressed ? 40px : 35px;
+            width: self.w; height: 24px; border-radius: 12px;
+            x: root.on ? root.vw - self.w - 2px : 2px;
+            y: 2px;
+            background: #ffffff;
+            drop-shadow-blur: Theme.flat ? 0px : 3px; drop-shadow-offset-y: 1px; drop-shadow-color: #00000033;
+            animate x, width { duration: Shell.rotating ? 0ms : 300ms; easing: spring(0.35); }
+        }
     }
     ta := TouchArea {
+        x: -Theme.touch-pad; y: -Theme.touch-pad; width: root.width + 2 * Theme.touch-pad; height: root.height + 2 * Theme.touch-pad;
         enabled: root.enabled;
         pointer-event(ev) => { if (ev.kind == PointerEventKind.down) { Shell.haptic(); } }
         clicked => { root.on = !root.on; root.toggled(root.on); }
     }
 }
 
-// Cursore M3 Expressive: traccia spessa, maniglia a barra con spazio, punto di arresto
+// A slider: a thin line and a round white knob, the icon before the line
 export component Slider inherits Rectangle {
     in-out property <float> value: 0.5;
     in property <string> icon;
+    // the room it takes (the line itself is always thin)
     in property <length> track: 16px;
     callback changed(float);
     // the finger let go: the place to save the value once
     callback released(float);
     height: max(44px, root.track + 12px);
-    property <length> handle-x: (root.width - 4px) * root.value;
-    property <length> gap: 6px;
-    // parte attiva
+    property <length> knob: 38px;
+    property <length> start: root.icon != "" ? 40px : 0px;
+    property <length> run: max(1px, root.width - root.start - root.knob);
+    if root.icon != "": Icon { x: 4px; d: root.icon; size: 22px; tint: Theme.on-surface-variant; }
     Rectangle {
-        x: 0; y: (root.height - root.track) / 2;
-        width: max(0px, root.handle-x - root.gap);
-        height: root.track;
-        border-radius: root.track / 2;
+        x: root.start; y: (root.height - 6px) / 2; width: root.width - root.start; height: 6px; border-radius: 3px;
+        background: Theme.on-surface.with-alpha(0.18);
+    }
+    Rectangle {
+        x: root.start; y: (root.height - 6px) / 2; width: root.knob / 2 + root.run * clamp(root.value, 0, 1); height: 6px; border-radius: 3px;
         background: Theme.primary;
     }
-    // parte inattiva
     Rectangle {
-        x: root.handle-x + 4px + root.gap; y: (root.height - root.track) / 2;
-        width: max(0px, root.width - self.x);
-        height: root.track;
-        border-radius: root.track / 2;
-        background: Theme.secondary-container;
-        Rectangle { x: parent.width - 10px; width: 4px; height: 4px; border-radius: 2px; background: Theme.on-secondary-container; }
-    }
-    // the icon stays at the start of the track, coloured for what is under it
-    if root.icon != "": Icon {
-        property <length> ix: root.track > 30px ? 14px : 8px;
-        x: self.ix; y: (root.height - self.height) / 2;
-        d: root.icon; size: root.track > 30px ? 24px : 18px;
-        tint: root.handle-x - root.gap > self.ix + self.width ? Theme.on-primary : Theme.on-secondary-container;
-    }
-    // maniglia
-    Rectangle {
-        x: root.handle-x; y: (root.height - self.height) / 2;
-        width: ta.pressed ? 2px : 4px; height: root.height;
-        border-radius: 2px;
-        background: Theme.primary;
-        animate width { duration: Shell.rotating ? 0ms : 160ms; }
+        x: root.start + root.run * clamp(root.value, 0, 1); y: (root.height - 24px) / 2;
+        width: root.knob; height: 24px; border-radius: 12px;
+        background: #ffffff;
+        border-width: Theme.dark ? 0px : 1px; border-color: #00000038;
+        drop-shadow-blur: Theme.flat ? 0px : 4px; drop-shadow-offset-y: 1px; drop-shadow-color: #00000040;
     }
     ta := TouchArea {
         pointer-event(e) => {
-            if e.kind == PointerEventKind.down { root.value = clamp(self.mouse-x / root.width, 0, 1); root.changed(root.value); }
+            if e.kind == PointerEventKind.down { root.value = clamp((self.mouse-x - root.start - root.knob / 2) / root.run, 0, 1); root.changed(root.value); }
             if e.kind == PointerEventKind.up { root.released(root.value); }
         }
         moved => {
-            if self.pressed { root.value = clamp(self.mouse-x / root.width, 0, 1); root.changed(root.value); }
+            if self.pressed { root.value = clamp((self.mouse-x - root.start - root.knob / 2) / root.run, 0, 1); root.changed(root.value); }
         }
     }
 }
 
-// Pulsanti segmentati / gruppo di pulsanti connessi Expressive
+// A grey track with a lighter piece that slides under the choice
 export component Segmented inherits Rectangle {
     in property <[string]> items;
     in-out property <int> selected;
     callback picked(int);
-    height: 44px;
-    HorizontalLayout {
-        spacing: 2px;
-        for it[i] in root.items: Rectangle {
-            property <bool> sel: i == root.selected;
-            border-radius: self.sel ? 22px : (sa.pressed ? 14px : 8px);
-            // selected: the M3 tonal pair, so the label always contrasts
-            // (a light fill with a light label was a white blob on the phone)
-            background: self.sel ? Theme.secondary-container : Theme.container-highest;
-            animate border-radius { duration: 360ms; easing: spring(0.3); }
-            Text {
-                text: it; color: parent.sel ? Theme.on-secondary-container : Theme.on-surface;
-                font-family: Theme.body; font-size: 14px; font-weight: 600;
-            }
-            sa := TouchArea {
-                pointer-event(ev) => { if (ev.kind == PointerEventKind.down) { Shell.haptic(); } }
-                clicked => { root.selected = i; root.picked(i); }
-            }
+    height: 40px;
+    border-radius: root.height / 2;
+    background: Theme.on-surface.with-alpha(Theme.dark ? 0.12 : 0.08);
+    property <length> w: (root.width - 4px) / max(1, root.items.length);
+    if root.selected >= 0 && root.selected < root.items.length: Rectangle {
+        x: 2px + root.selected * root.w; y: 2px; width: root.w; height: root.height - 4px; border-radius: root.height / 2 - 2px;
+        background: Theme.dark ? #636366 : #ffffff;
+        drop-shadow-blur: Theme.flat ? 0px : 3px; drop-shadow-offset-y: 1px; drop-shadow-color: #00000030;
+        animate x { duration: Shell.rotating ? 0ms : 240ms; easing: Theme.ease; }
+    }
+    for it[i] in root.items: Rectangle {
+        x: 2px + i * root.w; y: 0; width: root.w; height: root.height;
+        Text {
+            x: 4px; width: parent.width - 8px; horizontal-alignment: center; overflow: elide;
+            text: it; color: Theme.on-surface;
+            font-family: Theme.body; font-size: 14px; font-weight: i == root.selected ? 600 : 500;
+        }
+        TouchArea {
+            pointer-event(ev) => { if (ev.kind == PointerEventKind.down) { Shell.haptic(); } }
+            clicked => { root.selected = i; root.picked(i); }
         }
     }
 }
 
-// Chip filtro
+// A choice among a few: grey, the accent when chosen
 export component Chip inherits Rectangle {
+    transform-scale: ta.pressed ? 0.93 : 1;
+    animate transform-scale { duration: ta.pressed ? 90ms : 300ms; easing: Theme.spring; }
     in property <string> label;
     in property <bool> selected;
     callback clicked();
-    height: 32px;
-    width: t.preferred-width + (root.selected ? 52px : 32px);
-    border-radius: 8px;
-    background: root.selected ? Theme.secondary-container : (ta.pressed ? Theme.state-pressed : transparent);
-    border-width: root.selected ? 0px : 1px;
-    border-color: Theme.outline-variant;
-    animate width { duration: Shell.rotating ? 0ms : 300ms; easing: spring(0.3); }
-    if root.selected: Icon { x: 10px; d: Icons.check; size: 18px; tint: Theme.on-secondary-container; }
+    height: 34px;
+    width: t.preferred-width + 32px;
+    border-radius: 17px;
+    background: root.selected ? Theme.primary : Theme.on-surface.with-alpha(0.1);
+    opacity: ta.pressed ? 0.5 : 1; animate opacity { duration: ta.pressed ? 60ms : 260ms; easing: ease-out; }
+    animate background { duration: Theme.fast; }
     t := Text {
-        x: root.selected ? 34px : 16px;
-        text: root.label; color: root.selected ? Theme.on-secondary-container : Theme.on-surface-variant;
-        font-family: Theme.body; font-size: 14px; font-weight: 600; height: parent.height; vertical-alignment: center;
-        animate x { duration: Shell.rotating ? 0ms : 300ms; easing: spring(0.3); }
+        text: root.label; color: root.selected ? Theme.on-primary : Theme.on-surface;
+        font-family: Theme.body; font-size: 15px; font-weight: 500;
     }
-    ta := TouchArea {
+    ta := TouchArea { x: self.pressed ? -root.width * 0.06 : 0px; y: self.pressed ? -root.height * 0.06 : 0px; width: root.width * (self.pressed ? 1.12 : 1); height: root.height * (self.pressed ? 1.12 : 1);
         pointer-event(ev) => { if (ev.kind == PointerEventKind.down) { Shell.haptic(); } }
         clicked => { root.clicked(); }
     }
 }
 
-// Pulsante d'azione flottante, forma che si stringe alla pressione
+// The one thing to add on a page: a full circle in the accent
 export component Fab inherits Rectangle {
+    transform-scale: ta.pressed ? 0.9 : 1;
+    animate transform-scale { duration: ta.pressed ? 90ms : 300ms; easing: Theme.spring; }
     in property <string> icon: Icons.plus;
     in property <string> label;
     in property <bool> large: false;
     callback clicked();
-    height: root.large ? 96px : 56px;
-    width: root.label != "" ? lt.preferred-width + 72px : self.height;
-    border-radius: ta.pressed ? self.height * 0.22 : (root.large ? 28px : 16px);
-    background: Theme.primary-container;
+    height: root.large ? 72px : 52px;
+    width: root.label != "" ? lt.preferred-width + 68px : self.height;
+    border-radius: self.height / 2;
+    background: Theme.primary;
+    border-width: 1px; border-color: @linear-gradient(150deg, #ffffff99 0%, #ffffff1a 40%, #ffffff4d 100%);
     drop-shadow-blur: (Theme.lite || Theme.flat) ? 0px : 10px;
-    drop-shadow-offset-y: 4px;
-    drop-shadow-color: #0000004d;
-    transform-scale: ta.pressed ? 0.94 : 1;
-    animate border-radius, transform-scale { duration: 360ms; easing: spring(0.35); }
+    drop-shadow-offset-y: 3px;
+    drop-shadow-color: #00000038;
+    opacity: ta.pressed ? 0.6 : 1; animate opacity { duration: ta.pressed ? 60ms : 260ms; easing: ease-out; }
     Icon {
         x: root.label != "" ? 18px : (root.width - self.width) / 2;
-        d: root.icon; size: root.large ? 36px : 24px; tint: Theme.on-primary-container;
+        d: root.icon; size: root.large ? 34px : 26px; tint: Theme.on-primary;
     }
     lt := Text {
-        x: 52px; visible: root.label != "";
-        text: root.label; color: Theme.on-primary-container;
-        font-family: Theme.body; font-size: 16px; font-weight: 600; height: parent.height; vertical-alignment: center;
+        x: 50px; visible: root.label != "";
+        text: root.label; color: Theme.on-primary;
+        font-family: Theme.body; font-size: 17px; font-weight: 600; height: parent.height; vertical-alignment: center;
     }
-    ta := TouchArea {
+    ta := TouchArea { x: self.pressed ? -root.width * 0.06 : 0px; y: self.pressed ? -root.height * 0.06 : 0px; width: root.width * (self.pressed ? 1.12 : 1); height: root.height * (self.pressed ? 1.12 : 1);
         pointer-event(ev) => { if (ev.kind == PointerEventKind.down) { Shell.haptic(); } }
         clicked => { root.clicked(); }
     }
@@ -652,62 +738,107 @@ export component TopBar inherits Rectangle {
     in property <length> collapse: 0px;
     callback go-back();
     height: 112px;
-    if root.back: RoundButton { x: 8px; y: 6px; icon: Icons.back; tint: Theme.on-surface; clicked => { root.go-back(); } }
+    if root.back: RoundButton { x: 8px; y: 6px; icon: Icons.back; icon-size: 26px; clicked => { root.go-back(); } }
     Text {
         x: 20px; y: 56px;
         text: root.title;
         color: Theme.on-surface;
         font-family: Theme.display;
-        font-size: 30px;
-        font-weight: 500;
+        font-size: 34px;
+        font-weight: 700;
         overflow: elide;
         width: parent.width - 40px;
     }
     @children
 }
 
-// Barra di navigazione M3 con indicatore a pillola
+// Turned with the finger, the middle one is chosen
+export component Wheel inherits Rectangle {
+    in property <int> count;
+    in property <int> from: 0;
+    in property <bool> pad: false;
+    // names in place of numbers (the months)
+    in property <[string]> names;
+    in property <int> selected;
+    callback turned(int);
+    property <length> step: 40px;
+    property <bool> held: false;
+    property <length> pull: 0px;
+    property <float> pos: root.selected - root.pull / root.step;
+    animate pos { duration: root.held ? 0ms : 260ms; easing: Theme.ease; }
+    property <length> last-y;
+    property <duration> last-t;
+    property <float> speed;
+    clip: true;
+    for i in root.count: Text {
+        property <float> d: abs(i - root.pos);
+        visible: self.d < 3.2;
+        y: root.height / 2 + (i - root.pos) * root.step * (1 - self.d * 0.035) - self.height / 2;
+        width: root.width; height: root.step;
+        horizontal-alignment: center; vertical-alignment: center;
+        text: root.names.length > 0 ? root.names[i] : (root.pad && root.from + i < 10 ? "0" : "") + (root.from + i);
+        color: Theme.on-surface; opacity: max(0, 1 - self.d * 0.3);
+        font-family: Theme.body; font-size: 23px - self.d * 1.6px; overflow: elide;
+    }
+    ta := TouchArea {
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                root.held = true; root.pull = 0px; root.speed = 0;
+                root.last-y = self.mouse-y; root.last-t = animation-tick();
+            } else if ((e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) && root.held) {
+                root.held = false;
+                // a tap above or below the middle goes there
+                let far = abs(root.pull) < 6px ? (self.mouse-y - root.height / 2) / root.step : -(root.pull / root.step) - root.speed * 5;
+                root.pull = 0px;
+                let to = max(0, min(root.count - 1, round(root.selected + far)));
+                if (to != root.selected) { root.turned(to); }
+            }
+        }
+        moved => {
+            let dt = (animation-tick() - root.last-t) / 1ms;
+            if (dt > 0) { root.speed = root.speed * 0.5 + ((self.mouse-y - root.last-y) / 1px) / dt * 0.5; }
+            root.last-y = self.mouse-y; root.last-t = animation-tick();
+            root.pull = self.mouse-y - self.pressed-y;
+        }
+    }
+}
+
+// Tabs along the bottom: the chosen one in the accent
 export component NavBar inherits Rectangle {
     in property <[{label: string, icon: string, icon-f: string}]> items;
     in-out property <int> selected;
-    // landscape and tablets: a navigation rail down the left side
+    // landscape and tablets: the same tabs down the left side
     in property <bool> rail: false;
     callback picked(int);
     height: 80px;
-    background: Theme.container;
-    if !root.rail: HorizontalLayout {
-        for it[i] in root.items: Rectangle {
-            property <bool> sel: i == root.selected;
-            Rectangle {
-                y: 12px; width: sel ? 64px : 32px; height: 32px; border-radius: 16px;
-                background: sel ? Theme.secondary-container : transparent;
-                animate width { duration: Shell.rotating ? 0ms : 380ms; easing: spring(0.35); }
-                Icon { d: sel ? it.icon-f : it.icon; size: 24px; tint: sel ? Theme.on-secondary-container : Theme.on-surface-variant; }
-            }
-            Text {
-                y: 50px; text: it.label;
-                color: sel ? Theme.on-surface : Theme.on-surface-variant;
-                font-family: Theme.body; font-size: 12px; font-weight: sel ? 700 : 500;
-            }
-            TouchArea { clicked => { root.selected = i; root.picked(i); } }
+    property <length> cell: root.rail ? 72px : min(116px, (root.width - 40px) / max(1, root.items.length));
+    bar := Rectangle {
+        width: root.rail ? 72px : root.items.length * root.cell + 8px;
+        height: root.rail ? root.items.length * root.cell + 8px : 60px;
+        x: (root.width - self.width) / 2; y: root.rail ? (root.height - self.height) / 2 : 0px;
+        border-radius: root.rail ? 36px : 30px;
+        background: Theme.container-high; border-width: 1px; border-color: Theme.rim;
+        drop-shadow-blur: (Theme.lite || Theme.flat) ? 0px : 16px; drop-shadow-offset-y: 4px; drop-shadow-color: #00000033;
+        // the lens under the chosen one
+        if root.selected >= 0: Rectangle {
+            x: root.rail ? 4px : 4px + root.selected * root.cell; y: root.rail ? 4px + root.selected * root.cell : 4px;
+            width: root.rail ? 64px : root.cell; height: root.rail ? root.cell : 52px;
+            border-radius: root.rail ? 32px : 26px; background: Theme.on-surface.with-alpha(0.11);
+            animate x, y { duration: Shell.rotating ? 0ms : 380ms; easing: Theme.spring; }
         }
-    }
-    if root.rail: VerticalLayout {
-        alignment: center; spacing: 12px;
         for it[i] in root.items: Rectangle {
             property <bool> sel: i == root.selected;
-            height: 60px;
-            Rectangle {
-                y: 4px; width: 56px; height: sel ? 32px : 32px; border-radius: 16px;
-                background: sel ? Theme.secondary-container : transparent;
-                Icon { d: sel ? it.icon-f : it.icon; size: 24px; tint: sel ? Theme.on-secondary-container : Theme.on-surface-variant; }
-            }
+            x: root.rail ? 0px : 4px + i * root.cell;
+            y: root.rail ? 4px + i * root.cell : 0px;
+            width: root.rail ? 72px : root.cell; height: root.rail ? root.cell : 60px;
+            opacity: nt.pressed ? 0.5 : 1; animate opacity { duration: nt.pressed ? 60ms : 260ms; easing: ease-out; }
+            Icon { y: root.rail ? 14px : 9px; d: it.icon-f; size: 25px; tint: parent.sel ? Theme.primary : Theme.on-surface; }
             Text {
-                y: 40px; text: it.label;
-                color: sel ? Theme.on-surface : Theme.on-surface-variant;
-                font-family: Theme.body; font-size: 12px; font-weight: sel ? 700 : 500;
+                x: 2px; y: root.rail ? 43px : 37px; width: parent.width - 4px; horizontal-alignment: center; overflow: elide; text: it.label;
+                color: parent.sel ? Theme.primary : Theme.on-surface;
+                font-family: Theme.body; font-size: 11px; font-weight: 600;
             }
-            TouchArea { clicked => { root.selected = i; root.picked(i); } }
+            nt := TouchArea { clicked => { root.selected = i; root.picked(i); } }
         }
     }
 }
@@ -724,15 +855,10 @@ export component EmptyState inherits Rectangle {
     property <length> block: (root.roomy ? 112px : 0px) + 30px + (root.hint != "" ? 44px : 0px);
     property <length> top: max(0px, (root.height - root.block) / 2);
     visible: root.height >= 60px;
-    if root.roomy: Rectangle {
-        x: (root.width - 96px) / 2; y: root.top;
-        width: 96px; height: 96px; border-radius: 32px;
-        background: Theme.container-high;
-        Icon { d: root.icon; size: 44px; tint: Theme.on-surface-variant; weight: 1.5px; }
-    }
+    if root.roomy: Icon { x: (root.width - 64px) / 2; y: root.top + 24px; d: root.icon; size: 64px; tint: Theme.on-surface-variant.with-alpha(0.7); }
     Text {
         x: 32px; y: root.top + (root.roomy ? 112px : 0px); width: root.width - 64px;
-        text: root.title; color: Theme.on-surface; font-family: Theme.display; font-size: 20px; font-weight: 500;
+        text: root.title; color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 700;
         horizontal-alignment: center; wrap: word-wrap;
     }
     if root.hint != "": Text {
@@ -745,12 +871,12 @@ export component EmptyState inherits Rectangle {
 // The gear at the top right of every NOXEN app: its options, info, version
 export component AppGear inherits Rectangle {
     in property <string> app;
-    in property <color> tint: Theme.on-surface-variant;
+    in property <color> tint: Theme.on-surface;
     width: 44px; height: 44px;
-    border-radius: gt.pressed ? 13px : 22px;
-    background: gt.pressed ? Theme.state-pressed : transparent;
-    animate border-radius { duration: 300ms; easing: spring(0.3); }
-    Icon { d: Icons.gear; size: 24px; tint: root.tint; }
+    border-radius: 22px; background: Theme.on-surface.with-alpha(0.09);
+    border-width: 1px; border-color: Theme.rim;
+    opacity: gt.pressed ? 0.45 : 1; animate opacity { duration: gt.pressed ? 60ms : 260ms; easing: ease-out; }
+    Icon { d: Icons.gear; size: 23px; tint: root.tint; }
     gt := TouchArea { clicked => { AppOpts.show(root.app); } }
 }
 
@@ -798,12 +924,13 @@ export component NOXENLoader inherits Rectangle {
     }
 }
 
-// A Material bottom sheet: a scrim that closes it on tap, a panel that
-// rises from the bottom, and a grab pill. Dragging any empty part of the
+// A sheet: a scrim that closes it on tap, a panel that
+// rises from the bottom (on a tablet, a card that stops in the middle),
+// and a grab pill. Dragging any empty part of the
 // panel (the header above all) moves it with the finger 1:1; letting go
 // past a third of its height or with a downward flick closes it, otherwise
 // it springs back. Only the panel's y moves: one translate, no re-layout,
-// no shadow, so it stays smooth on the Adreno 305.
+// no shadow, so it stays smooth.
 // The parent gives it the whole screen; children go inside the panel.
 export component BottomSheet inherits Rectangle {
     in property <bool> open;
@@ -811,6 +938,8 @@ export component BottomSheet inherits Rectangle {
     in property <length> sheet-height: 360px;
     in property <color> fill: Theme.container-low;
     callback closed();
+    // the callers give it 620 px at most (sheet width below)
+    property <bool> card: root.width >= 600px;
     property <length> h: min(root.sheet-height, root.height - 40px);
     // The panel's real height, for what is placed inside it: there
     // `parent` is this whole sheet (the screen), not the panel, so anything
@@ -829,19 +958,22 @@ export component BottomSheet inherits Rectangle {
     property <float> shade: root.open ? 0.45 * (1 - min(1, root.drag / max(1px, root.h))) : 0;
     animate shade { duration: root.held ? 0ms : 260ms; easing: Theme.ease; }
     if root.shade > 0.005: Rectangle {
+        // the whole screen, also past the sides of a card
+        x: -3000px; width: root.width + 6000px;
         background: #000000.with-alpha(root.shade);
         TouchArea { enabled: root.open; clicked => { root.closed(); } }
     }
     panel := Rectangle {
         x: 0; width: root.width; height: root.h;
-        y: root.open ? root.height - root.h + root.drag : root.height + 10px;
+        y: root.open ? (root.height - root.h) / (root.card ? 2 : 1) + root.drag : root.height + 10px;
         // no animation while the finger holds it: it must not trail behind
-        // Material 3: opening decelerates long and soft (emphasized
+        // opening decelerates long and soft (emphasized
         // decelerate, no overshoot: it would open a gap under the panel),
         // closing accelerates out quickly
         animate y { duration: root.held ? 0ms : (root.open ? 420ms : 220ms); easing: root.open ? Theme.decel : Theme.accel; }
         visible: self.y < root.height;
-        border-top-left-radius: 28px; border-top-right-radius: 28px;
+        border-top-left-radius: 34px; border-top-right-radius: 34px;
+        border-bottom-left-radius: root.card ? 34px : 0px; border-bottom-right-radius: root.card ? 34px : 0px;
         background: root.fill;
         // under the content: catches drags on any part that is not a control
         TouchArea {
@@ -867,7 +999,7 @@ export component BottomSheet inherits Rectangle {
                 root.drag = max(-16px, nd);
             }
         }
-        Rectangle { x: (parent.width - 32px) / 2; y: 10px; width: 32px; height: 4px; border-radius: 2px; background: Theme.on-surface-variant.with-alpha(0.4); }
+        Rectangle { x: (parent.width - 36px) / 2; y: 7px; width: 36px; height: 5px; border-radius: 2.5px; background: Theme.on-surface-variant.with-alpha(0.4); }
         // shorter than it wants (landscape): the content scrolls, buttons stay reachable
         Flickable {
             width: parent.width; height: parent.height;

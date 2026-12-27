@@ -1,13 +1,13 @@
 // Music, Radio & Podcasts: one player for all three. A bar at the bottom
 // while something plays, a full screen with the big cover on a tap
 import { Theme } from "theme.slint";
-import { Audio, Music, Radio, MediaRow } from "data.slint";
+import { Audio, Music, Radio, MediaRow, Sys } from "data.slint";
 import { Icon, Icons, Shapes, StatusBar, Field, AppGear, NOXENLoader } from "components.slint";
 
 component Art inherits Rectangle {
     in property <MediaRow> item;
     in property <length> size: 52px;
-    width: root.size; height: root.size; border-radius: root.size * 0.22; clip: true;
+    width: root.size; height: root.size; border-radius: root.size * 0.22; clip: root.item.has-art;
     background: Theme.tertiary-container;
     if root.item.has-art: Image { width: parent.width; height: parent.height; source: root.item.art; image-fit: cover; }
     if !root.item.has-art: Text { text: root.item.letter; color: Theme.on-tertiary-container; font-family: Theme.display; font-size: root.size * 0.42; font-weight: 600; }
@@ -17,7 +17,7 @@ component Row inherits Rectangle {
     in property <MediaRow> item;
     callback clicked();
     height: 72px;
-    background: ta.pressed ? Theme.on-surface.with-alpha(0.08) : transparent;
+    background: ta.pressed ? Theme.on-surface.with-alpha(0.08) : transparent; animate background { duration: ta.pressed ? 0ms : 240ms; easing: ease-out; }
     Art { x: 20px; y: 10px; item: root.item; }
     Text { x: 86px; y: 14px; width: parent.width - 140px; text: root.item.title; color: root.item.playing ? Theme.primary : Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: root.item.playing ? 600 : 400; overflow: elide; }
     Text { x: 86px; y: 38px; width: parent.width - 140px; text: root.item.sub; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
@@ -43,13 +43,13 @@ export component NowBar inherits Rectangle {
         TouchArea { width: parent.width - 108px; clicked => { Audio.full = true; } }
         Rectangle {
             x: parent.width - 104px; y: 8px; width: 48px; height: 48px; border-radius: 24px;
-            background: pp.pressed ? Theme.primary.darker(0.15) : Theme.primary;
+            background: pp.pressed ? Theme.primary.darker(0.15) : Theme.primary; animate background { duration: pp.pressed ? 0ms : 240ms; easing: ease-out; }
             Icon { d: Audio.playing ? Icons.pause : Icons.play; size: 24px; tint: Theme.on-primary; }
             pp := TouchArea { clicked => { Audio.toggle(); } }
         }
         Rectangle {
             x: parent.width - 52px; y: 8px; width: 44px; height: 48px; border-radius: 22px;
-            background: nx.pressed ? Theme.on-secondary-container.with-alpha(0.12) : transparent;
+            background: nx.pressed ? Theme.on-secondary-container.with-alpha(0.12) : transparent; animate background { duration: nx.pressed ? 0ms : 240ms; easing: ease-out; }
             Icon { d: Audio.live ? Icons.close : Icons.next; size: 22px; tint: Theme.on-secondary-container; }
             nx := TouchArea { clicked => { if (Audio.live) { Audio.stop(); } else { Audio.next(); } } }
         }
@@ -63,14 +63,14 @@ export component NowFull inherits Rectangle {
     StatusBar { y: 0; width: parent.width; }
     Rectangle {
         x: 8px; y: 34px; width: 48px; height: 48px; border-radius: 24px;
-        background: dn.pressed ? Theme.on-surface.with-alpha(0.1) : transparent;
+        background: dn.pressed ? Theme.on-surface.with-alpha(0.1) : transparent; animate background { duration: dn.pressed ? 0ms : 240ms; easing: ease-out; }
         Icon { d: Icons.expand-more; size: 26px; tint: Theme.on-surface; }
         dn := TouchArea { clicked => { Audio.full = false; } }
     }
     Text { y: 48px; width: parent.width; text: Audio.source; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; font-weight: 600; horizontal-alignment: center; }
     // landscape: the cover on the left, title and controls beside it
     property <bool> land: root.width > root.height;
-    property <length> cs: root.land ? min(root.height - 112px, root.width * 0.42) : max(120px, min(root.width - 64px, root.height - 400px));
+    property <length> cs: root.land ? min(root.height - 112px, root.width * 0.42) : max(120px, min(root.width - 64px, root.height - 460px));
     property <length> tx: root.land ? 48px + root.cs + 40px : 32px;
     property <length> tw: root.land ? root.width - root.tx - 40px : root.width - 64px;
     // top of the text block: under the cover, or centred beside it
@@ -85,6 +85,7 @@ export component NowFull inherits Rectangle {
     }
     Text { x: root.tx; y: root.ty + 24px; width: root.tw; text: Audio.title; color: Theme.on-surface; font-family: Theme.display; font-size: 24px; font-weight: 600; overflow: elide; }
     Text { x: root.tx; y: root.ty + 60px; width: root.tw; text: Audio.sub; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 16px; overflow: elide; }
+    if Audio.lyric != "": Text { x: root.tx; y: root.ty + 82px; width: root.tw; text: Audio.lyric; color: Theme.primary; font-family: Theme.body; font-size: 17px; font-weight: 600; overflow: elide; }
     if !Audio.live: Rectangle {
         x: root.tx; y: root.ty + 106px; width: root.tw; height: 28px;
         Rectangle { y: 10px; height: 8px; border-radius: 4px; background: Theme.container-highest;
@@ -102,13 +103,29 @@ export component NowFull inherits Rectangle {
     HorizontalLayout {
         x: root.land ? root.tx : 0px; width: root.land ? root.tw : root.width;
         y: root.ty + 160px; height: 88px; alignment: center; spacing: 24px;
-        Rectangle { width: 64px; height: 64px; y: 12px; border-radius: 32px; background: pv.pressed ? Theme.container-highest : Theme.container-high; visible: !Audio.live;
+        Rectangle { width: 64px; height: 64px; y: 12px; border-radius: 32px; background: pv.pressed ? Theme.container-highest : Theme.container-high; animate background { duration: pv.pressed ? 0ms : 240ms; easing: ease-out; } visible: !Audio.live;
             Icon { d: Icons.prev; size: 28px; tint: Theme.on-surface; } pv := TouchArea { clicked => { Audio.prev(); } } }
-        Rectangle { width: 88px; height: 88px; border-radius: Audio.playing ? 28px : 44px; background: bp.pressed ? Theme.primary.darker(0.15) : Theme.primary;
+        Rectangle { width: 88px; height: 88px; border-radius: Audio.playing ? 28px : 44px; background: bp.pressed ? Theme.primary.darker(0.15) : Theme.primary; animate background { duration: bp.pressed ? 0ms : 240ms; easing: ease-out; }
             animate border-radius { duration: 350ms; easing: spring(0.3); }
             Icon { d: Audio.playing ? Icons.pause : Icons.play; size: 40px; tint: Theme.on-primary; } bp := TouchArea { clicked => { Audio.toggle(); } } }
-        Rectangle { width: 64px; height: 64px; y: 12px; border-radius: 32px; background: nn.pressed ? Theme.container-highest : Theme.container-high; visible: !Audio.live;
+        Rectangle { width: 64px; height: 64px; y: 12px; border-radius: 32px; background: nn.pressed ? Theme.container-highest : Theme.container-high; animate background { duration: nn.pressed ? 0ms : 240ms; easing: ease-out; } visible: !Audio.live;
             Icon { d: Icons.next; size: 28px; tint: Theme.on-surface; } nn := TouchArea { clicked => { Audio.next(); } } }
+    }
+    // how loud: the media volume, the same as in the Control Center
+    Rectangle {
+        x: root.tx; y: root.ty + 264px; width: root.tw; height: 48px;
+        Icon { x: 0; d: Sys.media-volume < 0.01 ? Icons.mute-f : Icons.speaker-f; size: 22px; tint: Theme.on-surface-variant; }
+        vt := Rectangle {
+            x: 38px; width: parent.width - 38px;
+            Rectangle { x: 0; height: 8px; border-radius: 4px; background: Theme.container-highest; }
+            Rectangle { x: 0; height: 8px; width: parent.width * Sys.media-volume; border-radius: 4px; background: Theme.primary; }
+            Rectangle { x: (parent.width - 22px) * Sys.media-volume; width: 22px; height: 22px; border-radius: 11px; background: Theme.primary; }
+            TouchArea {
+                function to(x: length) { Sys.media-volume = max(0, min(1, x / self.width)); Sys.media-volume-changed(Sys.media-volume); }
+                pointer-event(ev) => { if (ev.kind == PointerEventKind.down) { self.to(self.mouse-x); } }
+                moved => { self.to(self.mouse-x); }
+            }
+        }
     }
 }
 
@@ -120,12 +137,12 @@ export component MusicApp inherits Rectangle {
     property <length> lx: root.wide ? floor(min(300px, root.width * 0.34) / 1px) * 1px : 0px;
     property <length> cw: root.width - root.lx;
     if root.wide: Rectangle { x: root.lx - 1px; y: 28px; width: 1px; height: root.height - 28px; background: Theme.outline-variant.with-alpha(0.5); }
-    Text { x: 24px; y: 40px; text: @tr("Music"); color: Theme.on-surface; font-family: Theme.display; font-size: 30px; font-weight: 500; }
+    Text { x: 24px; y: 40px; text: @tr("Music"); color: Theme.on-surface; font-family: Theme.display; font-size: 30px; font-weight: 700; }
     AppGear { x: root.wide ? root.lx - 60px : parent.width - 60px; y: 36px; app: "music"; }
     Text { x: 24px; y: 82px; width: (root.wide ? root.lx : parent.width) - 48px; text: Music.scanning ? @tr("Looking for your songs…") : Music.summary; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; }
     if Music.tracks.length > 0: Rectangle {
         x: root.wide ? 24px : parent.width - 194px; y: root.wide ? 120px : 36px; width: 126px; height: 44px; border-radius: 22px;
-        background: sh.pressed ? Theme.primary.darker(0.15) : Theme.primary;
+        background: sh.pressed ? Theme.primary.darker(0.15) : Theme.primary; animate background { duration: sh.pressed ? 0ms : 240ms; easing: ease-out; }
         HorizontalLayout { alignment: center; spacing: 6px;
             Icon { d: Icons.shuffle; size: 20px; tint: Theme.on-primary; y: 12px; }
             Text { text: @tr("Shuffle"); color: Theme.on-primary; font-family: Theme.body; font-size: 15px; font-weight: 600; vertical-alignment: center; }
@@ -142,7 +159,7 @@ export component MusicApp inherits Rectangle {
         Rectangle {
             x: (parent.width - 200px) / 2; y: 40px; width: 200px; height: 200px;
             Path {
-                width: 200px; height: 200px; commands: Shapes.cookie; viewbox-width: 100; viewbox-height: 100;
+                width: 200px; height: 200px; commands: Shapes.circle; viewbox-width: 100; viewbox-height: 100;
                 fill: @linear-gradient(150deg, Theme.primary-container 0%, Theme.tertiary-container 100%);
                 transform-rotation: empty.bob * 360deg;
             }
@@ -154,11 +171,11 @@ export component MusicApp inherits Rectangle {
                 d: Icons.music-f; size: 18px + k * 2px; tint: Theme.tertiary.with-alpha(0.8 - k * 0.2);
             }
         }
-        Text { y: 268px; width: parent.width; text: @tr("Your music lives here"); color: Theme.on-surface; font-family: Theme.display; font-size: 24px; font-weight: 500; horizontal-alignment: center; }
+        Text { y: 268px; width: parent.width; text: @tr("Your music lives here"); color: Theme.on-surface; font-family: Theme.display; font-size: 24px; font-weight: 700; horizontal-alignment: center; }
         Text { x: 40px; y: 304px; width: parent.width - 80px; text: @tr("Put songs in the Music folder: from a computer over the cable, or download them."); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; horizontal-alignment: center; wrap: word-wrap; }
         Rectangle {
-            x: (parent.width - 170px) / 2; y: 372px; width: 170px; height: 52px; border-radius: lg.pressed ? 18px : 26px;
-            background: lg.pressed ? Theme.primary.darker(0.1) : Theme.primary;
+            x: (parent.width - 170px) / 2; y: 372px; width: 170px; height: 52px; border-radius: 26px;
+            background: lg.pressed ? Theme.primary.darker(0.1) : Theme.primary; animate background { duration: lg.pressed ? 0ms : 240ms; easing: ease-out; }
             animate border-radius { duration: 200ms; easing: spring(0.4); }
             HorizontalLayout { alignment: center; spacing: 8px;
                 Icon { d: Icons.refresh; size: 20px; tint: Theme.on-primary; y: 16px; }
@@ -166,11 +183,15 @@ export component MusicApp inherits Rectangle {
             lg := TouchArea { clicked => { Music.rescan(); } }
         }
     }
-    Flickable {
+    // here and below: only the rows on screen and around it, a thousand songs
+    // were a thousand rows walked through in every frame of a scroll
+    ml := Flickable {
+        property <int> step: floor(-self.viewport-y / 144px);
         x: root.lx; width: root.cw;
         y: root.wide ? 32px : 112px; height: parent.height - self.y - (Audio.active ? 76px : 0px);
         viewport-height: Music.tracks.length * 72px + 12px;
-        for t[i] in Music.tracks: Row { y: i * 72px; width: parent.width; item: t; clicked => { Music.play(i); } }
+        for t[i] in Music.tracks: Rectangle { y: i * 72px; width: parent.width; height: 72px;
+            if i * 72px > ml.step * 144px - 400px && i * 72px < ml.step * 144px + ml.height + 500px: Row { width: parent.width; item: t; clicked => { Music.play(i); } } }
     }
     NowBar { x: root.lx; y: parent.height - 76px; width: root.cw; }
     if Audio.full: NowFull { width: parent.width; height: parent.height; }
@@ -187,6 +208,9 @@ component Tab inherits Rectangle {
 }
 
 export component RadioApp inherits Rectangle {
+    property <bool> po-on: Radio.pod-open;
+    property <float> po-t: self.po-on ? 1 : 0;
+    animate po-t { duration: root.po-on ? Theme.pop : Theme.pop-out; easing: root.po-on ? Theme.decel : Theme.ease; }
     background: Theme.surface;
     init => { Radio.load(); }
     StatusBar { y: 0; width: parent.width; }
@@ -196,7 +220,7 @@ export component RadioApp inherits Rectangle {
     property <length> lx: root.wide ? floor(min(300px, root.width * 0.34) / 1px) * 1px : 0px;
     property <length> cw: root.width - root.lx;
     if root.wide: Rectangle { x: root.lx - 1px; y: 28px; width: 1px; height: root.height - 28px; background: Theme.outline-variant.with-alpha(0.5); }
-    Text { x: 24px; y: 40px; width: (root.wide ? root.lx - 60px : parent.width - 84px); overflow: elide; text: root.wide ? @tr("Radio") : @tr("Radio & Podcasts"); color: Theme.on-surface; font-family: Theme.display; font-size: 28px; font-weight: 500; }
+    Text { x: 24px; y: 40px; width: (root.wide ? root.lx - 60px : parent.width - 84px); overflow: elide; text: root.wide ? @tr("Radio") : @tr("Radio & Podcasts"); color: Theme.on-surface; font-family: Theme.display; font-size: 28px; font-weight: 700; }
     AppGear { x: root.wide ? root.lx - 60px : parent.width - 60px; y: 36px; app: "radio"; }
     if !root.wide: Rectangle {
         x: 16px; y: 86px; width: parent.width - 32px; height: 48px; border-radius: 24px; background: Theme.container-high;
@@ -213,26 +237,29 @@ export component RadioApp inherits Rectangle {
     if Radio.error != "": Text { x: root.lx + 24px; y: root.wide ? 44px : 206px; width: root.cw - 48px; height: root.wide ? 48px : 40px; overflow: elide; text: Radio.error; color: Theme.error; font-family: Theme.body; font-size: 14px; wrap: word-wrap; }
     if Radio.loading: NOXENLoader { x: root.lx + (root.cw - 48px) / 2; y: root.wide ? 120px : 260px; size: 48px; }
     property <[MediaRow]> list: Radio.tab == 0 ? Radio.stations : Radio.pods;
-    Flickable {
+    rl := Flickable {
+        property <int> step: floor(-self.viewport-y / 144px);
         x: root.lx; width: root.cw;
         // under the error line when there is one, never over it
         y: root.wide ? (Radio.error != "" ? 96px : 32px) : (Radio.error != "" ? 250px : 200px);
         height: parent.height - self.y - (Audio.active ? 76px : 0px);
         viewport-height: root.list.length * 72px + 12px;
-        for r[i] in root.list: Row {
-            y: i * 72px; width: parent.width; item: r;
-            clicked => { if (Radio.tab == 0) { Radio.play-station(i); } else { Radio.open-pod(i); } }
+        for r[i] in root.list: Rectangle { y: i * 72px; width: parent.width; height: 72px;
+            if i * 72px > rl.step * 144px - 400px && i * 72px < rl.step * 144px + rl.height + 500px: Row {
+                width: parent.width; item: r;
+                clicked => { if (Radio.tab == 0) { Radio.play-station(i); } else { Radio.open-pod(i); } }
+            }
         }
     }
     // a podcast's episodes
-    if Radio.pod-open: Rectangle {
+    if root.po-t > 0.002: Rectangle { opacity: root.po-t;
         x: root.lx; width: root.cw;
         background: Theme.surface;
         TouchArea { }
         StatusBar { y: 0; width: parent.width; }
         Rectangle {
             x: 8px; y: 34px; width: 48px; height: 48px; border-radius: 24px;
-            background: pb.pressed ? Theme.on-surface.with-alpha(0.1) : transparent;
+            background: pb.pressed ? Theme.on-surface.with-alpha(0.1) : transparent; animate background { duration: pb.pressed ? 0ms : 240ms; easing: ease-out; }
             Icon { d: Icons.back; size: 22px; tint: Theme.on-surface; }
             pb := TouchArea { clicked => { Radio.pod-open = false; } }
         }
@@ -240,12 +267,15 @@ export component RadioApp inherits Rectangle {
             Image { width: parent.width; height: parent.height; source: Radio.pod-art; image-fit: cover; } }
         Text { x: 132px; y: 100px; width: parent.width - 152px; height: 80px; text: Radio.pod-title; color: Theme.on-surface; font-family: Theme.display; font-size: 20px; font-weight: 600; wrap: word-wrap; overflow: elide; }
         if Radio.loading: NOXENLoader { x: (parent.width - 48px) / 2; y: 260px; size: 48px; }
-        Flickable {
+        el := Flickable {
+            property <int> step: floor(-self.viewport-y / 144px);
             y: 204px; height: parent.height - 204px - (Audio.active ? 76px : 0px);
             viewport-height: Radio.episodes.length * 72px + 12px;
-            for e[i] in Radio.episodes: Row { y: i * 72px; width: parent.width; item: e; clicked => { Radio.play-episode(i); } }
+            for e[i] in Radio.episodes: Rectangle { y: i * 72px; width: parent.width; height: 72px;
+                if i * 72px > el.step * 144px - 400px && i * 72px < el.step * 144px + el.height + 500px: Row { width: parent.width; item: e; clicked => { Radio.play-episode(i); } } }
         }
     }
     NowBar { x: root.lx; y: parent.height - 76px; width: root.cw; }
     if Audio.full: NowFull { width: parent.width; height: parent.height; }
+    if !root.po-on && root.po-t > 0.002: TouchArea { }
 }

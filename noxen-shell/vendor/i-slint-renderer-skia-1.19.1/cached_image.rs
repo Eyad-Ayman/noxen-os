@@ -42,6 +42,13 @@ impl OpaqueImage for SkiaCachedImage {
     }
 }
 
+/// NOXEN OS: a picture that is already on the GPU, for the interface
+pub(crate) fn from_skia(image: skia_safe::Image) -> Image {
+    Image::from(ImageInner::BackendStorage(vtable::VRc::into_dyn(vtable::VRc::new(
+        SkiaCachedImage { image, cache_key: ImageCacheKey::Invalid },
+    ))))
+}
+
 /// `transform_scale` is how much the canvas transform magnifies the image,
 /// see [`i_slint_core::graphics::transformed_scalable_render_size`].
 pub(crate) fn as_skia_image(
@@ -146,7 +153,9 @@ fn image_buffer_to_skia_image(buffer: &SharedImageBuffer) -> Option<skia_safe::I
     // order of magnitude slower than writes. The scan happens once per image;
     // the resulting skia_safe::Image is cached.
     fn opaque_or(rgba_bytes: &[u8], alpha_type: skia_safe::AlphaType) -> skia_safe::AlphaType {
-        if rgba_bytes.as_chunks::<4>().0.iter().all(|px| px[3] == 255) {
+        // NOXEN OS: a block at a time, which the compiler turns into vector
+        // code: every frame of a video comes through here
+        if rgba_bytes.as_chunks::<4>().0.chunks(1024).all(|c| c.iter().fold(255u8, |a, px| a & px[3]) == 255) {
             skia_safe::AlphaType::Opaque
         } else {
             alpha_type

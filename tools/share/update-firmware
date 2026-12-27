@@ -1,0 +1,103 @@
+#!/sbin/sh
+# The NOXEN OS firmware (kernel and its drivers), installed from a recovery.
+# Copyright 2026 the NOXEN OS project, GPLv3.
+#
+# The drivers go in first, in a folder of their own beside the ones that are
+# there, and are read back. Only then BOOT is written. The kernel from before
+# finds its own drivers untouched, so the way back is BOOT alone.
+# NX_BY, NX_KEEP, NX_TMP, NX_DEVICE, NX_BATTERY, NX_TOOLS: for the tests.
+OUT=$2 ZIP=$3
+BY=${NX_BY:-/dev/block/platform/13540000.dwmmc0/by-name}
+KEEP=${NX_KEEP:-/data/noxen-recovery}
+T=${NX_TMP:-/tmp}/nxfw
+
+say() { [ -n "$NX_BY" ] && echo "$*" || printf 'ui_print %s\nui_print\n' "$*" >> "/proc/self/fd/$OUT"; }
+bar() { [ -n "$NX_BY" ] || echo "progress $1 $2" >> "/proc/self/fd/$OUT"; }
+stop() { say " "; say "! $1"; [ -z "$2" ] || say "  $2"; rm -rf "$T"; exit 1; }
+none="Nothing was changed"
+sum() { sha256sum "$1" 2>/dev/null | cut -c1-64; }
+run() { if [ -n "$NX_TOOLS" ]; then p=$1; shift; "$p" "$@"; else p=$1; shift; "$T/tools/ld-musl-aarch64.so.1" --library-path "$T/tools" "$T/tools/$p" "$@"; fi; }
+ask() { run debugfs -R "$1" "$FS" 2>/dev/null; }
+change() { run debugfs -w -R "$1" "$FS" >> "$T/log" 2>&1; }
+size() { blockdev --getsize64 "$1" 2>/dev/null || stat -L -c %s "$1"; }
+fact() { sed -n "s/^$1=//p" "$T/facts"; }
+back() { head -c "$1" "$BY/BOOT" | sha256sum | cut -c1-64; }
+
+# some recoveries (OrangeFox) have a dd that refuses "notrunc" and writes nothing
+DD=
+for x in dd "toybox dd" "busybox dd"; do $x if=/dev/null of=/dev/null conv=notrunc >/dev/null 2>&1 && { DD=$x; break; }; done
+
+say " "
+say "$(unzip -p "$ZIP" facts | sed -n 's/^name=//p')"
+say " "
+d=${NX_DEVICE:-$(getprop ro.product.device) $(getprop ro.build.product) $(getprop ro.product.model)}
+case "$d" in *gtaxllte* | *SM-T585*) ;; *) stop "This is for the SM-T585 only. This tablet is: $d" "$none" ;; esac
+[ -e "$BY/SYSTEM" ] || stop "SYSTEM was not found" "$none"
+b=${NX_BATTERY:-$(cat /sys/class/power_supply/battery/capacity 2>/dev/null || echo 100)}
+[ "$b" -ge 30 ] || stop "The battery is at $b%. Charge it to 30% first" "$none"
+
+[ -n "$DD" ] || stop "This recovery has no way to write a partition" "Nothing was changed"
+[ -e "$BY/BOOT" ] || stop "BOOT was not found" "$none"
+
+say "1/4  Checking the file..."
+bar 0.2 20
+rm -rf "$T"; mkdir -p "$T" && unzip -q -o "$ZIP" -d "$T" || stop "The file could not be opened" "$none"
+chmod -R 755 "$T/tools" 2>/dev/null
+n=$(fact boot_size) s=$(fact boot_sha) v=$(fact modules) all=$(size "$BY/BOOT")
+[ -n "$n" ] && [ "$(sum "$T/boot.img")" = "$s" ] || stop "The file is damaged. Copy it again" "$none"
+[ "$all" -ge "$n" ] || stop "It does not fit" "$none"
+at=$(dd if="$BY/SYSTEM" bs=1 skip=$((1024 + 128 + 32)) count=8 2>/dev/null | od -An -tu4 | awk '{print $1 + $2 * 4294967296}')
+case "$at" in '' | 0 | *[!0-9]*) stop "The system was not found in SYSTEM" "$none" ;; esac
+FS="$BY/SYSTEM?offset=$((at * 512))"
+ask "stat /usr/bin/noxen-shell" | grep -q "Inode:" || stop "There is no NOXEN OS on this tablet" "$none"
+
+
+say "2/4  The drivers..."
+bar 0.4 60
+D=/usr/lib/modules/$v
+if [ "$(fact kind)" = back ]; then
+	ask "stat $D/modules.dep" | grep -q "Inode:" || stop "The drivers of this kernel are not on the tablet" "$none"
+else
+	(cd "$T/modules" && sha256sum -c ../sums >/dev/null 2>&1) || stop "The file is damaged. Copy it again" "$none"
+	# after a sudden stop the last writes wait in the journal. e2fsck cannot bring
+	# them in inside a larger partition, so the system gets a device of its own
+	if ask "show_super_stats -h" | grep -q "needs_recovery"; then
+		lp=$(losetup -f 2>/dev/null) && losetup -o $((at * 512)) "$lp" "$BY/SYSTEM" 2>> "$T/log" && {
+			run e2fsck -p "$lp" >> "$T/log" 2>&1; sync; losetup -d "$lp"; }
+		ask "show_super_stats -h" | grep -q "needs_recovery" && stop "The tablet was not turned off properly. Start it, restart it from its own menu, then install this" "$none"
+	fi
+	run e2fsck -p "$FS" >> "$T/log" 2>&1; [ $? -lt 4 ] || stop "The system's file system needs a repair first" "$none"
+	# debugfs makes a folder that is there a second time: only the missing ones
+	folder() { ask "stat $1" | grep -q "Type: directory" || echo "mkdir $1"; }
+	{ folder /usr/lib/modules; folder "$D"
+		(cd "$T/modules" && find . -type d | sed 's|^\./||' | grep -vx '\.' | sort) | while read -r p; do folder "$D/$p"; done
+		(cd "$T/modules" && find . -type f | sed 's|^\./||' | sort) | while read -r p; do
+			printf 'rm %s\nwrite %s %s\nsif %s mode 0100644\nsif %s uid 0\nsif %s gid 0\n' "$D/$p" "$T/modules/$p" "$D/$p" "$D/$p" "$D/$p" "$D/$p"
+		done; } > "$T/in"
+	run debugfs -w -f "$T/in" "$FS" >> "$T/log" 2>&1; sync
+	mkdir -p "$T/back"; ask "rdump $D $T/back"
+	(cd "$T/back/$v" 2>/dev/null && sha256sum -c "$T/sums" >/dev/null 2>&1) && run e2fsck -fn "$FS" >> "$T/log" 2>&1 || {
+		mkdir -p "$KEEP" && cp "$T/log" "$KEEP/firmware-log" 2>/dev/null
+		stop "The drivers did not go in" "The kernel was not changed, NOXEN OS starts as before"; }
+	rm -rf "$T/back" "$T/modules"
+fi
+
+say "3/4  Keeping the kernel that is there now..."
+bar 0.1 5
+old=$(back "$all")
+{ [ -n "$NX_KEEP" ] || grep -q " /data " /proc/mounts || mount /data 2>/dev/null; } && mkdir -p "$KEEP" && cat "$BY/BOOT" > "$KEEP/boot-before.new" && sync && [ "$(sum "$KEEP/boot-before.new")" = "$old" ] || { rm -f "$KEEP/boot-before.new"; stop "The kernel that is there now could not be kept" "The kernel was not changed"; }
+mv "$KEEP/boot-before.new" "$KEEP/boot-before-firmware.img"
+
+say "4/4  Writing the kernel. Do not turn the tablet off..."
+bar 0.3 10
+$DD if="$T/boot.img" of="$BY/BOOT" bs=1048576 conv=notrunc 2>/dev/null; sync
+if [ "$(back "$n")" != "$s" ]; then
+	$DD if="$KEEP/boot-before-firmware.img" of="$BY/BOOT" bs=1048576 conv=notrunc 2>/dev/null; sync
+	[ "$(back "$all")" = "$old" ] && stop "It did not read back the same" "The kernel from before is back in place"
+	stop "It did not read back the same" "Install it again before you restart"
+fi
+rm -f "$KEEP/tries" "$KEEP/sent" 2>/dev/null
+rm -rf "$T"
+say " "
+say "Done, and checked. Your files were not touched"
+exit 0

@@ -43,6 +43,8 @@ thread_local! {
     static MODEL: std::rc::Rc<VecModel<WinItem>> = std::rc::Rc::new(VecModel::default());
     /// the last size each window's app area was given (points)
     static SIZES: RefCell<Vec<(i32, (f32, f32))>> = const { RefCell::new(Vec::new()) };
+    /// the last apps whose window was closed, newest last
+    static CLOSED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
 fn model() -> std::rc::Rc<VecModel<WinItem>> {
@@ -148,6 +150,69 @@ fn set_win(key: i32, f: impl FnOnce(&mut Win)) {
 }
 
 /// A new row for `app` with this name and icon; its key
+/// "x,y,w,h" as kept for an app
+fn read_place(t: &str) -> Option<(f32, f32, f32, f32)> {
+    let v: Vec<f32> = t.split(',').filter_map(|x| x.parse().ok()).filter(|x: &f32| x.is_finite()).collect();
+    if v.len() == 4 && v[2] >= 320.0 && v[3] >= 240.0 { Some((v[0], v[1], v[2], v[3])) } else { None }
+}
+
+fn saved_place(app: &str) -> Option<(f32, f32, f32, f32)> {
+    let st = crate::controller::shared()?;
+    let s = st.try_borrow().ok()?;
+    read_place(s.store.data.prefs.get(&format!("win_{app}"))?)
+}
+
+/// Inside a screen that may have turned since
+fn fit(p: (f32, f32, f32, f32), sw: f32, sh: f32) -> (f32, f32, f32, f32) {
+    let (w, h) = (p.2.min(sw), p.3.min(sh));
+    (p.0.clamp(0.0, (sw - w).max(0.0)), p.1.clamp(0.0, (sh - h).max(0.0)), w, h)
+}
+
+/// A window about to close: its place for the next time, and its app for
+/// "Reopen the last closed window"
+fn closing(key: i32) {
+    let Some(r) = get(key) else { return };
+    let app = r.app.to_string();
+    // a Windows program or a cast is a file or a session, not an app
+    if app.contains(['/', '\\']) || crate::controller::app_names().iter().all(|(id, _)| *id != app) {
+        return;
+    }
+    // snapped or maximised: the size it had before
+    let back = ST.with(|s| s.borrow().wins.iter().find(|w| w.key == key).and_then(|w| w.restore));
+    let p = back.unwrap_or((r.x, r.y, r.w, r.h));
+    crate::controller::remember(&format!("win_{app}"), format!("{:.0},{:.0},{:.0},{:.0}", p.0, p.1, p.2, p.3));
+    CLOSED.with(|c| {
+        let mut c = c.borrow_mut();
+        c.retain(|a| *a != app);
+        c.push(app);
+        if c.len() > 10 {
+            c.remove(0);
+        }
+    });
+}
+
+pub fn reopen(ui: &AppWindow) {
+    match CLOSED.with(|c| c.borrow_mut().pop()) {
+        Some(app) => open_win(ui, &app),
+        None => crate::controller::toast(ui, "No window closed yet"),
+    }
+}
+
+#[cfg(test)]
+mod place_tests {
+    use super::*;
+
+    #[test]
+    fn places() {
+        assert_eq!(read_place("10,20,600,400"), Some((10.0, 20.0, 600.0, 400.0)));
+        for bad in ["", "1,2,3", "0,0,10,10", "a,b,c,d", "0,0,NaN,400"] {
+            assert_eq!(read_place(bad), None, "{bad}");
+        }
+        // kept lying down, opened standing up
+        assert_eq!(fit((900.0, 50.0, 1000.0, 600.0), 800.0, 1200.0), (0.0, 50.0, 800.0, 600.0));
+    }
+}
+
 fn push_win(ui: &AppWindow, app: &str, name: SharedString, glyph: SharedString, picture: slint::Image, has_picture: bool) -> i32 {
     let (sw, sh) = screen(ui);
     let (key, z, n) = ST.with(|s| {
@@ -162,6 +227,11 @@ fn push_win(ui: &AppWindow, app: &str, name: SharedString, glyph: SharedString, 
     // cascade: each new window a little lower and to the right
     let (w, h) = ((sw * 0.55).clamp(480.0, 1100.0), ((sh - TASKBAR) * 0.7).clamp(360.0, 900.0));
     let step = (n % 6.0) * 36.0;
+    let mut place = (((sw - w) / 2.0 - 90.0 + step).max(0.0), (40.0 + step).min(sh - TASKBAR - 120.0).max(0.0), w, h);
+    // where this app's window was when it was closed, if it still fits
+    if let Some(p) = saved_place(app) {
+        place = fit(p, sw, sh - TASKBAR);
+    }
     model().push(WinItem {
         key,
         app: app.into(),
@@ -169,10 +239,10 @@ fn push_win(ui: &AppWindow, app: &str, name: SharedString, glyph: SharedString, 
         glyph,
         picture,
         has_picture,
-        x: ((sw - w) / 2.0 - 90.0 + step).max(0.0),
-        y: (40.0 + step).min(sh - TASKBAR - 120.0).max(0.0),
-        w,
-        h,
+        x: place.0,
+        y: place.1,
+        w: place.2,
+        h: place.3,
         z,
         desk: ui.global::<Wm>().get_desk(),
         ..Default::default()
@@ -198,7 +268,7 @@ fn create(ui: &AppWindow, app: &str) -> Option<i32> {
                     set_win(key, |w| w.starting = true);
                     edit(ui, key, |r| {
                         r.wl = true;
-                        r.status = crate::i18n::tr(if e.android { "Starting Android…" } else { "Opening…" }).into();
+                        r.status = crate::i18n::tr(if e.android { "Starting mobile apps…" } else { "Opening…" }).into();
                     });
                 }
                 None => {}
@@ -233,6 +303,9 @@ fn top_window(except: i32) -> i32 {
 
 fn remove(ui: &AppWindow, key: i32) {
     let wl = wl_of(key);
+    if ui.global::<Wm>().get_mode() == 1 {
+        closing(key);
+    }
     ST.with(|s| s.borrow_mut().wins.retain(|w| w.key != key));
     SIZES.with(|s| s.borrow_mut().retain(|(k, _)| *k != key));
     if let Some(i) = row_of(key) {
@@ -265,6 +338,11 @@ fn find_app(app: &str) -> Option<i32> {
     ST.with(|s| s.borrow().wins.iter().find(|w| w.app == app).map(|w| w.key))
 }
 
+/// In a window, Split View or Slide Over
+pub fn has_window(app: &str) -> bool {
+    find_app(app).is_some()
+}
+
 fn main_app(ui: &AppWindow) -> Option<String> {
     let g = ui.global::<Shell>();
     if g.get_app_open() {
@@ -284,6 +362,9 @@ fn split(ui: &AppWindow, app: &str) {
     };
     if main == app {
         crate::controller::toast(ui, "That app is already open");
+        return;
+    }
+    if crate::guard::hold(ui, app, crate::guard::Want::Split(app.into())) {
         return;
     }
     let k = match find_app(app) {
@@ -318,6 +399,9 @@ fn slide_over(ui: &AppWindow, app: &str) {
         crate::controller::toast(ui, "That app is already open");
         return;
     }
+    if crate::guard::hold(ui, app, crate::guard::Want::Over(app.into())) {
+        return;
+    }
     let k = match find_app(app) {
         Some(k) => {
             if wm.get_split_key() == k {
@@ -341,6 +425,23 @@ fn slide_over(ui: &AppWindow, app: &str) {
     sync_extras(ui);
 }
 
+/// Stage: no more than three windows at once; the ones used longest ago
+/// step aside into the strip. True when one did
+fn stage_fit(ui: &AppWindow, key: i32) -> bool {
+    let wm = ui.global::<Wm>();
+    if wm.get_mode() != 1 || !ui.global::<crate::Nx>().get_stage() {
+        return false;
+    }
+    let desk = wm.get_desk();
+    let mut v: Vec<WinItem> = rows().into_iter().filter(|r| r.desk == desk && !r.min && r.key != key).collect();
+    v.sort_by_key(|r| std::cmp::Reverse(r.z));
+    let out: Vec<i32> = v.iter().skip(2).map(|r| r.key).collect();
+    for k in &out {
+        edit(ui, *k, |r| r.min = true);
+    }
+    !out.is_empty()
+}
+
 fn focus(ui: &AppWindow, key: i32) {
     let wm = ui.global::<Wm>();
     let z = ST.with(|s| {
@@ -354,7 +455,8 @@ fn focus(ui: &AppWindow, key: i32) {
         r.min = false;
     });
     wm.set_focus_key(key);
-    if was_min {
+    let stepped = stage_fit(ui, key);
+    if was_min || stepped {
         sync_extras(ui);
     }
     #[cfg(feature = "native")]
@@ -371,6 +473,9 @@ fn open_win(ui: &AppWindow, app: &str) {
         ui.global::<Shell>().invoke_open_app(app.into(), 0.0, 0.0, 60.0);
         return;
     }
+    if crate::guard::hold(ui, app, crate::guard::Want::Window(app.into())) {
+        return;
+    }
     let desk = wm.get_desk();
     if let Some(k) = find_app(app) {
         edit(ui, k, |r| r.desk = desk);
@@ -384,14 +489,41 @@ fn open_win(ui: &AppWindow, app: &str) {
     }
 }
 
-/// A Windows program (`app`: "wine:<path>") in a desktop window; the
-/// tablet goes to desktop mode for it. Its key; the caller starts it
-pub fn open_program(ui: &AppWindow, app: &str, name: &str) -> i32 {
-    open_waiting(ui, app, name, "Starting the Windows program… The first start takes a while")
+/// The windows of this desktop: "app=x,y,w,h;..."
+pub fn keep_set(ui: &AppWindow) -> String {
+    let wm = ui.global::<Wm>();
+    if wm.get_mode() != 1 {
+        return String::new();
+    }
+    let names = crate::controller::app_names();
+    let keys: Vec<i32> = ST.with(|s| s.borrow().wins.iter().map(|w| w.key).collect());
+    keys.into_iter()
+        .filter_map(get)
+        .filter(|r| !r.min && r.desk == wm.get_desk() && names.iter().any(|(id, _)| *id == r.app.as_str()))
+        .map(|r| format!("{}={:.0},{:.0},{:.0},{:.0}", r.app, r.x, r.y, r.w, r.h))
+        .collect::<Vec<_>>()
+        .join(";")
 }
 
-/// A desktop window that waits for an outside program's window (Windows
-/// programs, Screen Cast), with what it says meanwhile
+pub fn open_set(ui: &AppWindow, t: &str) {
+    set_mode(ui, 1);
+    let (sw, sh) = screen(ui);
+    for (app, place) in t.split(';').filter_map(|x| x.split_once('=')) {
+        let Some(p) = read_place(place).map(|p| fit(p, sw, sh)) else { continue };
+        open_win(ui, app);
+        // a locked app asks for its code first and opens where it was
+        if let Some(k) = find_app(app) {
+            edit(ui, k, |r| {
+                r.max = false;
+                (r.x, r.y, r.w, r.h) = p;
+            });
+        }
+    }
+    sync_extras(ui);
+}
+
+/// A desktop window that waits for an outside program's window (Screen
+/// Cast), with what it says meanwhile
 pub fn open_waiting(ui: &AppWindow, app: &str, name: &str, waiting: &str) -> i32 {
     if ui.global::<Wm>().get_mode() != 1 {
         set_mode(ui, 1);
@@ -412,7 +544,7 @@ pub fn open_waiting(ui: &AppWindow, app: &str, name: &str, waiting: &str) -> i32
     key
 }
 
-/// A Windows program that never showed a window (or failed): its window goes
+/// A program that never showed a window (or failed): its window goes
 pub fn program_gone(ui: &AppWindow, app: &str) {
     let starting = ST.with(|s| s.borrow().wins.iter().find(|w| w.app == app).map(|w| (w.key, w.wl.is_none())));
     if let Some((key, true)) = starting {
@@ -516,6 +648,41 @@ fn snap(ui: &AppWindow, key: i32, side: i32) {
         r.x = if side < 0 { 0.0 } else { sw - r.w };
     });
     focus(ui, key);
+}
+
+/// The three windows used last share the desktop: side by side, or one under
+/// the other upright. Apps in Split View wait for a second one in vain, a
+/// desktop has room for three
+fn thirds(ui: &AppWindow) {
+    let (sw, sh) = screen(ui);
+    let desk = ui.global::<Wm>().get_desk();
+    let mut v: Vec<WinItem> = rows().into_iter().filter(|r| r.desk == desk && !r.min).collect();
+    v.sort_by_key(|r| std::cmp::Reverse(r.z));
+    v.truncate(3);
+    if v.len() < 2 {
+        crate::controller::toast(ui, "Open two or three windows first");
+        return;
+    }
+    // from the left in the order they already stand
+    v.sort_by(|a, b| (a.x + a.y).total_cmp(&(b.x + b.y)));
+    let (n, h) = (v.len() as f32, sh - TASKBAR);
+    for (i, r) in v.iter().enumerate() {
+        let saved = (r.x, r.y, r.w, r.h);
+        set_win(r.key, |w| {
+            if w.restore.is_none() {
+                w.restore = Some(saved);
+            }
+        });
+        let i = i as f32;
+        edit(ui, r.key, |r| {
+            r.max = false;
+            if sw > sh {
+                (r.x, r.y, r.w, r.h) = ((sw / n * i).round(), 0.0, (sw / n).floor(), h);
+            } else {
+                (r.x, r.y, r.w, r.h) = (0.0, (h / n * i).round(), sw, (h / n).floor());
+            }
+        });
+    }
 }
 
 fn maximize(ui: &AppWindow, key: i32) {
@@ -728,6 +895,8 @@ fn hw_key(ui: &AppWindow, t: &str, ctrl: bool, alt: bool, shift: bool, meta: boo
         let lower = t.to_lowercase();
         if lower == "d" {
             wm.invoke_show_desktop();
+        } else if lower == "t" && wm.get_mode() == 1 {
+            wm.invoke_thirds();
         } else if lower == "e" {
             open_win(ui, "files");
         } else if lower == "i" {
@@ -736,6 +905,15 @@ fn hw_key(ui: &AppWindow, t: &str, ctrl: bool, alt: bool, shift: bool, meta: boo
             g.set_controls_open(!g.get_controls_open());
         } else if lower == "n" {
             wm.set_notifs_open(!wm.get_notifs_open());
+        } else if lower == "f" || lower == " " {
+            crate::nx::run("search");
+        } else if lower == "z" {
+            reopen(ui);
+        } else if let Some(d) = lower.parse::<usize>().ok().filter(|d| (1..=9).contains(d)) {
+            let id = crate::controller::shared().and_then(|st| st.try_borrow().ok().and_then(|s| s.store.data.dock.get(d - 1).cloned()));
+            if let Some(id) = id {
+                open_win(ui, &id);
+            }
         } else if lower == "m" {
             set_mode(ui, if wm.get_mode() == 1 { 0 } else { 1 });
         } else if is(Key::LeftArrow) && desk {
@@ -810,14 +988,33 @@ fn hw_key_up(ui: &AppWindow, t: &str) {
 }
 
 /// The App Library's groups and every app A to Z (from the controller)
+pub const GROUP_NAMES: [&str; 7] = ["Productivity", "Internet", "Photo & Media", "System", "Mobile apps", "Linux", "Other"];
+
+thread_local! {
+    /// apps moved to another group of the App Library (prefs "grp_<app>")
+    static GROUPS: RefCell<std::collections::HashMap<String, usize>> = RefCell::new(Default::default());
+}
+
+pub fn set_groups(prefs: &std::collections::BTreeMap<String, String>) {
+    let m = prefs
+        .iter()
+        .filter_map(|(k, v)| Some((k.strip_prefix("grp_")?.to_string(), v.parse::<usize>().ok()?.checked_sub(1)?)))
+        .filter(|(_, g)| *g < GROUP_NAMES.len())
+        .collect();
+    GROUPS.with(|g| *g.borrow_mut() = m);
+}
+
 pub fn push_library(ui: &AppWindow, all: Vec<AppEntry>) {
     let wm = ui.global::<Wm>();
     let group = |e: &AppEntry| -> usize {
         let id = e.id.as_str();
+        if let Some(g) = GROUPS.with(|g| g.borrow().get(id).copied()) {
+            return g;
+        }
         match id {
             "notes" | "calendar" | "mail" | "files" | "calculator" | "clock" | "code" => 0,
             "browser" | "maps" | "weather" => 1,
-            "music" | "radio" | "camera" => 2,
+            "music" | "radio" | "camera" | "studio" | "photos" | "tube" => 2,
             "settings" | "store" | "windows" | "cast" => 3,
             _ if id.starts_with("web:") => 1,
             _ if id.starts_with("linux.") => 5,
@@ -825,7 +1022,7 @@ pub fn push_library(ui: &AppWindow, all: Vec<AppEntry>) {
             _ => 6,
         }
     };
-    let names = ["Productivity", "Internet", "Photo & Media", "System", "Android", "Linux", "Other"];
+    let names = GROUP_NAMES;
     let i = ui.global::<crate::Icons>();
     let glyphs = [i.get_app_notes(), i.get_app_browser(), i.get_app_music(), i.get_app_settings(), i.get_app_store(), i.get_code_f(), i.get_star_f()];
     let mut cats: Vec<LibCat> = Vec::new();
@@ -842,18 +1039,22 @@ pub fn push_library(ui: &AppWindow, all: Vec<AppEntry>) {
 
 /// The NOXEN options from the saved preferences (Settings)
 pub fn apply_prefs(ui: &AppWindow, prefs: &std::collections::BTreeMap<String, String>) {
+    crate::nx::apply(ui, prefs);
     let b = |k: &str, def: bool| prefs.get(k).map(|v| v == "1").unwrap_or(def);
     // the theme engine: colours, shadows, motion
     if crate::style::set_look(prefs) {
         crate::style::reapply(ui);
     }
-    push_widgets(ui, prefs);
     let th = ui.global::<crate::Theme>();
     // Speed mode: the lightest look (no shadows, glass or long animations)
     let speed = b("nx_speed", false);
     th.set_flat(speed || !b("nx_shadows", false));
     th.set_calm(speed || b("nx_motion", false));
     th.set_depth(b("nx_depth", true));
+    let is = |k: &str, l: &[&str]| prefs.get(k).and_then(|v| l.iter().position(|x| x == v)).unwrap_or(0) as i32;
+    th.set_widget_look(is("nx_widgetlook", &["Their own colours", "Glass", "Solid", "Clear"]));
+    th.set_dock_look(is("nx_docklook", &["Glass", "Solid", "None"]));
+    th.set_round(crate::themes::round(prefs.get("nx_cards").map(String::as_str).unwrap_or("")));
     let hw = prefs.get("nx_homewp").and_then(|v| v.parse::<i32>().ok()).unwrap_or(-1);
     if hw != ui.global::<crate::Style>().get_home_wallpaper() || ui.global::<crate::Style>().get_home_image().size().width == 0 {
         crate::style::set_home_wp(ui, hw);
@@ -863,7 +1064,8 @@ pub fn apply_prefs(ui: &AppWindow, prefs: &std::collections::BTreeMap<String, St
         "Google Sans Rounded" => ("Google Sans Rounded", "Google Sans Rounded"),
         "Droid Sans" => ("Droid Sans", "Droid Sans"),
         "Droid Serif" => ("Droid Serif", "Droid Serif"),
-        _ => ("Google Sans Flex", "Google Sans Rounded"),
+        "Google Sans" => ("Google Sans Flex", "Google Sans Rounded"),
+        _ => ("Inter", "Inter"),
     };
     th.set_body(body.into());
     th.set_display(display.into());
@@ -872,22 +1074,27 @@ pub fn apply_prefs(ui: &AppWindow, prefs: &std::collections::BTreeMap<String, St
         "Serif" => "Droid Serif",
         "Mono" => "JetBrains Mono",
         "Droid Sans" => "Droid Sans",
-        _ => "Google Sans Rounded",
+        "Rounded" => "Google Sans Rounded",
+        _ => "Inter",
     }.into());
     th.set_clock_weight(match o("nx_clockweight") { "Regular" => 400, "Bold" => 700, _ => 500 });
     th.set_clock_tint(match o("nx_clocktint") { "Accent" => 1, "Silver" => 2, "Indigo" => 3, _ => 0 });
+    ui.global::<crate::Style>().set_clock_place(match o("nx_clockplace") { "Lower" => 1, "Where the picture is calm" => 2, _ => 0 });
     th.set_wp_dim(match o("nx_dim") { "Light" => 0.15, "Strong" => 0.35, _ => 0.0 });
     let wm = ui.global::<Wm>();
     wm.set_multitask_on(b("nx_multitask", true));
     wm.set_show_recent(b("nx_recent", true));
     wm.set_snap_on(b("nx_snap", true));
+    ui.global::<crate::Nx>().set_stage(b("nx_stage", true));
     wm.set_home_widgets(b("nx_widgets", true));
+    crate::widgets::load(ui, prefs);
     wm.set_glass(!speed && b("nx_glass", true));
     wm.set_pill_on(b("nx_pill", true));
     wm.set_corners(match o("nx_corners") { "Small" => 16.0, "Medium" => 26.0, "Large" => 38.0, _ => 0.0 });
     wm.set_desk_auto(b("nx_deskauto", true));
     wm.set_lock_widgets(b("nx_lockwidgets", true));
     wm.set_home_labels(b("nx_labels", true));
+    crate::widgets::set_free(ui, b("nx_free", true));
     wm.set_taskbar_left(b("nx_tbleft", false));
     // the option stores the label picked
     wm.set_lock_style(prefs.get("nx_lockstyle").map(|v| (v == "Classic") as i32).unwrap_or(0));
@@ -920,6 +1127,9 @@ pub fn pref_changed(ui: &AppWindow, k: &str, on: bool) {
             });
         }
         "nx_hud" => ui.global::<crate::Perf>().set_hud(on),
+        "nx_temp" if on => {
+            let _ = std::fs::create_dir_all(crate::nx::temp_dir());
+        }
         _ => {}
     }
     if let Some(st) = crate::controller::shared() {
@@ -1095,94 +1305,6 @@ fn watch_input(ui: &AppWindow) {
     });
 }
 
-/// Home widgets, by index: kind, name, cells wide
-const WIDGETS: [(&str, &str, i32); 7] = [
-    ("today", "Clock and weather", 2),
-    ("cal", "Calendar", 1),
-    ("bat", "Battery", 1),
-    ("music", "Music", 2),
-    ("ram", "Memory", 1),
-    ("speed", "Speed", 1),
-    ("next", "Up next", 2),
-];
-const WIDGETS_DEFAULT: &str = "today,cal,bat,ram,speed,next";
-
-/// The widgets on the home, in order (pref nx_wlist), and the ones left out
-fn widget_order(prefs: &std::collections::BTreeMap<String, String>) -> (Vec<usize>, Vec<usize>) {
-    let list = prefs.get("nx_wlist").map(|s| s.as_str()).unwrap_or(WIDGETS_DEFAULT);
-    let mut on: Vec<usize> = Vec::new();
-    for k in list.split(',') {
-        if let Some(i) = WIDGETS.iter().position(|w| w.0 == k.trim()) {
-            if !on.contains(&i) {
-                on.push(i);
-            }
-        }
-    }
-    let off = (0..WIDGETS.len()).filter(|i| !on.contains(i)).collect();
-    (on, off)
-}
-
-/// Each widget's cell, packed row by row into `cols` cells
-fn widget_slots(on: &[usize], cols: i32) -> Vec<crate::WPos> {
-    let mut pos = vec![crate::WPos { show: false, c: 0, r: 0 }; WIDGETS.len()];
-    let mut used: Vec<Vec<bool>> = Vec::new();
-    for &i in on {
-        let w = WIDGETS[i].2.min(cols);
-        let mut r = 0usize;
-        'find: loop {
-            while used.len() <= r {
-                used.push(vec![false; cols as usize]);
-            }
-            for c in 0..=(cols - w) as usize {
-                if (c..c + w as usize).all(|x| !used[r][x]) {
-                    for x in c..c + w as usize {
-                        used[r][x] = true;
-                    }
-                    pos[i] = crate::WPos { show: true, c: c as i32, r: r as i32 };
-                    break 'find;
-                }
-            }
-            r += 1;
-        }
-    }
-    pos
-}
-
-fn push_widgets(ui: &AppWindow, prefs: &std::collections::BTreeMap<String, String>) {
-    let (on, off) = widget_order(prefs);
-    let wm = ui.global::<Wm>();
-    wm.set_wpos_up(slint::ModelRc::new(VecModel::from(widget_slots(&on, 4))));
-    wm.set_wpos_land(slint::ModelRc::new(VecModel::from(widget_slots(&on, 2))));
-    let kinds: Vec<crate::WKind> = on.iter().map(|&i| (i, true)).chain(off.iter().map(|&i| (i, false)))
-        .map(|(i, o)| crate::WKind { kind: WIDGETS[i].0.into(), name: crate::i18n::tr(WIDGETS[i].1).into(), on: o })
-        .collect();
-    wm.set_wkinds(slint::ModelRc::new(VecModel::from(kinds)));
-}
-
-/// The widget editor changed the list: saved, then shown
-fn widget_edit(ui: &AppWindow, kind: &str, up: bool) {
-    let Some(st) = crate::controller::shared() else { return };
-    let Ok(mut s) = st.try_borrow_mut() else { return };
-    let (mut on, _) = widget_order(&s.store.data.prefs);
-    let Some(k) = WIDGETS.iter().position(|w| w.0 == kind) else { return };
-    match on.iter().position(|&i| i == k) {
-        Some(p) if up => {
-            if p > 0 {
-                on.swap(p, p - 1);
-            }
-        }
-        Some(p) => {
-            on.remove(p);
-        }
-        // up on a widget that is off: it comes on, at the end
-        None => on.push(k),
-    }
-    let list: Vec<&str> = on.iter().map(|&i| WIDGETS[i].0).collect();
-    s.store.data.prefs.insert("nx_wlist".into(), list.join(","));
-    s.store.save();
-    push_widgets(ui, &s.store.data.prefs);
-}
-
 pub fn wire(ui: &AppWindow) {
     let wm = ui.global::<Wm>();
     wm.set_wins(slint::ModelRc::from(model()));
@@ -1199,18 +1321,7 @@ pub fn wire(ui: &AppWindow) {
             }
         }
     }
-    {
-        let w = ui.as_weak();
-        wm.on_widget_toggle(move |k| {
-            let Some(ui) = w.upgrade() else { return };
-            widget_edit(&ui, &k, false);
-        });
-        let w = ui.as_weak();
-        wm.on_widget_up(move |k| {
-            let Some(ui) = w.upgrade() else { return };
-            widget_edit(&ui, &k, true);
-        });
-    }
+    crate::widgets::wire(ui);
     macro_rules! cb {
         ($on:ident, |$ui:ident $(, $a:ident)*| $body:expr) => {{
             let w = ui.as_weak();
@@ -1309,6 +1420,16 @@ pub fn wire(ui: &AppWindow) {
     });
     cb!(on_max_win, |ui, k| maximize(&ui, k));
     cb!(on_snap_win, |ui, k, side| snap(&ui, k, side));
+    cb!(on_thirds, |ui| thirds(&ui));
+    wm.on_has_win(|app| has_window(&app));
+    cb!(on_win_to_desk, |ui, k, d| {
+        edit(&ui, k, |r| r.desk = d);
+        let wm = ui.global::<Wm>();
+        if wm.get_focus_key() == k {
+            wm.set_focus_key(top_window(k));
+        }
+        sync_extras(&ui);
+    });
     cb!(on_show_desktop, |ui| {
         // all minimised; again: all back
         let desk = ui.global::<Wm>().get_desk();
@@ -1324,6 +1445,9 @@ pub fn wire(ui: &AppWindow) {
         wm.set_desk(d);
         wm.set_start_open(false);
         sync_extras(&ui);
+        if let Some(n) = crate::plus::desk_name(d) {
+            crate::controller::toast(&ui, &n);
+        }
     });
     cb!(on_wl_touch, |ui, k, kind, x, y| {
         let _ = &ui;
@@ -1365,6 +1489,9 @@ pub fn wire(ui: &AppWindow) {
         let wm = ui.global::<Wm>();
         wm.set_ctx_pinned(crate::controller::in_dock(&app));
         wm.set_ctx_removable(crate::controller::app_entry(&ui, &app).map(|e| e.removable).unwrap_or(false));
+        let nx = ui.global::<crate::Nx>();
+        nx.set_ctx_folder(app.starts_with("folder."));
+        nx.set_ctx_pair(app.starts_with("pair:"));
     });
     cb!(on_screenshot, |ui| {
         // after the panel has left the screen

@@ -93,10 +93,17 @@ fn open(key: &[u8; 32], data: &[u8]) -> Option<Vec<u8>> {
     Some(buf)
 }
 
+/// What `device_code` began with before the system was renamed
+const OLD_DEVICE: &str = "cheip-os-device";
+
 /// The code used when there is no screen lock: this installation's id
 fn device_code() -> String {
+    device_code_as("noxen-os-device")
+}
+
+fn device_code_as(name: &str) -> String {
     let id = ["/etc/machine-id", "/var/lib/dbus/machine-id"].iter().find_map(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
-    format!("noxen-os-device:{}", id.trim())
+    format!("{name}:{}", id.trim())
 }
 
 fn load() -> Option<File> {
@@ -153,18 +160,32 @@ pub fn start() {
         Some(f) if !f.pin => {
             if let Some(k) = unwrap(&f, &device_code()) {
                 *KEY.lock().unwrap_or_else(|e| e.into_inner()) = Some(k);
+            } else if let Some(k) = unwrap(&f, &device_code_as(OLD_DEVICE)) {
+                // made before the system had its present name: the same key
+                // and items, wrapped again under the new code
+                *KEY.lock().unwrap_or_else(|e| e.into_inner()) = Some(k);
+                let ok = wrapped(&k, &device_code(), false, f.items).is_some_and(|f| save(&f));
+                eprintln!("vault: from before the new name, {}", if ok { "moved over" } else { "opened but not saved" });
+            } else if f.items.is_empty() {
+                // nothing in it to lose (made before the system had its id):
+                // a new one, or nothing could ever be kept
+                eprintln!("vault: an empty one of another id, made anew");
+                make();
             } else {
                 eprintln!("vault: does not open with this installation's id (moved from another phone?)");
             }
         }
         Some(_) => {}
-        None => {
-            let Some(k) = random::<32>() else { return };
-            if let Some(f) = wrapped(&k, &device_code(), false, BTreeMap::new()) {
-                if save(&f) {
-                    *KEY.lock().unwrap_or_else(|e| e.into_inner()) = Some(k);
-                }
-            }
+        None => make(),
+    }
+}
+
+/// A new, empty vault without a screen lock
+fn make() {
+    let Some(k) = random::<32>() else { return };
+    if let Some(f) = wrapped(&k, &device_code(), false, BTreeMap::new()) {
+        if save(&f) {
+            *KEY.lock().unwrap_or_else(|e| e.into_inner()) = Some(k);
         }
     }
 }
@@ -265,6 +286,14 @@ mod tests {
         let g = wrapped(&k, "pattern-0124", true, f.items.clone()).unwrap();
         assert_eq!(unwrap(&g, "pattern-0124"), Some(k));
         assert_eq!(unwrap(&g, "4821"), None);
+    }
+
+    #[test]
+    fn vault_from_before_the_new_name() {
+        let k: [u8; 32] = random().unwrap();
+        let f = wrapped(&k, &device_code_as(OLD_DEVICE), false, BTreeMap::new()).unwrap();
+        assert_eq!(unwrap(&f, &device_code()), None);
+        assert_eq!(unwrap(&f, &device_code_as(OLD_DEVICE)), Some(k));
     }
 
     #[test]

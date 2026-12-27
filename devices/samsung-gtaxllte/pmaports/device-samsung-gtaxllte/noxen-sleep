@@ -114,6 +114,25 @@ status=$?
 deep 1
 home_off ""
 for r in $radios; do echo 0 > "$r/soft" 2>/dev/null; done
+# NetworkManager sometimes misses that Wi-Fi came back and leaves it
+# "unavailable" for good (21/12, after 28 s asleep): off and on once, as by hand
+if [ -n "$radios" ]; then
+	(
+		# looked at every second: seven in a row and it is stuck, not slow
+		n=0; t=0
+		while [ $n -lt 7 ]; do
+			sleep 1; t=$((t + 1)); [ $t -le 20 ] || exit 0
+			case "$(nmcli -t -f DEVICE,STATE device 2>/dev/null | grep '^wlan0:')" in
+			wlan0:unavailable*) n=$((n + 1)) ;;
+			wlan0:connect*) exit 0 ;;
+			*) n=0 ;;
+			esac
+		done
+		[ "$(nmcli -t radio wifi 2>/dev/null)" = enabled ] || exit 0
+		nmcli radio wifi off; sleep 2; nmcli radio wifi on
+		note "Wi-Fi was stuck after the sleep, started again"
+	) </dev/null >/dev/null 2>&1 &
+fi
 slept=$(($(cat "$RTC/since_epoch") - before))
 echo 0 > "$RTC/wakealarm" 2>/dev/null
 note "awake after ${slept} s (status $status), battery $(cat /sys/class/power_supply/*/capacity 2>/dev/null | head -n 1)%"

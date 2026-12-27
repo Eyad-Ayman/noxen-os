@@ -180,6 +180,32 @@ pub fn wire(ui: &AppWindow) {
     });
 }
 
+/// The APK an Android app wants installed: only a plain name, in the folder
+/// the app has for this and nowhere else
+fn handed_apk(app: &str, name: &str) -> Option<std::path::PathBuf> {
+    if !plain_apk(name) || !crate::art::installed(app) {
+        return None;
+    }
+    let p = crate::art::data_base(app).join("noxen-install").join(name);
+    // not a link to somewhere else
+    std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_file()).then_some(p)
+}
+
+fn plain_apk(name: &str) -> bool {
+    name.len() < 80 && (name.ends_with(".apk") || name.ends_with(".xapk")) && !name.starts_with('.') && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+}
+
+#[cfg(test)]
+mod apk_tests {
+    #[test]
+    fn only_plain_names() {
+        assert!(super::plain_apk("app-1766753640000.apk") && super::plain_apk("app-12.xapk"));
+        for bad in ["../x.apk", "/etc/x.apk", "a/b.apk", ".x.apk", "x.txt", "", "a\0.apk"] {
+            assert!(!super::plain_apk(bad), "{bad}");
+        }
+    }
+}
+
 /// The same picker for Linux apps: the portal helper (noxen-portal) sends
 /// one line of JSON {"title", "folder", "multiple", "save"} on
 /// $XDG_RUNTIME_DIR/noxen-pick.sock and gets back {"files": [...]} or
@@ -198,6 +224,38 @@ pub fn serve() {
                 continue;
             }
             let v: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
+            // an Android app that installs others (a store): the page that asks
+            if let (Some(apk), Some(app)) = (v.get("apk").and_then(|x| x.as_str()), v.get("app").and_then(|x| x.as_str())) {
+                if let Some(path) = handed_apk(app, apk) {
+                    let _ = slint::invoke_from_event_loop(move || crate::ctl_files::ask_apk(&path));
+                }
+                continue;
+            }
+            // "Go to Settings" in an Android app: its own page, while it is in front
+            if let (Some(_), Some(app)) = (v.get("page"), v.get("app").and_then(|x| x.as_str())) {
+                let app = app.to_string();
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = crate::controller::ui_handle() else { return };
+                    let g = ui.global::<crate::Shell>();
+                    if crate::art::installed(&app) && g.get_app_open() && g.get_app_id() == app.as_str() {
+                        g.invoke_app_info(app.as_str().into());
+                    }
+                });
+                continue;
+            }
+            // an Android app asks for a permission: {"ok": true or false}
+            if let (Some(may), Some(app)) = (v.get("may").and_then(|x| x.as_array()), v.get("app").and_then(|x| x.as_str())) {
+                let what: Vec<String> = may.iter().filter_map(|x| x.as_str().map(String::from)).collect();
+                let app = app.to_string();
+                let mut conn = conn;
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(ui) = crate::controller::ui_handle() else { return };
+                    crate::may::ask(&ui, &app, &what, move |ok| {
+                        let _ = conn.write_all(format!("{}\n", serde_json::json!({ "ok": ok })).as_bytes());
+                    });
+                });
+                continue;
+            }
             let title = v.get("title").and_then(|x| x.as_str()).unwrap_or("Choose a file").to_string();
             let folder = v.get("folder").and_then(|x| x.as_bool()).unwrap_or(false);
             let multiple = v.get("multiple").and_then(|x| x.as_bool()).unwrap_or(false);

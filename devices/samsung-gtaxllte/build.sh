@@ -79,7 +79,7 @@ if [ "$NOXEN_UI" = noxen ]; then
 	sed -i "s/^pkgver=.*/pkgver=$VER/" "$APORTS/noxen/noxen-shell/APKBUILD" "$APORTS/noxen/postmarketos-ui-noxen/APKBUILD"
 	# --add-file takes the last --prefix before it plus the file's basename
 	(cd "$REPO_ROOT" && git archive --format=tar.gz \
-		--prefix="noxen-os-$VER/prebuilt/" --add-file=prebuilt/noxen-shell-aarch64 \
+		--prefix="noxen-os-$VER/prebuilt/" --add-file=prebuilt/noxen-shell-aarch64 $([ -f prebuilt/build ] && echo --add-file=prebuilt/build) \
 		--prefix="noxen-os-$VER/" -o "$APORTS/noxen/noxen-shell/noxen-os-$VER.tar.gz" HEAD)
 	cp "$REPO_ROOT/keys/noxen-os.rsa.pub" "$APORTS/noxen/postmarketos-ui-noxen/"
 	pmbootstrap checksum noxen-shell postmarketos-ui-noxen

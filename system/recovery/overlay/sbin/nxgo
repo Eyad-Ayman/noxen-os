@@ -1,0 +1,35 @@
+#!/sbin/sh
+# NOXEN Recovery, GPLv3. What init starts: our own interface. The program that
+# came with this recovery is only started when the interface does not come up.
+export PATH=/sbin:$PATH
+W=/tmp/nx; BY=/dev/block/platform/13540000.dwmmc0/by-name
+mkdir -p $W /data /cache /sdcard /external_sd
+i=0; while [ ! -e $BY/USERDATA ] && [ $i -lt 30 ]; do i=$((i + 1)); sleep 0.1; done
+[ -s /etc/fstab ] || printf '%s\n' "$BY/USERDATA /data ext4 rw 0 0" "$BY/CACHE /cache ext4 rw 0 0" "/dev/block/mmcblk1p1 /external_sd vfat rw 0 0" > /etc/fstab
+grep -q ' /data ' /proc/mounts || mount -t ext4 -o noatime $BY/USERDATA /data
+m=/data/media; [ -d $m/0 ] && m=$m/0
+[ -d $m ] && { grep -q ' /sdcard ' /proc/mounts || mount -o bind $m /sdcard; }
+
+usb() { # a locked recovery offers nothing over the cable
+	[ -s /data/noxen-recovery/pin ] && [ ! -e $W/is.unlocked ] && return
+	[ "$(getprop sys.usb.config)" = adb ] || { setprop sys.usb.config none; sleep 0.3; setprop sys.usb.config adb; }
+}
+
+fell=0
+while [ $fell -lt 2 ]; do
+	rm -f $W/ui.fails $W/again
+	usb > /dev/null 2>&1 &
+	/sbin/nxui >> /tmp/nxui.log 2>&1 &
+	p=$!
+	# it says so once its first page stands; a hang is not waited for
+	( sleep 40; [ -e $W/ui.fails ] || kill -9 $p ) > /dev/null 2>&1 &
+	g=$!
+	wait $p; r=$?
+	kill $g 2> /dev/null
+	echo "interface left with $r" >> /tmp/nxui.log
+	case $r in
+	4) break ;;
+	esac
+	fell=$((fell + 1))
+done
+exec /sbin/recovery

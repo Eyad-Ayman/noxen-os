@@ -17,223 +17,28 @@ fn class_dirs(class: &str) -> Vec<PathBuf> {
     v
 }
 
+/// A charger or a computer on the cable (full or not)
+pub fn on_cable() -> bool {
+    class_dirs("power_supply").iter().any(|d| {
+        read_trim(d.join("online")).as_deref() == Some("1") && read_trim(d.join("type")).as_deref() != Some("Battery")
+    })
+}
+
 /// (percentuale, in carica)
 pub fn battery() -> Option<(i32, bool)> {
     for d in class_dirs("power_supply") {
         if read_trim(d.join("type")).as_deref() == Some("Battery") {
-            // smbb-bif on the Lumia is a Battery without capacity: fall through
             if let Some(cap) = read_trim(d.join("capacity")).and_then(|c| c.parse().ok()) {
                 let charging = read_trim(d.join("status")).as_deref() == Some("Charging");
                 return Some((cap, charging));
             }
         }
     }
-    // No fuel gauge (Lumia: pm8226 has no BMS driver): estimate from the
-    // battery voltage read by the PMIC ADC, with Nokia's own table
-    let plugged = class_dirs("power_supply").iter().any(|d| {
-        read_trim(d.join("status")).as_deref() == Some("Charging")
-            || (read_trim(d.join("online")).as_deref() == Some("1") && read_trim(d.join("type")).as_deref() != Some("Battery"))
-    });
-    // Really charging (current going into the battery), not only plugged in
-    let charging = class_dirs("power_supply").iter().any(|d| read_trim(d.join("status")).as_deref() == Some("Charging"));
-    // No voltage reading: the charging state is still real (level -1 = unknown)
-    let Some(mv) = vbat_mv() else {
-        let has_charger = class_dirs("power_supply").iter().any(|d| d.join("status").exists() || d.join("online").exists());
-        return has_charger.then_some((-1, plugged));
-    };
-    // While current flows into the battery its terminals read higher than the
-    // resting voltage: about 1 A through ~0.1 ohm (Nokia RBAT at 23 C)
-    // On battery the terminals sag under load (screen, processor): about
-    // 0.14 ohm inside the cell. Without a current sensor (no BMS driver on
-    // pm8226) the load is estimated, and the best reading of the last two
-    // minutes counts: a busy moment must not show as 20% gone for good
-    // (0.5.9: the level fell fast with the screen on and never came back)
-    let ocv = if charging { mv - 90 } else { rested_mv(mv + (est_load_ma() * 0.14) as i32) };
-    // Constant voltage phase: the terminals sit at 4.30 V, so the voltage says
-    // ~90% for the whole last part of the charge (the old cap at 90%). Time in
-    // that phase counts instead: 90% on entering, 100% after ~30 minutes
-    let target = soc_from_ocv(ocv).max(cv_floor(plugged, mv));
-    // Real fuel gauge when the PMIC current sensor answers: count the charge
-    // going in and out, anchored to Nokia's voltage table when it is reliable
-    if let Some(pct) = gauge_update(mv, target, plugged, charging) {
-        return Some((pct, plugged));
-    }
-    Some((smooth_soc(target, charging, plugged), plugged))
-}
-
-/// Estimated battery current in mA: screen off ~60 mA, on ~230 mA plus the
-/// processor's share
-fn est_load_ma() -> f64 {
-    if Path::new("/run/noxen-screen-off").exists() {
-        return 60.0;
-    }
-    230.0 + 420.0 * cpu_busy()
-}
-
-/// Share of the processor in use since the last call (0..1)
-fn cpu_busy() -> f64 {
-    use std::sync::Mutex;
-    static LAST: Mutex<Option<(u64, u64)>> = Mutex::new(None);
-    let Some(line) = fs::read_to_string("/proc/stat").ok().and_then(|t| t.lines().next().map(String::from)) else { return 0.3 };
-    let v: Vec<u64> = line.split_whitespace().skip(1).filter_map(|x| x.parse().ok()).collect();
-    if v.len() < 5 {
-        return 0.3;
-    }
-    let idle = v[3] + v[4];
-    let total: u64 = v.iter().sum();
-    let mut g = LAST.lock().unwrap_or_else(|e| e.into_inner());
-    let r = match *g {
-        Some((pi, pt)) if total > pt => 1.0 - (idle.saturating_sub(pi)) as f64 / (total - pt) as f64,
-        _ => 0.3,
-    };
-    *g = Some((idle, total));
-    r.clamp(0.0, 1.0)
-}
-
-/// The highest compensated reading of the last two minutes
-fn rested_mv(mv: i32) -> i32 {
-    use std::sync::Mutex;
-    static WIN: Mutex<Vec<(web_time::Instant, i32)>> = Mutex::new(Vec::new());
-    let now = web_time::Instant::now();
-    let mut w = WIN.lock().unwrap_or_else(|e| e.into_inner());
-    w.retain(|(t, _)| now.duration_since(*t).as_secs() < 120);
-    w.push((now, mv));
-    w.iter().map(|(_, v)| *v).max().unwrap_or(mv)
-}
-
-fn cv_floor(plugged: bool, mv: i32) -> i32 {
-    use std::sync::Mutex;
-    static SINCE: Mutex<Option<web_time::Instant>> = Mutex::new(None);
-    let mut g = SINCE.lock().unwrap_or_else(|e| e.into_inner());
-    if !plugged || mv < 4240 {
-        // A short dip (the charge script restarting the charger) keeps the time
-        if !plugged || mv < 4150 {
-            *g = None;
-        }
-        return 0;
-    }
-    let since = *g.get_or_insert_with(web_time::Instant::now);
-    (90 + (since.elapsed().as_secs() / 180) as i32).min(100)
-}
-
-/// BV-T5A nominal capacity (Lumia 735)
-const BATTERY_MAH: f64 = 2220.0;
-
-struct Gauge {
-    mah: f64,
-    last: web_time::Instant,
-    saved: web_time::Instant,
-    quiet_since: Option<web_time::Instant>,
-    /// IADC channel that measures the battery (0 internal, 1 external sense)
-    channel: Option<u8>,
-    /// +1 if a positive reading means discharge, -1 if charge, 0 not known yet
-    sign: f64,
-    last_ma: f64,
-}
-
-static GAUGE: std::sync::Mutex<Option<Gauge>> = std::sync::Mutex::new(None);
-
-fn gauge_file() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")?;
-    Some(PathBuf::from(home).join(".local/state/noxen-gauge"))
-}
-
-/// Battery current from the PMIC IADC, in mA, for one channel
-fn iadc_ma(ch: u8) -> Option<f64> {
-    for d in fs::read_dir("/sys/bus/iio/devices").ok()?.flatten() {
-        if read_trim(d.path().join("name")).map(|n| n.contains("iadc") || n.contains("adc@3600")).unwrap_or(false) {
-            let ua: f64 = read_trim(d.path().join(format!("in_current{ch}_raw")))?.parse().ok()?;
-            return Some(ua / 1000.0);
-        }
-    }
     None
 }
 
-/// Last measured battery current in mA (positive = draining), for the Log
-pub fn battery_current_ma() -> Option<f64> {
-    let g = GAUGE.lock().ok()?;
-    g.as_ref().filter(|g| g.sign != 0.0).map(|g| g.last_ma)
-}
-
-fn gauge_update(mv: i32, ocv_pct: i32, plugged: bool, _charging: bool) -> Option<i32> {
-    let mut lock = GAUGE.lock().unwrap_or_else(|e| e.into_inner());
-    let now = web_time::Instant::now();
-    if lock.is_none() {
-        // Resume from the saved state if it still agrees with the voltage,
-        // otherwise start from the voltage table
-        let ocv_mah = ocv_pct as f64 / 100.0 * BATTERY_MAH;
-        let saved: Option<(f64, u8, f64)> = gauge_file().and_then(|f| fs::read_to_string(f).ok()).and_then(|t| {
-            let v: Vec<&str> = t.split_whitespace().collect();
-            Some((v.first()?.parse().ok()?, v.get(1)?.parse().ok()?, v.get(2)?.parse().ok()?))
-        });
-        let (mah, channel, sign) = match saved {
-            Some((m, c, sg)) if (m - ocv_mah).abs() < BATTERY_MAH * 0.15 => (m, Some(c), sg),
-            Some((_, c, sg)) => (ocv_mah, Some(c), sg),
-            None => (ocv_mah, None, 0.0),
-        };
-        *lock = Some(Gauge { mah, last: now, saved: now, quiet_since: None, channel, sign, last_ma: 0.0 });
-    }
-    let g = lock.as_mut()?;
-    // Pick the sense channel: on battery alone the phone draws 30 mA..3 A
-    let channel = match g.channel {
-        Some(c) => c,
-        None => {
-            if plugged {
-                return None;
-            }
-            let c = [1u8, 0].into_iter().find(|&c| iadc_ma(c).map(|i| (30.0..3000.0).contains(&i.abs())).unwrap_or(false))?;
-            g.channel = Some(c);
-            c
-        }
-    };
-    let i = iadc_ma(channel)?;
-    if g.sign == 0.0 {
-        // Unplugged, the battery can only discharge: that tells the sign
-        if plugged || i.abs() < 30.0 {
-            return None;
-        }
-        g.sign = if i > 0.0 { 1.0 } else { -1.0 };
-    }
-    let drain = g.sign * i;
-    g.last_ma = drain;
-    let dt_h = now.duration_since(g.last).as_secs_f64() / 3600.0;
-    g.last = now;
-    if dt_h < 0.1 {
-        g.mah -= drain * dt_h;
-    }
-    // Long rest on battery: the voltage is the resting voltage, pull toward it
-    if !plugged && drain.abs() < 40.0 {
-        let since = *g.quiet_since.get_or_insert(now);
-        if now.duration_since(since).as_secs() > 15 * 60 {
-            g.mah = 0.7 * g.mah + 0.3 * (ocv_pct as f64 / 100.0 * BATTERY_MAH);
-            g.quiet_since = Some(now);
-        }
-    } else {
-        g.quiet_since = None;
-    }
-    // Constant voltage phase (the charger holds 4.30 V): the level follows
-    // the charge current as it tapers. Counting alone stopped near 90%
-    // (an aged cell holds less than 2220 mAh), and the charge script restarts
-    // the charger after it ends, so "not charging" never lasted
-    if plugged && mv >= 4240 {
-        let ich = (-drain).max(0.0);
-        let floor = if ich < 120.0 { 1.0 } else { (0.99 - (ich - 120.0) / 880.0 * 0.14).max(0.85) };
-        g.mah = g.mah.max(floor * BATTERY_MAH).max(ocv_pct as f64 / 100.0 * BATTERY_MAH);
-    }
-    // Nearly empty under load: never show more than the voltage allows
-    if !plugged && mv < 3500 {
-        g.mah = g.mah.min(0.03 * BATTERY_MAH);
-    }
-    g.mah = g.mah.clamp(0.0, BATTERY_MAH);
-    if now.duration_since(g.saved).as_secs() > 60 {
-        g.saved = now;
-        if let Some(f) = gauge_file() {
-            let _ = fs::create_dir_all(f.parent().unwrap());
-            let _ = fs::write(f, format!("{:.1} {} {}\n", g.mah, channel, g.sign));
-        }
-    }
-    Some((g.mah / BATTERY_MAH * 100.0).round() as i32)
-}
+/// What the battery holds when new (SM-T585)
+const BATTERY_MAH: f64 = 7300.0;
 
 /// Is a charger cable connected? Cheap sysfs read, for the fast cable watcher
 pub fn charger_online() -> Option<bool> {
@@ -253,104 +58,15 @@ pub fn charger_online() -> Option<bool> {
     seen.then_some(false)
 }
 
-/// Nokia BV-T5A profile (BATTERY.PROVISION on the Lumia 735, OCV vs SOC at
-/// 23 C): resting voltage in mV for each charge level
-pub fn soc_from_ocv(mv: i32) -> i32 {
-    const T: [(i32, i32); 30] = [
-        (3100, 0), (3408, 1), (3519, 2), (3589, 3), (3644, 4), (3675, 5), (3682, 6), (3685, 7), (3686, 8), (3687, 9),
-        (3688, 10), (3715, 15), (3745, 20), (3763, 25), (3773, 30), (3782, 35), (3794, 40), (3810, 45), (3831, 50), (3872, 55),
-        (3917, 60), (3953, 65), (3977, 70), (4040, 75), (4083, 80), (4137, 85), (4191, 90), (4249, 95), (4317, 100), (9999, 100),
-    ];
-    if mv <= T[0].0 {
-        return 0;
-    }
-    for w in T.windows(2) {
-        let ((v0, p0), (v1, p1)) = (w[0], w[1]);
-        if mv <= v1 {
-            return (p0 + (p1 - p0) * (mv - v0) / (v1 - v0).max(1)).clamp(0, 100);
-        }
-    }
-    100
-}
-
-/// The shown level never jumps: one point at a time toward the measured one,
-/// never up while discharging and never down while charging
-fn smooth_soc(target: i32, charging: bool, plugged: bool) -> i32 {
-    use std::sync::Mutex;
-    static LAST: Mutex<Option<(i32, web_time::Instant)>> = Mutex::new(None);
-    let mut g = LAST.lock().unwrap_or_else(|e| e.into_inner());
-    let now = web_time::Instant::now();
-    let Some((shown, t)) = *g else {
-        *g = Some((target, now));
-        return target;
-    };
-    if now.duration_since(t).as_secs() < 20 || target == shown {
-        return shown;
-    }
-    let next = if target > shown && (charging || plugged) {
-        shown + 1
-    } else if target < shown && !charging {
-        shown - 1
-    } else {
-        shown
-    };
-    *g = Some((next, now));
-    next
-}
-
-/// Battery voltage in mV from the PMIC ADC: vbat if present, else VPH_PWR
-/// (channel 7 on pm8226, the system rail fed straight by the battery)
+/// Battery voltage in mV, from the tablet's own fuel gauge
 pub fn vbat_mv() -> Option<i32> {
-    for d in fs::read_dir("/sys/bus/iio/devices").ok()?.flatten() {
-        let vadc = read_trim(d.path().join("name")).map(|n| n.contains("vadc") || n.contains("adc@3100")).unwrap_or(false);
-        // pm8226 VADC: channel 6 is VBAT_SNS, the battery itself (channel 7,
-        // VPH_PWR, is the system rail: on the charger it reads the charger's
-        // ~4.3 V and the level showed 98% on an almost empty battery). The
-        // driver gives no scaled value for channel 6, so convert its raw count
-        // with the two reference channels: 14 = ground, 10 = 1.25 V; prescale 1/3
-        if vadc {
-            let rd = |n: &str| read_trim(d.path().join(n)).and_then(|v| v.parse::<i64>().ok());
-            if let (Some(r6), Some(r14), Some(r10)) = (rd("in_voltage6_raw"), rd("in_voltage14_raw"), rd("in_voltage10_raw")) {
-                let ref_uv = rd("in_voltage10_input").filter(|v| (1_200_000..1_300_000).contains(v)).unwrap_or(1_250_000);
-                if r10 > r14 && r6 > r14 {
-                    let mv = ((r6 - r14) * ref_uv / (r10 - r14) * 3 / 1000) as i32;
-                    if (2500..4600).contains(&mv) {
-                        return Some(mv);
-                    }
-                }
-            }
-        }
-        // Channels with a label file (spmi-vadc). The battery's own sense line
-        // (vbat_sns, added by NOXEN OS to the device tree) first: vph_pwr is the
-        // system rail and on the charger it shows the charger, not the battery.
-        for want in ["vbat", "vph"] {
-            for f in fs::read_dir(d.path()).ok()?.flatten() {
-                let n = f.file_name().to_string_lossy().to_string();
-                if let Some(ch) = n.strip_suffix("_label") {
-                    let label = read_trim(f.path()).unwrap_or_default();
-                    if label.contains(want) {
-                        if let Some(raw) = read_trim(d.path().join(format!("{ch}_input"))).and_then(|v| v.parse::<i64>().ok()) {
-                            let mv = if raw > 100_000 { raw / 1000 } else { raw };
-                            if (2500..5000).contains(&mv) { return Some(mv as i32); }
-                        }
-                    }
-                }
-            }
-        }
-        for f in fs::read_dir(d.path()).ok()?.flatten() {
-            let n = f.file_name().to_string_lossy().to_string();
-            let hit = (n.contains("vbat") || n.contains("vph") || (vadc && n == "in_voltage7_input")) && n.ends_with("_input");
-            if hit {
-                let raw: i64 = read_trim(f.path())?.parse().ok()?;
-                // spmi-vadc reports microvolts
-                let mv = if raw > 100_000 { raw / 1000 } else { raw };
-                if (2500..5000).contains(&mv) { return Some(mv as i32); }
-            }
-        }
-    }
-    None
+    class_dirs("power_supply")
+        .iter()
+        .filter(|d| read_trim(d.join("type")).as_deref() == Some("Battery"))
+        .find_map(|d| read_trim(d.join("voltage_now"))?.parse::<i64>().ok())
+        .map(|uv| (uv / 1000) as i32)
+        .filter(|mv| (2500..5000).contains(mv))
 }
-
 
 /// Battery numbers for Settings > Battery. Charge and current come from the
 /// PMIC gauge when it answers; health and cycles from the battery driver when
@@ -368,50 +84,8 @@ pub struct PowerInfo {
     pub cycles_counted: bool,
 }
 
-static POWER_EMA: std::sync::Mutex<Option<(f64, web_time::Instant, f64)>> = std::sync::Mutex::new(None);
-
-fn cycles_file() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")?;
-    Some(PathBuf::from(home).join(".local/state/noxen-cycles"))
-}
-
 pub fn power_info() -> PowerInfo {
     let mut info = PowerInfo { capacity_mah: BATTERY_MAH, ..Default::default() };
-    let (mah, raw) = {
-        let g = GAUGE.lock().ok();
-        let g = g.as_ref().and_then(|g| g.as_ref());
-        (g.map(|g| g.mah), g.filter(|g| g.sign != 0.0).map(|g| g.last_ma))
-    };
-    info.mah = mah;
-    if let Some(ma) = raw {
-        let mut e = POWER_EMA.lock().unwrap_or_else(|e| e.into_inner());
-        let now = web_time::Instant::now();
-        let (avg, drained) = match *e {
-            Some((avg, t, drained)) => {
-                let dt = now.duration_since(t).as_secs_f64().min(60.0);
-                // about a 3 minute average: phone calls and app starts do
-                // not make the estimate jump
-                let a = (dt / 180.0).min(1.0);
-                (avg + (ma - avg) * a, drained + ma.max(0.0) * dt / 3600.0)
-            }
-            None => {
-                let d = cycles_file().and_then(|p| fs::read_to_string(p).ok()).and_then(|t| t.trim().parse().ok()).unwrap_or(0.0);
-                (ma, d)
-            }
-        };
-        // the drained total is saved every ~20 mAh
-        if let Some((_, _, old)) = *e {
-            if (drained / 20.0).floor() != (old / 20.0).floor() {
-                if let Some(p) = cycles_file() {
-                    let _ = fs::write(p, format!("{drained:.1}"));
-                }
-            }
-        }
-        *e = Some((avg, now, drained));
-        info.ma = Some(avg);
-        info.cycles = Some(drained / BATTERY_MAH);
-        info.cycles_counted = true;
-    }
     for d in class_dirs("power_supply") {
         if read_trim(d.join("type")).as_deref() != Some("Battery") {
             continue;
@@ -518,126 +192,6 @@ pub fn memory() -> (i32, i32) {
     (((total - avail) / 1024) as i32, (total / 1024) as i32)
 }
 
-/// RAM Android really holds, in MB: the anonymous memory of the container's
-/// cgroup (what the kernel charges to it). Adding up every process's RSS
-/// counted the shared Android libraries once per process, so Android looked
-/// as big as all the RAM and the recent apps said "System 1 MB" (05/12)
-pub fn android_memory() -> i32 {
-    let mut cg_path: Option<String> = None;
-    if let Ok(it) = fs::read_dir("/proc") {
-        for e in it.flatten() {
-            let name = e.file_name();
-            let Some(pid) = name.to_str() else { continue };
-            if !pid.bytes().all(|b| b.is_ascii_digit()) {
-                continue;
-            }
-            let comm = fs::read_to_string(e.path().join("comm")).unwrap_or_default();
-            if comm.trim() != "system_server" {
-                continue;
-            }
-            let cg = fs::read_to_string(e.path().join("cgroup")).unwrap_or_default();
-            if let Some(path) = cg.lines().find_map(|l| l.strip_prefix("0::")) {
-                // the container's own group: the first part of the path with
-                // "lxc" or "waydroid" in it, not the process's subgroup
-                let mut acc = String::new();
-                for part in path.split('/').filter(|p| !p.is_empty()) {
-                    acc.push('/');
-                    acc.push_str(part);
-                    if part.contains("lxc") || part.contains("waydroid") {
-                        break;
-                    }
-                }
-                cg_path = Some(acc);
-            }
-            break;
-        }
-    }
-    let Some(cg) = cg_path else { return 0 };
-    let stat = fs::read_to_string(format!("/sys/fs/cgroup{cg}/memory.stat")).unwrap_or_default();
-    let get = |k: &str| -> i64 {
-        stat.lines().find(|l| l.split_whitespace().next() == Some(k)).and_then(|l| l.split_whitespace().nth(1)).and_then(|v| v.parse().ok()).unwrap_or(0)
-    };
-    let mb = ((get("anon") + get("shmem") + get("kernel")) / 1048576) as i32;
-    if mb > 0 {
-        return mb;
-    }
-    // the container's group has no memory controller (lxc could not enable
-    // it on the phone, 05/12): add up each Android process's proportional
-    // share instead (PSS: shared pages split between the processes using them)
-    let mut kb: i64 = 0;
-    if let Ok(it) = fs::read_dir("/proc") {
-        for e in it.flatten() {
-            let name = e.file_name();
-            let Some(pid) = name.to_str() else { continue };
-            if !pid.bytes().all(|b| b.is_ascii_digit()) {
-                continue;
-            }
-            let pcg = fs::read_to_string(e.path().join("cgroup")).unwrap_or_default();
-            if !pcg.contains("waydroid") {
-                continue;
-            }
-            let r = fs::read_to_string(e.path().join("smaps_rollup")).unwrap_or_default();
-            if let Some(v) = r.lines().find(|l| l.starts_with("Pss:")).and_then(|l| l.split_whitespace().nth(1)).and_then(|v| v.parse::<i64>().ok()) {
-                kb += v;
-            }
-        }
-    }
-    (kb / 1024) as i32
-}
-
-/// Android asleep with no app open: push the memory of its processes into
-/// the compressed swap (MADV_PAGEOUT through process_madvise). The container's
-/// group has no memory controller on the phone, so "memory.reclaim" on it did
-/// nothing and a sleeping Android kept 300 MB (05/12). Returns the MB asked
-#[cfg(feature = "native")]
-pub fn page_out_android() -> i64 {
-    const MADV_PAGEOUT: libc::c_int = 21;
-    let mut asked: i64 = 0;
-    let Ok(it) = fs::read_dir("/proc") else { return 0 };
-    for e in it.flatten() {
-        let name = e.file_name();
-        let Some(pid) = name.to_str() else { continue };
-        let Ok(pid_n) = pid.parse::<libc::c_int>() else { continue };
-        let cg = fs::read_to_string(e.path().join("cgroup")).unwrap_or_default();
-        if !cg.contains("waydroid") {
-            continue;
-        }
-        let maps = fs::read_to_string(e.path().join("maps")).unwrap_or_default();
-        // private writable memory with no file behind it: heaps, stacks,
-        // the Java heap ([anon:dalvik-...])
-        let mut iov: Vec<libc::iovec> = Vec::new();
-        for l in maps.lines() {
-            let f: Vec<&str> = l.split_whitespace().collect();
-            if f.len() < 5 || !f[1].starts_with("rw") || !f[1].ends_with('p') {
-                continue;
-            }
-            if f.len() >= 6 && !(f[5].starts_with("[heap") || f[5].starts_with("[anon") || f[5].starts_with("[stack")) {
-                continue;
-            }
-            let Some((a, b)) = f[0].split_once('-') else { continue };
-            let (Ok(a), Ok(b)) = (usize::from_str_radix(a, 16), usize::from_str_radix(b, 16)) else { continue };
-            if b > a {
-                asked += (b - a) as i64;
-                iov.push(libc::iovec { iov_base: a as *mut libc::c_void, iov_len: b - a });
-            }
-        }
-        if iov.is_empty() {
-            continue;
-        }
-        unsafe {
-            let fd = libc::syscall(libc::SYS_pidfd_open, pid_n, 0) as libc::c_int;
-            if fd < 0 {
-                continue;
-            }
-            for chunk in iov.chunks(512) {
-                libc::syscall(libc::SYS_process_madvise, fd, chunk.as_ptr(), chunk.len(), MADV_PAGEOUT, 0);
-            }
-            libc::close(fd);
-        }
-    }
-    asked / 1048576
-}
-
 pub fn model() -> String {
     read_trim("/proc/device-tree/model").unwrap_or_else(|| "Development PC".into())
 }
@@ -685,6 +239,11 @@ pub fn brightness() -> Option<f32> {
     let cur: f32 = read_trim(d.join("brightness"))?.parse().ok()?;
     let max: f32 = read_trim(d.join("max_brightness"))?.parse().ok()?;
     Some(if max > 0.0 { cur / max } else { 1.0 })
+}
+
+/// Whether the panel's light is on (yes where it can't be read)
+pub fn screen_lit() -> bool {
+    backlight_dir().and_then(|d| read_trim(d.join("bl_power"))).map(|v| v == "0").unwrap_or(true)
 }
 
 /// Spegne o riaccende il pannello (bl_power: 0 acceso, 4 spento)
@@ -804,7 +363,7 @@ pub fn dev_word_tr() -> String {
 }
 
 /// A text written for a phone, as it reads on this device. Only the word
-/// for the device itself changes: Windows Phone, the Phone app, headphones
+/// for the device itself changes: the Phone app, headphones
 /// and phone numbers stay
 pub fn dev_text(t: &str) -> String {
     if !TABLET.load(std::sync::atomic::Ordering::Relaxed) || !t.contains("phone") {
@@ -841,75 +400,12 @@ pub fn dev_str(t: &'static str) -> &'static str {
     v
 }
 
-/// A Windows Phone system next to this one (its EFIESP partition): the
-/// "Restart into Windows Phone" entry is offered only then
-pub fn has_windows_boot() -> bool {
-    static WIN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *WIN.get_or_init(|| std::fs::read_dir("/sys/class/block")
-        .map(|it| it.flatten().any(|d| std::fs::read_to_string(d.path().join("uevent")).map(|u| u.lines().any(|l| l == "PARTNAME=EFIESP")).unwrap_or(false)))
-        .unwrap_or(false))
-}
-
 /// The helper's output (Android queries): None when it failed
 pub fn helper_out(args: &[&str]) -> Option<String> {
     let mut full = vec!["/usr/libexec/noxen/noxen-helper"];
     full.extend_from_slice(args);
     let o = Command::new("doas").args(&full).output().ok()?;
     o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
-}
-
-/// Android's keyboard on text fields: one setting inside Android, set once
-fn android_ime_once() {
-    static DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if DONE.swap(true, std::sync::atomic::Ordering::Relaxed) {
-        return;
-    }
-    let Some(home) = std::env::var_os("HOME") else { return };
-    let flag = PathBuf::from(home).join(".local/state/noxen-android-ime");
-    if flag.exists() {
-        return;
-    }
-    std::thread::spawn(move || {
-        if helper(&["android", "ime"]) {
-            let _ = fs::write(flag, "1");
-        }
-    });
-}
-
-/// Android has finished booting. Its processes are visible in our /proc:
-/// system_server plus the System UI or the launcher means the boot is done.
-/// No root, no Python, cheap enough to ask every few seconds. If the
-/// container hides them, the helper asks Android itself
-pub fn android_booted() -> bool {
-    let mut server = false;
-    let mut ui = false;
-    if let Ok(rd) = fs::read_dir("/proc") {
-        for e in rd.flatten() {
-            let name = e.file_name();
-            if !name.to_string_lossy().bytes().all(|b| b.is_ascii_digit()) {
-                continue;
-            }
-            let Ok(c) = fs::read(e.path().join("cmdline")) else { continue };
-            let first = c.split(|b| *b == 0).next().unwrap_or(&[]);
-            match first {
-                b"system_server" => server = true,
-                b"com.android.systemui" | b"com.android.launcher3" => ui = true,
-                _ => {}
-            }
-            if server && ui {
-                android_ime_once();
-                return true;
-            }
-        }
-    }
-    // system_server is up but the UI is not visible to us: ask Android.
-    // Nothing visible at all (a /proc that hides other users): ask Android
-    // one time in four
-    static ASKED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    if server || ASKED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 4 == 3 {
-        return helper(&["android", "booted"]);
-    }
-    false
 }
 
 pub fn radio(kind: &str, on: bool) {
@@ -1048,12 +544,11 @@ pub fn diag_line(shell_cpu: Option<f32>) -> String {
             read_trim("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor").unwrap_or_default()),
         None => "no cpufreq".into(),
     };
-    let smp = read_trim("/var/log/noxen-smp.txt").unwrap_or_default();
     let load = read_trim("/proc/loadavg").map(|l| l.split_whitespace().take(3).collect::<Vec<_>>().join(" ")).unwrap_or_default();
     let names = |c: &str| class_dirs(c).iter().filter_map(|d| d.file_name().map(|n| n.to_string_lossy().to_string())).collect::<Vec<_>>().join(",");
     let shell = shell_cpu.map(|c| format!(" | shell {c:.0}%")).unwrap_or_default();
     format!(
-        "{} | sound [{}] | cpu {online} {mhz} {smp} | load {load}{shell} | {} | power [{}] vbat {} | net [{}] | rproc [{}] | input [{}]",
+        "{} | sound [{}] | cpu {online} {mhz} | load {load}{shell} | {} | power [{}] vbat {} | net [{}] | rproc [{}] | input [{}]",
         usb_diag(),
         fs::read_to_string("/proc/asound/cards").map(|c| c.lines().filter(|l| l.contains('[')).map(|l| l.trim().to_string()).collect::<Vec<_>>().join(",")).unwrap_or_else(|_| "no ALSA".into()),
         std::env::var("SLINT_BACKEND").unwrap_or_default(),
@@ -1063,7 +558,7 @@ pub fn diag_line(shell_cpu: Option<f32>) -> String {
                 let n = d.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                 let st = read_trim(d.join("status")).unwrap_or_default();
                 let on = read_trim(d.join("online")).unwrap_or_default();
-                format!("{}{}{}", n.trim_start_matches("smbb-"), if st.is_empty() { String::new() } else { format!(":{st}") }, if on.is_empty() { String::new() } else { format!(":on{on}") })
+                format!("{}{}{}", n, if st.is_empty() { String::new() } else { format!(":{st}") }, if on.is_empty() { String::new() } else { format!(":on{on}") })
             })
             .collect::<Vec<_>>()
             .join(","),
@@ -1084,7 +579,7 @@ fn usb_diag() -> String {
     let bound = fs::read_dir("/sys/kernel/config/usb_gadget")
         .map(|it| it.flatten().filter_map(|g| read_trim(g.path().join("UDC")).map(|u| format!("{}:{}", g.file_name().to_string_lossy(), u))).collect::<Vec<_>>().join(","))
         .unwrap_or_else(|_| "no configfs".into());
-    let usbin = class_dirs("power_supply").iter().find(|d| d.ends_with("smbb-usbin")).and_then(|d| read_trim(d.join("online"))).unwrap_or_default();
+    let usbin = charger_online().map(|v| v as u8).unwrap_or(0);
     format!("usb udc[{udc}] gadget[{bound}] vbus {usbin}")
 }
 
@@ -1136,64 +631,15 @@ pub fn wifi_on() -> bool {
         .unwrap_or(true)
 }
 
-pub fn waydroid_installed() -> bool {
-    Path::new("/usr/bin/waydroid").exists()
-}
-
-/// The Android container is up. No "waydroid status": that is a Python
-/// program and every call took a whole core for a second (lag spikes every
-/// 30 s). The container shows up as an lxc process or cgroup instead
-pub fn waydroid_running() -> bool {
-    if Path::new("/sys/fs/cgroup/lxc.payload.waydroid").exists() || Path::new("/sys/fs/cgroup/lxc/waydroid").exists() {
-        return true;
-    }
-    fs::read_dir("/proc").map(|rd| rd.flatten().any(|e| {
-        let n = e.file_name();
-        n.to_string_lossy().bytes().all(|b| b.is_ascii_digit())
-            && fs::read(e.path().join("cmdline")).map(|c| {
-                let c = String::from_utf8_lossy(&c);
-                c.contains("lxc-start") && c.contains("waydroid")
-            }).unwrap_or(false)
-    })).unwrap_or(false)
-}
-
-/// App Android installate: Waydroid crea un .desktop per ognuna.
-/// (pacchetto, nome, percorso icona)
-/// Packages that come with the Android image (LineageOS for Waydroid)
-pub fn is_android_system_app(pkg: &str) -> bool {
-    const PREFIXES: [&str; 6] = ["com.android.", "org.lineageos.", "android.", "com.google.android.", "org.codeaurora.", "com.qualcomm."];
-    PREFIXES.iter().any(|p| pkg.starts_with(p))
-}
-
+/// Installed Android apps: package, name, icon
 pub fn android_apps() -> Vec<(String, String, Option<PathBuf>)> {
-    let mut out = Vec::new();
-    let Some(home) = std::env::var_os("HOME") else { return out };
-    let dir = Path::new(&home).join(".local/share/applications");
-    if let Ok(it) = fs::read_dir(dir) {
-        for e in it.flatten() {
-            let fname = e.file_name().to_string_lossy().to_string();
-            let Some(pkg) = fname.strip_prefix("waydroid.").and_then(|s| s.strip_suffix(".desktop")) else { continue };
-            // Android's own apps (its settings, contacts, gallery…) are not
-            // shown: only the apps the user installed (0.5.2 filled the home)
-            if is_android_system_app(pkg) {
-                continue;
-            }
-            let content = fs::read_to_string(e.path()).unwrap_or_default();
-            let name = content
-                .lines()
-                .find_map(|l| l.strip_prefix("Name="))
-                .unwrap_or(pkg)
-                .to_string();
-            let icon = content
-                .lines()
-                .find_map(|l| l.strip_prefix("Icon="))
-                .map(PathBuf::from)
-                .filter(|p| p.is_absolute() && p.exists());
-            out.push((pkg.to_string(), name, icon));
-        }
-    }
-    out.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
-    out
+    crate::art::list().into_iter().map(|i| (i.package.clone(), i.name, crate::art::icon(&i.package))).collect()
+}
+
+/// Memory of the Android apps that are open, in MB
+#[cfg(feature = "native")]
+pub fn android_memory() -> i32 {
+    crate::ctl_mem::groups_mb(&crate::ctl_wl::android_pids())
 }
 
 // ---------- Wi-Fi ----------
@@ -1288,7 +734,7 @@ pub fn wifi_autoconnect() {
     }
 }
 
-/// A fresh scan only while not connected: the Lumia firmware cannot scan
+/// A fresh scan only while not connected: the Wi-Fi chip cannot scan
 /// off channel while associated (that hung the whole phone), so when
 /// connected the list is NetworkManager's last one
 pub fn wifi_scan() -> Vec<WifiNet> {
@@ -1425,12 +871,6 @@ pub fn wifi_connect(ssid: &str, password: &str) -> Result<(), String> {
 /// Volume ALSA 0..1 (la shell gira fuori dalla sessione utente, niente PipeWire)
 pub fn volume() -> Option<f32> {
     let ctl = mixer_control()?;
-    if ctl.starts_with("RX4 Digital") || ctl.starts_with("RX3 Digital") {
-        // Codec digital gain (WCD9306/9302): read in dB from RX1, the slider
-        // maps -40..0 dB (the summed speaker path runs 6 dB lower)
-        let out = Command::new("amixer").args(["get", "RX1 Digital"]).output().ok()?;
-        return parse_db(&String::from_utf8_lossy(&out.stdout)).map(|db| db_to_level(db - HP_TOP_DB as f32));
-    }
     if ctl == "Speaker" && rt5659() {
         let out = Command::new("amixer").args(["get", "DAC1"]).output().ok()?;
         return rt5659_level(&String::from_utf8_lossy(&out.stdout));
@@ -1452,12 +892,8 @@ fn mixer_control() -> Option<String> {
 }
 
 pub fn pick_control(names: &[String]) -> Option<String> {
-    // The Lumia codec card has no Master: its speaker path ends in RX4
-    // (WCD9306) or RX3 (WCD9302, the Lumia 735)
-    for want in ["Master", "A2DP", "RX4 Digital", "RX3 Digital", "Speaker", "PCM"] {
-        // the codec names are exact: "Digital RX3 Digital" (PM660L) is not
-        // the Lumia's "RX3 Digital" and does not drive a speaker there
-        if let Some(n) = names.iter().find(|n| if want.starts_with("RX") { n.starts_with(want) } else { n.contains(want) }) {
+    for want in ["Master", "A2DP", "Speaker", "PCM"] {
+        if let Some(n) = names.iter().find(|n| n.contains(want)) {
             return Some(n.clone());
         }
     }
@@ -1470,48 +906,8 @@ pub fn parse_volume(s: &str) -> Option<f32> {
     s[start + 1..end].parse::<f32>().ok().map(|v| v / 100.0)
 }
 
-/// "[-20.00dB]" in amixer output
-pub fn parse_db(s: &str) -> Option<f32> {
-    let end = s.find("dB]")?;
-    let start = s[..end].rfind('[')?;
-    s[start + 1..end].parse::<f32>().ok()
-}
-
-/// Slider 0..1 to codec gain: 0 is muted, then -40..0 dB, never above 0 dB so
-/// the digital path cannot clip
-pub fn level_to_db(v: f32) -> i32 {
-    let v = v.clamp(0.0, 1.0);
-    if v <= 0.001 { -84 } else { (-40.0 + v * 40.0).round() as i32 }
-}
-
-pub fn db_to_level(db: f32) -> f32 {
-    if db <= -80.0 { 0.0 } else { ((db + 40.0) / 40.0).clamp(0.0, 1.0) }
-}
-
-/// The top of the slider on the codec: below 0 dB, because the speaker and
-/// the headphone amplifiers distorted at full level (music crackled, 05/12).
-/// The speaker sums both channels, so it sits lower again
-const HP_TOP_DB: i32 = -4;
-const SPK_TOP_DB: i32 = -12;
-
 pub fn set_volume(v: f32) {
     let Some(ctl) = mixer_control() else { return };
-    if ctl.starts_with("RX4 Digital") || ctl.starts_with("RX3 Digital") {
-        // Speaker (RX4 on the WCD9306, RX3 on the WCD9302) and headphones or
-        // earpiece (RX1, RX2) together, so the level does not jump when the
-        // output changes. The speaker sums both channels: 6 dB less there
-        let raw = level_to_db(v);
-        let d = if raw <= -84 { -84 } else { raw + HP_TOP_DB };
-        let spk = if raw <= -84 { -84 } else { raw + SPK_TOP_DB };
-        let spk_ctl = if ctl.starts_with("RX4") { "RX4 Digital" } else { "RX3 Digital" };
-        // "--": a level like -16dB was read as options and amixer refused
-        // every change (the volume never moved on the codec, 05/12)
-        run("amixer", &["-q", "--", "set", spk_ctl, &format!("{spk}dB")]);
-        for c in ["RX1 Digital", "RX2 Digital"] {
-            run("amixer", &["-q", "--", "set", c, &format!("{d}dB")]);
-        }
-        return;
-    }
     if ctl == "Speaker" && rt5659() {
         rt5659_set(v);
         return;
@@ -1573,6 +969,14 @@ pub struct BtDev {
     pub name: String,
     pub paired: bool,
     pub connected: bool,
+    /// percent, when the device tells it
+    pub battery: Option<u8>,
+}
+
+/// "Battery Percentage: 0x55 (85)" in what bluetoothctl says of a device
+fn parse_bt_battery(info: &str) -> Option<u8> {
+    let l = info.lines().find(|l| l.contains("Battery Percentage:"))?;
+    l.split('(').nth(1)?.split(')').next()?.trim().parse().ok().filter(|n| *n <= 100)
 }
 
 fn btctl(args: &[&str]) -> String {
@@ -1604,7 +1008,11 @@ pub fn bt_devices() -> Vec<BtDev> {
     let mut v: Vec<BtDev> = parse_bt_devices(&btctl(&["devices"]))
         .into_iter()
         .filter(|(m, n)| paired.contains(m) || n.replace('-', ":") != *m)
-        .map(|(mac, name)| BtDev { paired: paired.contains(&mac), connected: connected.contains(&mac), mac, name })
+        .map(|(mac, name)| {
+            let on = connected.contains(&mac);
+            let battery = if on { parse_bt_battery(&btctl(&["info", &mac])) } else { None };
+            BtDev { paired: paired.contains(&mac), connected: on, battery, mac, name }
+        })
         .collect();
     v.sort_by_key(|d| (!d.connected, !d.paired, d.name.to_lowercase()));
     v
@@ -1792,7 +1200,6 @@ mod tests {
         TABLET.store(true, std::sync::atomic::Ordering::Relaxed);
         assert_eq!(dev_text("About phone"), "About tablet");
         assert_eq!(dev_text("restart the phone"), "restart the tablet");
-        assert_eq!(dev_text("Restart into Windows Phone"), "Restart into Windows Phone");
         assert_eq!(dev_text("headphones and a phone number"), "headphones and a phone number");
         assert_eq!(dev_text("This phone has a 32-bit processor"), "This tablet has a 32-bit processor");
         TABLET.store(false, std::sync::atomic::Ordering::Relaxed);
@@ -1817,21 +1224,7 @@ mod tests {
         assert!(asound_mark(Some("11:22:33:44:55:66")).ends_with("11:22:33:44:55:66"));
         assert!(!asound_mark(None).contains("Bluetooth"));
         assert_eq!(pick_control(&["Mic".into(), "JBL A2DP".into()]).as_deref(), Some("JBL A2DP"));
-        assert_eq!(pick_control(&["ADC1".into(), "RX1 Digital".into(), "RX4 Digital".into()]).as_deref(), Some("RX4 Digital"));
-        assert_eq!(parse_db("Mono: 104 [-20.00dB]"), Some(-20.0));
-        assert_eq!(level_to_db(0.0), -84);
-        assert_eq!(level_to_db(1.0), 0);
-        assert!((db_to_level(-20.0) - 0.5).abs() < 0.01);
-    }
-
-    #[test]
-    fn nokia_soc_table() {
-        assert_eq!(soc_from_ocv(3000), 0);
-        assert_eq!(soc_from_ocv(3831), 50);
-        assert_eq!(soc_from_ocv(4191), 90);
-        assert_eq!(soc_from_ocv(4317), 100);
-        assert_eq!(soc_from_ocv(4400), 100);
-        assert!((soc_from_ocv(4000) - 72).abs() <= 1);
+        assert_eq!(pick_control(&["DAC1".into(), "Speaker".into()]).as_deref(), Some("Speaker"));
     }
 
     #[test]
@@ -1865,48 +1258,3 @@ mod tests {
     }
 }
 
-/// Installa un APK in Waydroid. Se la sessione Android è spenta la avvia e aspetta
-/// che sia pronta (al primo avvio Waydroid scarica l'immagine Android).
-pub fn install_apk(path: &Path) -> Result<(), String> {
-    if !waydroid_installed() {
-        return Err("The Android layer (Waydroid) is not installed on this build.".into());
-    }
-    #[cfg(feature = "native")]
-    {
-        if !crate::ctl_wl::android_ready() {
-            return Err("Android is not set up yet: Settings > Android apps > Set up.".into());
-        }
-        // container and session, the session drawing in the shell's compositor
-        crate::ctl_wl::ensure_android();
-        // booted, not only running: an install sent while Android was
-        // still starting was lost (04/12, Aurora from Files)
-        let mut ready = false;
-        for _ in 0..210 {
-            if waydroid_running() && android_booted() {
-                ready = true;
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_secs(2));
-        }
-        if !ready {
-            return Err("Android didn't start in time. Open Settings > Android apps and try again.".into());
-        }
-    }
-    let out = Command::new("waydroid").args(["app", "install"]).arg(path).output().map_err(|e| e.to_string())?;
-    if out.status.success() {
-        // its home icon: the .desktop file Waydroid writes a moment later
-        if let (Some(home), Some(pkg)) = (std::env::var_os("HOME"), crate::apk::read(path).ok().map(|i| i.package)) {
-            let f = Path::new(&home).join(format!(".local/share/applications/waydroid.{pkg}.desktop"));
-            for _ in 0..30 {
-                if f.exists() {
-                    break;
-                }
-                std::thread::sleep(std::time::Duration::from_secs(1));
-            }
-        }
-        Ok(())
-    } else {
-        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        Err(if err.is_empty() { "Installation failed.".into() } else { err })
-    }
-}

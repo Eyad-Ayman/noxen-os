@@ -6,13 +6,14 @@
 //!   it opens the camera, records sound or goes online for that app.
 //! - Linux apps from the Store: camera and microphone off until turned on,
 //!   network on. Enforced by the sandbox they start in.
-//! - Android apps: their own permissions live in Android, read and changed
-//!   there (see ctl_settings, the helper's "android perm").
+//! - Android apps (each a program of its own on ART): camera, microphone and
+//!   the user's files off until turned on. The same sandbox enforces it.
 //!
 //! Kept in the preferences as "perms": `app:what=1,app:what=0`. Notifications
 //! stay where they were ("notif_off"): the same switch as in Notifications.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 static CACHE: Mutex<Option<HashMap<String, bool>>> = Mutex::new(None);
@@ -29,7 +30,7 @@ fn dump(m: &HashMap<String, bool>) -> String {
 
 /// The choice when nothing was chosen
 pub fn default(app: &str, what: &str) -> bool {
-    !(app.starts_with("linux.") && matches!(what, "cam" | "mic"))
+    !((app.starts_with("linux.") || crate::art::valid(app)) && matches!(what, "cam" | "mic" | "files"))
 }
 
 /// Read once from the preferences (asked again until that worked: the
@@ -49,7 +50,27 @@ fn with<R>(f: impl FnOnce(&mut HashMap<String, bool>) -> R) -> R {
     }
 }
 
+static NO_CAM: AtomicBool = AtomicBool::new(false);
+static NO_MIC: AtomicBool = AtomicBool::new(false);
+
+/// Camera and microphone off for every app at once (Settings > Security).
+pub fn kill(cam: bool, mic: bool) {
+    NO_CAM.store(cam, Ordering::Relaxed);
+    NO_MIC.store(mic, Ordering::Relaxed);
+}
+
+pub fn killed(what: &str) -> bool {
+    match what {
+        "cam" => NO_CAM.load(Ordering::Relaxed),
+        "mic" => NO_MIC.load(Ordering::Relaxed),
+        _ => false,
+    }
+}
+
 pub fn allowed(app: &str, what: &str) -> bool {
+    if killed(what) {
+        return false;
+    }
     with(|m| m.get(&format!("{app}:{what}")).copied()).unwrap_or_else(|| default(app, what))
 }
 
@@ -71,7 +92,7 @@ pub fn set(app: &str, what: &str, on: bool) {
 }
 
 /// (key, name, what it is for) of what a NOXEN app or a Store Linux app
-/// uses, for its page. Android apps have their own list
+/// uses, for its page. An Android app: what it asks for
 pub fn of(app: &str) -> Vec<(&'static str, &'static str, &'static str)> {
     const CAM: (&str, &str, &str) = ("cam", "Camera", "Take photos and videos");
     const MIC: (&str, &str, &str) = ("mic", "Microphone", "Record sound");
@@ -80,11 +101,14 @@ pub fn of(app: &str) -> Vec<(&'static str, &'static str, &'static str)> {
     if app.starts_with("linux.") {
         return vec![CAM, MIC, NET];
     }
+    if crate::art::valid(app) {
+        return crate::art::perms(app);
+    }
     match app {
         "camera" => vec![CAM, MIC],
         "browser" => vec![NET],
         "mail" | "novagram" | "store" => vec![NET, NOTIF],
-        "weather" | "radio" | "maps" | "code" => vec![NET],
+        "weather" | "radio" | "maps" | "code" | "tube" => vec![NET],
         "phone" | "messages" | "calendar" | "files" | "settings" => vec![NOTIF],
         _ => vec![],
     }
@@ -100,6 +124,8 @@ mod tests {
         assert!(default("linux.foo", "net"));
         assert!(!default("linux.foo", "cam"));
         assert!(!default("linux.foo", "mic"));
+        assert!(!default("org.foo.bar", "files"));
+        assert!(default("org.foo.bar", "net"));
         let m = parse("camera:cam=0,linux.foo:mic=1,bad");
         assert_eq!(m.get("camera:cam"), Some(&false));
         assert_eq!(m.get("linux.foo:mic"), Some(&true));

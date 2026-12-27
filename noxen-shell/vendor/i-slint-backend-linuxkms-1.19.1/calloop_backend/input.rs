@@ -127,6 +127,10 @@ pub struct LibInputHandler<'a> {
     /// Fixed-capacity to avoid heap allocation — touchscreens rarely report
     /// more than 5 simultaneous contacts.
     last_touch_positions: [(i32, Option<LogicalPosition>); 5],
+    /// NOXEN OS: fingers let go before they left the glass (see TYPING), a bit each
+    let_go: u32,
+    /// NOXEN OS: see ahead.rs, one for each finger
+    tracks: [crate::ahead::Track; 10],
     window: &'a RefCell<Option<Rc<FullscreenWindowAdapter>>>,
     keystate: Option<xkb::State>,
     libinput_event_hook: &'a Option<Box<dyn Fn(&::input::Event) -> bool>>,
@@ -150,6 +154,8 @@ impl<'a> LibInputHandler<'a> {
             token: Default::default(),
             mouse_pos: None,
             last_touch_positions: Default::default(),
+            let_go: 0,
+            tracks: Default::default(),
             window,
             keystate: Default::default(),
             libinput_event_hook,
@@ -162,6 +168,22 @@ impl<'a> LibInputHandler<'a> {
 
         Ok(())
     }
+}
+
+/// NOXEN OS: where the on-screen keyboard is (window pixels: left, top, right,
+/// bottom), empty when it is closed. Slint follows one finger; a second one is
+/// a pinch, so the letter under it was lost: typing fast with two thumbs ate
+/// letters. On the keyboard the earlier finger is let go at once instead (its
+/// letter was typed when it landed) and the new one is the finger
+static TYPING: std::sync::Mutex<[f32; 4]> = std::sync::Mutex::new([0.; 4]);
+
+pub fn set_typing_area(left: f32, top: f32, right: f32, bottom: f32) {
+    *TYPING.lock().unwrap() = [left, top, right, bottom];
+}
+
+fn on_keys(p: LogicalPosition) -> bool {
+    let [l, t, r, b] = *TYPING.lock().unwrap();
+    p.x >= l && p.x < r && p.y >= t && p.y < b
 }
 
 fn set_touch_pos(
@@ -375,10 +397,30 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                             pw,
                             ph,
                         );
-                        let pos = LogicalPosition::new(tx, ty);
                         let slot = touch_down_event.slot().unwrap_or(0) as i32;
+                        let Some((tx, ty)) = touch_gate(0, slot, tx, ty) else { continue };
+                        let pos = LogicalPosition::new(tx, ty);
                         touch_times.push(touch_down_event.time_usec());
+                        if let Some(t) = self.tracks.get_mut(slot.max(0) as usize) {
+                            t.down(touch_down_event.time_usec(), tx, ty);
+                        }
                         touch_hook(0, slot, tx, ty);
+                        self.let_go &= !(1 << slot.clamp(0, 31));
+                        if on_keys(pos) {
+                            for (s, p) in self.last_touch_positions.iter().filter_map(|(s, p)| p.map(|p| (*s, p))) {
+                                let bit = 1u32 << s.clamp(0, 31);
+                                if s != slot && self.let_go & bit == 0 && on_keys(p) {
+                                    self.let_go |= bit;
+                                    window.dispatch_event(WindowEvent::internal(InternalEvent::Touch {
+                                        id: s,
+                                        position: logical_point_from_api(p),
+                                        phase: i_slint_core::input::TouchPhase::Ended,
+                                        event_time: Some(input_timestamp(touch_down_event.time_usec())),
+                                        history: Default::default(),
+                                    }));
+                                }
+                            }
+                        }
                         set_touch_pos(&mut self.last_touch_positions, slot, pos);
                         window.dispatch_event(WindowEvent::internal(InternalEvent::Touch {
                             id: slot,
@@ -391,7 +433,14 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                     input::event::TouchEvent::Up(touch_up_event) => {
                         let slot = touch_up_event.slot().unwrap_or(0) as i32;
                         let pos = take_touch_pos(&mut self.last_touch_positions, slot);
+                        if touch_gate(2, slot, pos.x, pos.y).is_none() {
+                            continue;
+                        }
                         touch_hook(2, slot, pos.x, pos.y);
+                        if self.let_go & (1 << slot.clamp(0, 31)) != 0 {
+                            self.let_go &= !(1 << slot.clamp(0, 31));
+                            continue;
+                        }
                         window.dispatch_event(WindowEvent::internal(InternalEvent::Touch {
                             id: slot,
                             position: logical_point_from_api(pos),
@@ -410,11 +459,20 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                             pw,
                             ph,
                         );
-                        let pos = LogicalPosition::new(tx, ty);
                         let slot = touch_motion_event.slot().unwrap_or(0) as i32;
+                        let Some((tx, ty)) = touch_gate(1, slot, tx, ty) else { continue };
+                        // NOXEN OS: see ahead.rs
+                        let (tx, ty) = match self.tracks.get_mut(slot.max(0) as usize) {
+                            Some(t) => t.moved(touch_motion_event.time_usec(), tx, ty),
+                            None => (tx, ty),
+                        };
+                        let pos = LogicalPosition::new(tx, ty);
                         touch_times.push(touch_motion_event.time_usec());
                         touch_hook(1, slot, tx, ty);
                         set_touch_pos(&mut self.last_touch_positions, slot, pos);
+                        if self.let_go & (1 << slot.clamp(0, 31)) != 0 {
+                            continue;
+                        }
                         window.dispatch_event(WindowEvent::internal(InternalEvent::Touch {
                             id: slot,
                             position: logical_point_from_api(pos),
@@ -426,7 +484,14 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
                     input::event::TouchEvent::Cancel(touch_cancel_event) => {
                         let slot = touch_cancel_event.slot().unwrap_or(0) as i32;
                         let pos = take_touch_pos(&mut self.last_touch_positions, slot);
+                        if touch_gate(2, slot, pos.x, pos.y).is_none() {
+                            continue;
+                        }
                         touch_hook(2, slot, pos.x, pos.y);
+                        if self.let_go & (1 << slot.clamp(0, 31)) != 0 {
+                            self.let_go &= !(1 << slot.clamp(0, 31));
+                            continue;
+                        }
                         window.dispatch_event(WindowEvent::internal(InternalEvent::Touch {
                             id: slot,
                             position: logical_point_from_api(pos),
@@ -497,6 +562,7 @@ impl<'a> calloop::EventSource for LibInputHandler<'a> {
             }
             //println!("Got event: {:?}", event);
         }
+        crate::pace::finger(self.last_touch_positions.iter().any(|(_, p)| p.is_some()));
         if !touch_times.is_empty() {
             crate::frame_stats::touches(&touch_times, read_us, handle_start.elapsed());
         }
@@ -604,6 +670,21 @@ static TOUCH_HOOK: std::sync::OnceLock<fn(i32, i32, f32, f32)> = std::sync::Once
 
 pub fn set_touch_hook(f: fn(i32, i32, f32, f32)) {
     let _ = TOUCH_HOOK.set(f);
+}
+
+/// NOXEN OS: the screen reader stands before everything: where the finger goes
+/// on (it may move it to the item it spoke of), or None to keep it to itself
+static TOUCH_GATE: std::sync::OnceLock<fn(i32, i32, f32, f32) -> Option<(f32, f32)>> = std::sync::OnceLock::new();
+
+pub fn set_touch_gate(f: fn(i32, i32, f32, f32) -> Option<(f32, f32)>) {
+    let _ = TOUCH_GATE.set(f);
+}
+
+fn touch_gate(kind: i32, slot: i32, x: f32, y: f32) -> Option<(f32, f32)> {
+    match TOUCH_GATE.get() {
+        Some(f) => f(kind, slot, x, y),
+        None => Some((x, y)),
+    }
 }
 
 fn touch_hook(kind: i32, slot: i32, x: f32, y: f32) {

@@ -36,21 +36,62 @@ export struct WinItem {
     desk: int,
 }
 
-// a home widget's place, in cells (see wm.rs widget_slots)
-export struct WPos { show: bool, c: int, r: int }
-// a widget in the editor: its kind, name and whether it is on the home
-export struct WKind { kind: string, name: string, on: bool }
+// A widget on the home: its page and cells, the fewest and the most cells it
+// takes (lw, lh, mw, mh), and an Android one's picture (state 0 none yet,
+// 1 there, 2 its app has none to show)
+export struct WItem { id: int, kind: string, arg: string, page: int, c: int, r: int, w: int, h: int, lw: int, lh: int, mw: int, mh: int, picture: image, state: int }
+// One of the gallery
+export struct WGal { kind: string, arg: string, name: string, sub: string, w: int, h: int, picture: image, has-picture: bool }
 
 export global Wm {
-    // home widgets: their places upright (4 cells wide) and sideways (2),
-    // indexed 0 today, 1 calendar, 2 battery, 3 music, 4 memory, 5 speed, 6 up next
-    in property <[WPos]> wpos-up;
-    in property <[WPos]> wpos-land;
-    // the editor (long press on a widget): every widget in its order
+    // the home's widgets, on the same grid as the icons (src/wm/widgets.rs)
+    in property <[WItem]> witems;
+    // the cell of each icon, which icon a cell holds (-1 none), the pages
+    in property <[int]> icon-cells;
+    in property <[int]> cell-icons;
+    in property <int> home-pages: 1;
+    // icons stay in any cell they are put in; some were; the ones chosen to
+    // move together (while arranging)
+    in property <bool> free-icons: true;
+    in property <bool> icons-put: false;
+    in property <[bool]> icon-picked;
+    // icon, page, column, row
+    callback icon-place(int, int, int, int);
+    // chosen or not any more (-1: none)
+    callback icon-pick(int);
+    callback icons-tidy();
+    // the home says its grid: columns, rows, sideways, icons
+    callback grid-is(int, int, bool, int);
+    // being arranged (a long press on a widget or an empty place)
     in-out property <bool> wedit: false;
-    in property <[WKind]> wkinds;
-    callback widget-toggle(string);
-    callback widget-up(string);
+    in-out property <bool> wadd: false;
+    // a page to turn to (-1 none)
+    in-out property <int> go-page: -1;
+    // in the hand over a place, let go there: id, page, column, row, size
+    callback widget-over(int, int, int, int, int, int);
+    callback widget-place(int, int, int, int, int, int);
+    callback widget-add(string, string, int);
+    callback widget-remove(int);
+    callback widgets-reset();
+    in property <[WGal]> wgallery;
+    callback gallery(int);
+    // a finger that held a widget and is still down: where, on the screen
+    in-out property <bool> hand: false;
+    in-out property <length> hand-x;
+    in-out property <length> hand-y;
+    callback android-tap(int, float, float);
+    // what some of them say
+    in property <float> moon: 0;
+    in property <string> moon-name;
+    in property <string> hijri-day;
+    in property <string> hijri-month;
+    in property <float> day-frac: 0;
+    in property <int> year-day: 1;
+    in property <int> year-days: 365;
+    in property <int> water-count: 0;
+    callback water(int);
+    // the first checklist among the notes (-1 none)
+    in property <int> list-note: -1;
     // 0 tablet (iPadOS style), 1 desktop (DeX style)
     in-out property <int> mode: 0;
     // options (Settings > Multitasking & desktop, Wallpaper & home)
@@ -141,6 +182,17 @@ export global Wm {
     // snap a desktop window: -1 left half, 1 right half, 0 back
     callback snap-win(int, int);
     callback show-desktop();
+    // three windows side by side (one under the other upright)
+    callback thirds();
+    // a window is being moved: the desktops it can be put on show at the
+    // top, and which one it is over (-1 none)
+    in-out property <bool> moving-win: false;
+    in-out property <int> drop-desk: -1;
+    callback win-to-desk(int, int);
+    pure callback has-win(string) -> bool;
+    // the app whose windows show over the Dock, and where
+    in-out property <string> peek-app;
+    in-out property <length> peek-x;
     callback set-desk(int);
     // a window's outside app: touches (0 down, 1 move, 2 up) and its size
     callback wl-touch(int, int, length, length);
@@ -151,6 +203,85 @@ export global Wm {
     // a mouse or keyboard is plugged in: desktop mode offered
     in property <bool> has-mouse: false;
     in property <bool> has-keyboard: false;
+}
+
+// One line of the command search. No key: a heading
+export struct CmdRow { key: string, title: string, sub: string, glyph: string, picture: image, has-picture: bool, can-keep: bool, kept: bool }
+// The first app of a letter in the App Library
+export struct Letter { l: string, i: int }
+
+// The small choices and tools of NOXEN (src/system/nx.rs, command.rs)
+export global Nx {
+    // the light on the glass follows the tablet
+    in property <bool> tilt-light: false;
+    // command search
+    in-out property <bool> cmd-open: false;
+    in property <[CmdRow]> cmd-rows;
+    callback cmd-find(string);
+    callback cmd-run(string);
+    // on or off the shelf; the second text is what is typed now
+    callback cmd-keep(string, string);
+    // a text to copy, taken when the number changes
+    in-out property <string> copy-text;
+    in-out property <int> copy-seq: 0;
+    // gestures: "dbl", "hold" (an empty spot of the home), "edge-l", "edge-r"
+    callback gesture(string);
+    // the upper part of an edge has its own action
+    in property <bool> zone-l: false;
+    in property <bool> zone-r: false;
+    // the screen slid down, so the top is in reach
+    in-out property <bool> reach: false;
+    // how long a long press takes
+    in property <duration> hold: 480ms;
+    in property <bool> nav-swap: false;
+    in property <bool> vol-left: false;
+    in property <bool> edge-light: false;
+    in property <bool> sliders-first: false;
+    // a focus session: only the Dock on the home
+    in property <bool> quiet-home: false;
+    // more or less see-through glass (-0.2 to 0.2)
+    in property <float> glass-add: 0;
+    in property <[Letter]> letters;
+    // the look of an icon: the app being edited ("" none)
+    in-out property <string> look-app: "";
+    in property <bool> look-folder: false;
+    in property <[color]> look-colors;
+    in property <[string]> look-glyphs;
+    callback look-open(string);
+    callback look-color(int);
+    callback look-glyph(int);
+    // emergency information on the lock screen ("" none)
+    in-out property <bool> sos-open: false;
+    in property <string> sos-text: "";
+    // the long-pressed icon is a folder, or an app pair
+    in property <bool> ctx-folder: false;
+    in property <bool> ctx-pair: false;
+    callback hide-app(string);
+    // the two apps in Split View become an icon
+    callback pair-save();
+    // what was just done and can be taken back ("" nothing)
+    in-out property <string> undo-text: "";
+    callback undo();
+    // apps offered first in the Split View picker
+    in property <[AppEntry]> suggest;
+    callback suggest-now();
+    // the Dock: its size, and a second row behind a handle
+    in property <float> dock-scale: 1;
+    in property <bool> dock-more: false;
+    in-out property <bool> dock-open: false;
+    // the home can't be changed by mistake
+    in property <bool> home-locked: false;
+    // the page of the hidden apps
+    in property <[AppEntry]> hidden-apps;
+    in-out property <bool> hidden-open: false;
+    // desktop: the windows behind are darker
+    in property <bool> dim-others: false;
+    // desktop mode: the strip of windows on the left
+    in property <bool> stage: true;
+    // how a window opens: 0 grows, 1 slides up, 2 fades, 3 at once
+    in property <int> win-anim: 0;
+    // a notification comes back after so many minutes (-1: tomorrow at 8)
+    callback snooze(int, int);
 }
 
 // Speed modes: Turbo (everything at full speed), Balanced, Battery Saver

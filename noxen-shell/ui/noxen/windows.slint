@@ -5,7 +5,7 @@ import { Theme } from "../theme.slint";
 import { Icon, Icons, PillButton, StatusBar } from "../components.slint";
 import { NoxIcons } from "wm.slint";
 
-export struct WinProg { name: string, path: string, detail: string }
+export struct WinProg { name: string, path: string, detail: string, icon: image }
 
 export global WinG {
     // "none" not set up, "work" setting up, "ready", "error"
@@ -22,7 +22,7 @@ export global WinG {
     callback run(string);
     callback forget(string);
     callback open-folder();
-    callback desktop-files();
+    callback uninstall();
 }
 
 component Step inherits Rectangle {
@@ -71,7 +71,7 @@ export component WindowsApp inherits Rectangle {
                     Text { text: @tr("Set up Windows programs"); color: Theme.on-surface; font-family: Theme.display; font-size: 20px; font-weight: 600; }
                     Step { n: "1"; text: @tr("A small Debian box is made on the data partition (the system stays as it is)"); }
                     Step { n: "2"; text: @tr("Hangover is put in it: Wine for Windows, Box64 and FEX for the PC's code"); }
-                    Step { n: "3"; text: @tr("Open any .exe from Files or from here"); }
+                    Step { n: "3"; text: @tr("Tap any .exe in Files: it opens like an app, with its icon on the home"); }
                     Text {
                         text: @tr("Download: {}. Small and older programs run well; big new programs and games are too heavy for this tablet.", WinG.size);
                         color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; wrap: word-wrap;
@@ -99,6 +99,7 @@ export component WindowsApp inherits Rectangle {
                 spacing: 10px; alignment: start;
                 PillButton { label: @tr("Open a .exe"); solid: true; height: 44px; pad: 20px; clicked => { WinG.browse(); } }
                 PillButton { label: @tr("Programs folder"); active: true; height: 44px; pad: 20px; clicked => { WinG.open-folder(); } }
+                PillButton { label: @tr("Uninstall"); active: true; height: 44px; pad: 20px; clicked => { WinG.uninstall(); } }
             }
             if WinG.state == "ready": Text {
                 text: WinG.programs.length == 0 ? @tr("No programs yet. Open a setup .exe to install one, or a program that runs by itself.") : @tr("Your programs");
@@ -111,8 +112,9 @@ export component WindowsApp inherits Rectangle {
                     x: mod(i, parent.cols) * 172px;
                     y: floor(i / parent.cols) * 152px;
                     width: 160px; height: 140px; border-radius: 24px;
-                    background: ta.pressed ? Theme.container-high : Theme.container;
-                    Rectangle {
+                    background: ta.pressed ? Theme.container-high : Theme.container; animate background { duration: ta.pressed ? 0ms : 240ms; easing: ease-out; }
+                    if p.icon.width > 0: Image { y: 18px; width: 56px; height: 56px; source: p.icon; image-fit: contain; }
+                    if p.icon.width == 0: Rectangle {
                         y: 18px; width: 56px; height: 56px; border-radius: 18px; background: Theme.secondary-container;
                         Icon { d: NoxIcons.window; size: 30px; tint: Theme.on-secondary-container; }
                     }

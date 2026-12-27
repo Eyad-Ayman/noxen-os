@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Instagram
+Comment=Photos and stories
+Exec=/usr/bin/noxen-app instagram
+Icon=/usr/share/noxen/apps/instagram.png
+StartupWMClass=app.noxen.instagram
+Categories=Network;
+Terminal=false

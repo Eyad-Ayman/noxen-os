@@ -1,0 +1,72 @@
+#!/bin/sh
+# Boot guard: a start that does not end in a working interface is counted, and
+# after some in a row the system helps itself instead of going round for ever.
+#
+#   3 in a row  the interface from before the last update is used
+#   5 in a row  the tablet goes to NOXEN Recovery, once, which says so
+#
+# It also passes on what NOXEN Recovery was asked for ("orders"). Each order
+# counts for one start. A start that fails before this script (the kernel, the
+# system's disk) is not seen here: that is what the recovery itself is for.
+#
+#   noxen-bootguard start | good | recovery
+#
+# NOXEN_GUARD, NOXEN_RUN: other places, for the tests
+D=${NOXEN_GUARD:-/mnt/userdata/noxen-recovery}
+R=${NOXEN_RUN:-/run/noxen-orders}
+OLD=${NOXEN_OLD:-/var/lib/noxen/shell-before}
+LOG=/var/log/noxen-bootguard.log
+[ -n "$NOXEN_GUARD" ] && LOG=/dev/null
+
+keep() { echo "$1" > "$D/tries.new" && sync "$D/tries.new" 2>/dev/null; mv "$D/tries.new" "$D/tries"; }
+
+to_recovery() {
+	# the kernel leaves the word for the bootloader (syscon-reboot-mode)
+	grep -qs recovery /sys/class/reboot-mode/*/reboot_modes || [ -d /sys/class/reboot-mode ] || return 1
+	sync
+	umount -a -r >/dev/null 2>&1
+	mount -o remount,ro / 2>/dev/null
+	sync
+	python3 -c 'import ctypes; ctypes.CDLL(None, use_errno=True).syscall(142, 0xfee1dead, 672274793, 0xA1B2C3D4, b"recovery")'
+}
+
+case "$1" in
+start)
+	[ -n "$NOXEN_GUARD" ] || mountpoint -q /mnt/userdata || exit 0
+	mkdir -p "$D" && chmod 755 "$D"
+	rm -rf "${R:?}"; mkdir -p "$R"; chmod 755 "$R"
+	for o in safe-start old-interface reset-look; do
+		[ -e "$D/orders/$o" ] && touch "$R/$o" && rm -f "$D/orders/$o" && echo "$(date) order: $o" >> "$LOG"
+	done
+	if [ -e "$D/orders/forget-wifi" ]; then
+		# put aside, not thrown away
+		rm -f "$D/orders/forget-wifi"
+		c=${NOXEN_WIFI:-/etc/NetworkManager/system-connections}
+		mkdir -p "$c-before" && chmod 700 "$c-before" && find "$c" -maxdepth 1 -type f -exec mv {} "$c-before/" \;
+		echo "$(date) order: forget-wifi" >> "$LOG"
+	fi
+	t=$(cat "$D/tries" 2>/dev/null); t=${t%%[!0-9]*}
+	t=$((${t:-0} + 1))
+	keep "$t"
+	# turned off in NOXEN Recovery: it counts, and does nothing
+	[ -e "$D/unguarded" ] && exit 0
+	# this one is the 4th: three did not end well
+	if [ "$t" -gt 3 ] && [ -x "$OLD" ]; then
+		touch "$R/old-interface"
+		echo "$(date) start $t: the interface from before the update" >> "$LOG"
+	fi
+	if [ "$t" -gt 5 ] && [ ! -e "$D/sent" ]; then
+		touch "$D/sent"
+		echo "$(date) start $t: to the recovery" >> "$LOG"
+		[ -n "$NOXEN_GUARD" ] && { echo recovery; exit 0; }
+		to_recovery
+	fi
+	;;
+good)
+	[ -d "$D" ] || exit 0
+	rm -f "$D/sent"
+	[ "$(cat "$D/tries" 2>/dev/null)" = 0 ] || keep 0
+	;;
+recovery) to_recovery ;;
+*) echo "noxen-bootguard start|good|recovery" >&2; exit 2 ;;
+esac

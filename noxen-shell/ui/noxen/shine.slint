@@ -1,0 +1,45 @@
+// The lock screen pulled up as a sheet of glass: its lower edge catches the
+// light. A bright rim that follows the finger, a glow in the glass and a
+// little light on what is under it. Five plain rectangles, about a third of
+// the pixels it once took: no picture, no layer, no rounded cut (each was one
+// more pass over the screen for the GPU while a finger waited).
+
+export component GlassEdge inherits Rectangle {
+    // 0 nothing, 1 the whole light
+    in property <float> t: 0;
+    // the finger, and how round the lower corners are
+    in property <length> fx: self.width / 2;
+    in property <length> r: 0px;
+    // false: only the light (a lock with a PIN stays where it is)
+    in property <bool> sheet: true;
+    // the edge itself is 220px down this element
+    height: 270px;
+    // on what is under the sheet
+    if root.sheet: Rectangle {
+        y: 220px; height: 50px;
+        background: @linear-gradient(180deg, #ffffff.with-alpha(0.12 * root.t) 0%, #ffffff00 100%);
+    }
+    // the glass near its edge
+    Rectangle {
+        y: 110px; height: 110px;
+        border-bottom-left-radius: root.r; border-bottom-right-radius: root.r;
+        background: @linear-gradient(0deg, #ffffff.with-alpha(0.28 * root.t) 0%, #ffffff.with-alpha(0.07 * root.t) 45%, #ffffff00 100%);
+    }
+    // the light under the finger, cut at the edge
+    Rectangle {
+        x: root.fx - 150px; y: 100px; width: 300px; height: 120px; clip: true;
+        Rectangle {
+            y: -30px; width: 300px; height: 300px;
+            background: @radial-gradient(circle, #ffffff.with-alpha(0.46 * root.t) 0%, #dfeaff.with-alpha(0.16 * root.t) 34%, #ffffff00 70%);
+        }
+    }
+    // the rim, brightest at the finger, with a breath of colour as glass has
+    Rectangle {
+        x: root.r; y: 218px; width: parent.width - 2 * root.r; height: 2px;
+        background: #e6f0ff.with-alpha(0.55 * root.t);
+    }
+    Rectangle {
+        x: root.fx - 260px; y: 217px; width: 520px; height: 3px;
+        background: @linear-gradient(90deg, #ffffff00 0%, #9fd0ff.with-alpha(0.7 * root.t) 26%, #ffffff.with-alpha(root.t) 50%, #ffd9f2.with-alpha(0.7 * root.t) 74%, #ffffff00 100%);
+    }
+}

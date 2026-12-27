@@ -56,9 +56,41 @@ pub fn active(manual: bool, schedule: &str, now_min: i32, sun: Option<(i32, i32)
     }
 }
 
+/// The colours of the layer, as (label, colour)
+pub const TINTS: [&str; 3] = ["Amber", "Orange", "Red"];
+
+pub fn tint(label: &str) -> u32 {
+    match label {
+        "Orange" => 0xff8a3d,
+        "Red" => 0xff4a2e,
+        _ => 0xffa64d,
+    }
+}
+
+/// How much of the layer: a schedule grows from a tenth to all of it in its
+/// first hour. By hand it is there at once
+pub fn growth(manual: bool, schedule: &str, now_min: i32, sun: Option<(i32, i32)>) -> f32 {
+    let start = match schedule {
+        "Sunset to sunrise" => sun.map(|(_, set)| set).unwrap_or(19 * 60 + 30),
+        s => fixed(s).map(|(a, _)| a).unwrap_or(now_min - 60),
+    };
+    if manual {
+        return 1.0;
+    }
+    ((now_min - start).rem_euclid(24 * 60) as f32 / 60.0).clamp(0.1, 1.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn grows_for_an_hour() {
+        let s = "22:00 to 07:00";
+        assert_eq!(growth(false, s, 22 * 60, None), 0.1);
+        assert_eq!(growth(false, s, 22 * 60 + 30, None), 0.5);
+        assert_eq!(growth(false, s, 2 * 60, None), 1.0);
+        assert_eq!(growth(true, s, 22 * 60, None), 1.0);
+    }
     #[test]
     fn windows() {
         assert!(inside(23 * 60, 22 * 60, 7 * 60));

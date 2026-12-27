@@ -24,7 +24,7 @@ pub fn is_dark(mode: i32) -> bool {
 pub fn apply_from(ui: &AppWindow, st: &State) {
     let c = &st.store.data.style;
     let g = ui.global::<Style>();
-    // source() reads the scheme (AMOLED takes the Lumia colours)
+    // source() reads the scheme (AMOLED takes the bright colours)
     g.set_scheme(c.scheme);
     crate::style::apply(ui, is_dark(c.theme_mode) || c.scheme == crate::style::AMOLED, c.wallpaper, c.palette, c.scheme);
     g.set_theme_mode(c.theme_mode);
@@ -43,6 +43,32 @@ fn sync_dark_toggle(ui: &AppWindow, st: &mut State) {
     push_toggles(ui, st);
 }
 
+/// A picture of yours as the wallpaper (made to fit on a thread)
+pub fn use_file(src: std::path::PathBuf, home: bool) {
+    if let Some(ui) = crate::controller::ui_handle() {
+        crate::controller::toast(&ui, "Setting your picture as the wallpaper…");
+    }
+    std::thread::spawn(move || {
+        let r = crate::style::save_custom(&src, home);
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = crate::controller::ui_handle() else { return };
+            match r {
+                Ok(()) => {
+                    crate::style::forget_custom(home);
+                    crate::style::push_custom_thumbs(&ui);
+                    let g = ui.global::<Style>();
+                    if home {
+                        g.invoke_set_home_wallpaper(crate::style::CUSTOM);
+                    } else {
+                        g.invoke_set_wallpaper(crate::style::CUSTOM);
+                    }
+                }
+                Err(e) => crate::controller::toast(&ui, &format!("Could not use this picture: {}", e.chars().take(60).collect::<String>())),
+            }
+        });
+    });
+}
+
 pub fn wire(ui: &AppWindow, st: &Shared) {
     {
         let mut s = st.borrow_mut();
@@ -51,10 +77,24 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
         if !s.store.data.prefs.contains_key("nx_look_v1") {
             s.store.data.prefs.insert("nx_look_v1".into(), "1".into());
             let c = &mut s.store.data.style;
-            c.wallpaper = 0;
+            c.wallpaper = crate::style::FLOW;
             c.palette = 0;
             c.icon_shape = 1;
             c.icon_pack = 1;
+            s.store.save();
+        }
+        // once: Flow in place of the first wallpaper, if that was still there
+        if !s.store.data.prefs.contains_key("nx_look_v2") {
+            s.store.data.prefs.insert("nx_look_v2".into(), "1".into());
+            if s.store.data.style.wallpaper == 0 {
+                s.store.data.style.wallpaper = crate::style::FLOW;
+            }
+            s.store.save();
+        }
+        // once: the clear glass icons; the colourful ones are in Themes
+        if !s.store.data.prefs.contains_key("nx_look_v3") {
+            s.store.data.prefs.insert("nx_look_v3".into(), "1".into());
+            s.store.data.style.icon_pack = 3;
             s.store.save();
         }
         // once: a full Dock as on an iPad (the phone's Phone and Messages
@@ -71,7 +111,34 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
             s.store.data.dock = d;
             s.store.save();
         }
+        if !s.store.data.prefs.contains_key("nx_dock_v2") {
+            s.store.data.prefs.insert("nx_dock_v2".into(), "1".into());
+            if s.store.data.dock.len() < 7 && !s.store.data.dock.iter().any(|x| x == "photos") {
+                s.store.data.dock.push("photos".into());
+            }
+            s.store.save();
+        }
+        // once: the home in its new order, the tools in a folder. The order
+        // there was is kept beside it
+        if !s.store.data.prefs.contains_key("nx_home_v1") {
+            let was = s.store.data.app_order.join(",");
+            s.store.data.prefs.insert("nx_home_v1".into(), was);
+            let d = &mut s.store.data;
+            let tools: Vec<String> = ["code", "terminal", "windows", "cast"].iter().filter(|a| !d.folders.iter().any(|f| f.apps.iter().any(|x| x == *a))).map(|a| a.to_string()).collect();
+            if tools.len() >= 2 {
+                d.folders.push(crate::store::Folder { id: "folder.tools".into(), name: crate::i18n::tr("Tools"), apps: tools });
+            }
+            let old = std::mem::take(&mut d.app_order);
+            d.app_order = crate::controller::HOME.iter().map(|x| x.to_string()).chain(old.into_iter().filter(|o| !crate::controller::HOME.contains(&o.as_str()))).collect();
+            // the Dock too, if it is still the one it came with
+            let dock = ["browser", "files", "photos", "camera", "notes", "calendar", "mail"];
+            if d.dock.len() == dock.len() && dock.iter().all(|x| d.dock.iter().any(|y| y == x)) {
+                d.dock = dock.iter().map(|x| x.to_string()).collect();
+            }
+            s.store.save();
+        }
         apply_from(ui, &s);
+        crate::themes::push(ui, &s);
         sync_dark_toggle(ui, &mut s);
     }
     let g = ui.global::<Style>();
@@ -133,29 +200,9 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
         });
     });
     g.on_use_pic(|i, home| {
-        let Some(src) = PICS.with(|p| p.borrow().get(i as usize).cloned()) else { return };
-        if let Some(ui) = crate::controller::ui_handle() {
-            crate::controller::toast(&ui, "Setting your picture as the wallpaper…");
+        if let Some(src) = PICS.with(|p| p.borrow().get(i as usize).cloned()) {
+            use_file(src, home);
         }
-        std::thread::spawn(move || {
-            let r = crate::style::save_custom(&src, home);
-            let _ = slint::invoke_from_event_loop(move || {
-                let Some(ui) = crate::controller::ui_handle() else { return };
-                match r {
-                    Ok(()) => {
-                        crate::style::forget_custom(home);
-                        crate::style::push_custom_thumbs(&ui);
-                        let g = ui.global::<Style>();
-                        if home {
-                            g.invoke_set_home_wallpaper(crate::style::CUSTOM);
-                        } else {
-                            g.invoke_set_wallpaper(crate::style::CUSTOM);
-                        }
-                    }
-                    Err(e) => crate::controller::toast(&ui, &format!("Could not use this picture: {}", e.chars().take(60).collect::<String>())),
-                }
-            });
-        });
     });
     crate::style::push_custom_thumbs(ui);
     setter!(on_set_theme, theme_mode, false);

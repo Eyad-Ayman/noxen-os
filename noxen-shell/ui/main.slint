@@ -1,17 +1,30 @@
 import { Theme } from "theme.slint";
-import { Setup, Calc, Style, Clock, Sys, Shell, Cal, Notes, Cam, Remote, Phone, Msg, Web, Files, Settings, ScreenId, AppEntry, NotifItem, ToggleItem, RecentItem, DayCell, EventItem, NoteItem, CallRow, ContactRow, ThreadRow, Bubble, WebBlock, TabRow, LogSection, FileRow, WifiRow, CatRow, AlarmRow, CityRow, LapRow, SRow, Swatch, StoreG, DetoxG, WebG, Audio, Radio, Weather, AppOpts, Pick, SimG, MailG } from "data.slint";
-import { LockScreen, SwitcherScreen } from "screens.slint";
+import { Tube, TubeItem, Plus, PRow, Pad, Place, Floats, AppLockG, Setup, Calc, Style, Clock, Sys, Shell, Cal, Notes, Cam, CamFace, Remote, Phone, Msg, Web, Files, Settings, ScreenId, AppEntry, NotifItem, ToggleItem, RecentItem, DayCell, EventItem, NoteItem, CallRow, ContactRow, ThreadRow, Bubble, WebBlock, TabRow, LogSection, FileRow, WifiRow, CatRow, AlarmRow, CityRow, LapRow, SRow, Swatch, StoreG, DetoxG, WebG, Audio, Radio, Weather, AppOpts, Pick, SimG, MailG } from "data.slint";
+import { LockScreen, SwitcherScreen, LockAuth } from "screens.slint";
+import { GlassEdge } from "noxen/shine.slint";
 // NOXEN tablet interface
-import { Wm, Perf, WinItem, NoxIcons, LibCat, WPos, WKind } from "noxen/wm.slint";
+import { Wm, Perf, WinItem, NoxIcons, LibCat, WItem, WGal, Nx, CmdRow, Letter } from "noxen/wm.slint";
+import { LilyG, LilyCard } from "noxen/lily.slint";
+import { Upd, UpdPart, NewsPage } from "noxen/update.slint";
+export { Upd, UpdPart }
+import { CommandSearch, Copier, LookSheet, SosCard, EdgeLight, HiddenApps } from "noxen/command.slint";
 import { WinG, WinProg, WindowsApp } from "noxen/windows.slint";
 import { CastG, CastApp } from "noxen/cast.slint";
 import { NoxHome, AppLibrary, AppMenu } from "noxen/home.slint";
+import { PlusLayer } from "noxen/plus.slint";
+import { PadLayer, FloatLayer } from "noxen/pad.slint";
 import { ControlCenter, NotifCenter, PerfHud } from "noxen/control.slint";
 import { MultiDots, MultiMenu, AppPicker, SplitDivider, SplitPane, SlideOver, OverTab } from "noxen/multitask.slint";
 import { DesktopScreen } from "noxen/desktop.slint";
 import { LivePill } from "noxen/island.slint";
-export { Wm, Perf, WinItem, NoxIcons, LibCat, WinG, WinProg, WPos, WKind }
+export { LilyG }
+export { Wm, Perf, WinItem, NoxIcons, LibCat, WinG, WinProg, WItem, WGal, Nx, CmdRow, Letter }
 export { CastG }
+export { Plus, PRow, Pad, Place, Floats }
+import { PhotosG, PhotosApp, PhCell, PhRow, PhAlbum } from "noxen/photos.slint";
+export { PhotosG, PhCell, PhRow, PhAlbum }
+import { StudioG, StudioApp, StuPic, StuStroke, StuBoard, StuNode, StuInk, StuClean } from "noxen/studio.slint";
+export { StudioG, StuPic, StuStroke, StuBoard, StuNode, StuInk, StuClean }
 import { CalendarApp, NotesApp, CameraApp, WlView } from "apps.slint";
 import { BrowserApp } from "browser.slint";
 import { FilesApp } from "files.slint";
@@ -19,6 +32,7 @@ import { StoreApp } from "store.slint";
 import { AppOptsPage } from "appopts.slint";
 import { WebBar, WebTop, WebAddress, WebTabs, WebMenu, WebHomeSheet, WebSelBar } from "webchrome.slint";
 import { WeatherApp } from "weather.slint";
+import { TubeApp } from "tube.slint";
 import { MailApp } from "mail.slint";
 import { MapsApp, Maps, MapTile, MapLabel, MapPlace, MapStep, MapMark } from "apps/maps/app.slint";
 import { CodeApp, CodeG, CodeSpan, CodeLine, CodeSel, CodeTab, CodeFile, CodeProblem, TermSpan, TermRow, CodeAiPart } from "apps/code/app.slint";
@@ -35,8 +49,8 @@ import { Keyboard, Kbd } from "keyboard.slint";
 import { PickSheet } from "picker.slint";
 import { ShareSheet } from "share.slint";
 
-export { ShareG, SimG, Pick, PickEntry, StoreG, StoreItem, WlLayer, DetoxG, DetoxItem, WebG, WebTab, Games, TileCell, TowerBlock, Weather, WxHour, WxDay, WxPlace, Audio, Music, Radio, MediaRow, AppOpts, OptRow, MailG, MailRow, MailBox, MailAtt } from "data.slint";
-export { Setup, Calc, Kbd, Theme, Icons, Style, Clock, Sys, Shell, Cal, Notes, Cam, Remote, Phone, Msg, Web, Files, Settings, ScreenId, AppEntry, NotifItem, ToggleItem, RecentItem, DayCell, EventItem, NoteItem, CallRow, ContactRow, ThreadRow, Bubble, WebBlock, TabRow, FileRow, WifiRow, CatRow, AlarmRow, CityRow, LapRow, SRow, Swatch }
+export { Tube, TubeItem, AppLockG, ShareG, SimG, Pick, PickEntry, StoreG, StoreItem, ThemeCard, StoreShelf, StoreFact, WlLayer, DetoxG, DetoxItem, WebG, WebTab, Games, TileCell, TowerBlock, Weather, WxHour, WxDay, WxPlace, Audio, Music, Radio, MediaRow, AppOpts, OptRow, MailG, MailRow, MailBox, MailAtt } from "data.slint";
+export { Setup, Calc, Kbd, Theme, Icons, Style, Clock, Sys, Shell, Cal, Notes, Cam, CamFace, Remote, Phone, Msg, Web, Files, Settings, ScreenId, AppEntry, NotifItem, ToggleItem, RecentItem, DayCell, EventItem, NoteItem, CallRow, ContactRow, ThreadRow, Bubble, WebBlock, TabRow, FileRow, WifiRow, CatRow, AlarmRow, CityRow, LapRow, SRow, Swatch }
 
 // System log: what the phone is doing (cores, clock, charger, USB, network, input)
 component LogApp inherits Rectangle {
@@ -45,7 +59,7 @@ component LogApp inherits Rectangle {
     Timer { interval: 4s; running: true; triggered => { Sys.refresh-log(); } }
     init => { Sys.refresh-log(); }
     StatusBar { y: 0; width: parent.width; }
-    Text { x: 24px; y: 40px; text: @tr("Log"); color: Theme.on-surface; font-family: Theme.display; font-size: 30px; font-weight: 500; }
+    Text { x: 24px; y: 40px; text: @tr("Log"); color: Theme.on-surface; font-family: Theme.display; font-size: 30px; font-weight: 700; }
     Text { x: 24px; y: 80px; width: parent.width - 48px; text: @tr("What the ") + Sys.dev + @tr(" is doing, updated every few seconds"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; }
     Flickable {
         x: 16px; y: 112px; width: parent.width - 32px; height: parent.height - 120px;
@@ -83,7 +97,7 @@ component NavKey inherits Rectangle {
     // Pillola di pressione che si allarga
     Rectangle {
         width: nta.pressed ? 56px : 36px; height: 32px; border-radius: 16px;
-        background: nta.pressed ? root.tint.with-alpha(0.16) : transparent;
+        background: nta.pressed ? root.tint.with-alpha(0.16) : transparent; animate background { duration: nta.pressed ? 0ms : 240ms; easing: ease-out; }
         animate width { duration: Shell.rotating ? 0ms : 180ms; easing: ease-out; }
     }
     // Indietro: freccia con estremi arrotondati
@@ -117,21 +131,26 @@ export component AppWindow inherits Window {
     preferred-width: 360px;
     preferred-height: 640px;
     background: Theme.surface;
-    default-font-family: "Google Sans Flex";
+    default-font-family: "Inter";
 
     property <bool> unlocked: Shell.screen != ScreenId.lock;
     // Screen off: nothing under the black layer is drawn or animated, so the
     // clock and battery updates cost almost nothing (0.6.0 kept redrawing
     // the whole interface behind it: battery drain while locked)
     property <bool> awake: !Shell.screen-off;
-    property <bool> system-app: Shell.app-id == "calendar" || Shell.app-id == "notes" || Shell.app-id == "camera" || Shell.app-id == "settings" || Shell.app-id == "browser" || Shell.app-id == "files" || Shell.app-id == "clock" || Shell.app-id == "calculator" || Shell.app-id == "store" || Shell.app-id == "weather" || Shell.app-id == "music" || Shell.app-id == "radio" || Shell.app-id == "mail" || Shell.app-id == "maps" || Shell.app-id == "code" || Shell.app-id == "windows" || Shell.app-id == "cast";
+    property <bool> splashed: Shell.show-splash && Shell.splash-covers;
+    property <bool> system-app: Shell.app-id == "tube" || Shell.app-id == "calendar" || Shell.app-id == "notes" || Shell.app-id == "camera" || Shell.app-id == "settings" || Shell.app-id == "browser" || Shell.app-id == "files" || Shell.app-id == "clock" || Shell.app-id == "calculator" || Shell.app-id == "store" || Shell.app-id == "weather" || Shell.app-id == "music" || Shell.app-id == "radio" || Shell.app-id == "mail" || Shell.app-id == "maps" || Shell.app-id == "code" || Shell.app-id == "windows" || Shell.app-id == "cast" || Shell.app-id == "studio" || Shell.app-id == "photos";
 
     // Avanzamento del gesto di chiusura (0 = app intera, 1 = scheda piccola)
     property <float> drag-p: min(1, max(0, Shell.close-drag / 420px));
     property <bool> dragging: Shell.close-drag > 0px;
     // On-screen keyboard: open while a text field has focus, apps shrink above it
     property <bool> kb-open: TextInputInterface.text-input-focused || (Shell.wl-app && Shell.wl-kb && Shell.app-open) || (Shell.app-open && Shell.app-id == "code" && CodeG.typing);
-    property <length> kb-h: root.kb-open ? kb.height : 0px;
+    // the keyboard is gone: nobody waits for what is said
+    changed kb-open => { if (!self.kb-open && Kbd.hear != 0) { Kbd.listen(); } }
+    property <bool> kb-small: Kbd.small != 0 && root.width >= 700px;
+    // the small one floats over the app, which keeps its height
+    property <length> kb-h: root.kb-open && !root.kb-small ? kb.height : 0px;
     // Landscape on a phone: the three buttons move to a rail on the right
     // (as Android does), the apps get the width minus the rail. A tablet on
     // its side keeps them at the bottom, grouped in the middle
@@ -140,8 +159,18 @@ export component AppWindow inherits Window {
     property <bool> web-desk: Sys.tablet;
     // the browser's page in full screen (a video): no bars, no status bar
     property <bool> web-full: Shell.app-open && Shell.wl-app && Shell.app-id == "browser" && WebG.full;
-    property <length> side-w: root.land && root.height < 600px && Sys.nav-buttons && root.unlocked && !root.kb-open ? 48px : 0px;
-    property <length> nav-h: Sys.nav-buttons && root.side-w == 0px ? 40px : 0px;
+    // Any app in full screen (a video, a picture, a game): the status bar and
+    // the keys go. A pull from the top or the bottom edge brings them back
+    // over it for some seconds, and only a second pull opens the panels
+    property <bool> immersed: Shell.app-open && Wm.mode == 0 && !AppOpts.open && (root.web-full || (Shell.wl-app && Shell.wl-full && Shell.app-id != "browser")
+        || (!Shell.wl-app && ((Shell.app-id == "tube" && Tube.watching) || (Shell.app-id == "photos" && PhotosG.viewer)
+        || (Shell.app-id == "files" && (Files.viewer == "video" || Files.viewer == "image" || Files.viewer == "pdf")))));
+    property <bool> peek: false;
+    property <bool> bars: !root.immersed || root.peek;
+    changed immersed => { root.peek = false; }
+    Timer { interval: 4s; running: root.peek && !Shell.controls-open && !Wm.notifs-open; triggered => { root.peek = false; } }
+    property <length> side-w: root.land && root.height < 600px && Sys.nav-buttons && root.unlocked && !root.kb-open && !root.immersed ? 48px : 0px;
+    property <length> nav-h: Sys.nav-buttons && root.side-w == 0px && !root.immersed ? 40px : 0px;
     // Space at the bottom taken by the keyboard or the navigation buttons
     property <length> bottom-h: root.kb-open ? root.kb-h : (root.unlocked ? root.nav-h : 0px);
 
@@ -162,10 +191,17 @@ export component AppWindow inherits Window {
     rotturn := Rectangle {
     width: root.width; height: root.height;
     transform-rotation: Shell.rot-from * 1deg;
-    transform-scale: Shell.rot-scale;
-    animate transform-rotation { duration: Shell.rot-snap ? 0ms : 360ms; easing: cubic-bezier(0.2, 0.0, 0.0, 1.0); }
-    animate transform-scale { duration: Shell.rot-snap ? 0ms : 360ms; easing: cubic-bezier(0.2, 0.0, 0.0, 1.0); }
+    animate transform-rotation { duration: Shell.rot-snap ? 0ms : 420ms; easing: cubic-bezier(0.3, 0.0, 0.1, 1.0); }
+    // it starts exactly over the old screen and grows into the new shape. On an
+    // element of its own: with the turn on the same one it leaned over half way
+    Rectangle {
+    width: root.width; height: root.height;
+    transform-scale-x: Shell.rot-sx; transform-scale-y: Shell.rot-sy;
+    animate transform-scale-x, transform-scale-y { duration: Shell.rot-snap ? 0ms : 420ms; easing: cubic-bezier(0.3, 0.0, 0.1, 1.0); }
     rotwrap := Rectangle {
+    // the screen slid down for one hand (a gesture brings it there)
+    y: Nx.reach && root.unlocked && root.awake ? floor(root.height * 0.38 / 1px) * 1px : 0px;
+    animate y { duration: Shell.rotating || Theme.lite ? 0ms : 240ms; easing: Theme.ease; }
     width: root.width; height: root.height;
     cache-rendering-hint: Shell.rotating;
     // Split View: the main app on one side, the second app on the other
@@ -178,6 +214,50 @@ export component AppWindow inherits Window {
     // How much the home is dimmed under an app window (0..0.85)
     property <float> dim-a: (Shell.app-open || Shell.screen == ScreenId.switcher) ? 0.85 * (1 - root.drag-p) : 0;
     animate dim-a { duration: root.dragging ? 0ms : Theme.slow; easing: Theme.ease; }
+    // Depth: it comes nearer as an app opens over it, as the lock screen
+    // leaves and under the panels. The size is on this element, the saved
+    // picture on the one inside: one textured rectangle a frame
+    property <float> zoom: Theme.lite || Wm.mode == 1 || Math.mod(Math.floor(Shell.anim-exp / 32), 2) == 1 ? 1
+        : 1 + 0.07 * host.t * (1 - host.dp) + (rotwrap.lock-moving ? 0.07 * (1 + lock.y / root.height) : 0) + 0.04 * max(rotwrap.cc-t, rotwrap.nc-t);
+    // What covers the whole screen without a gap: the home and the app under
+    // it are not drawn at all (each is a full screen of pixels for the GPU)
+    property <bool> wp-solid: !Style.amoled && !Sys.no-wallpaper;
+    property <bool> under-lock: !self.lock-prep && Shell.screen == ScreenId.lock && lock.y > -0.5px && (Style.amoled || self.wp-solid);
+    property <bool> under-shade: Wm.mode == 0 && self.wp-solid && max(self.cc-t * 2.2, self.nc-t * 1.6) >= 1;
+    // (the last bit of the fade is slow and nothing of the home shows in it:
+    // one full screen less for the GPU in a third of the frames)
+    property <bool> under-lib: root.unlocked && (self.lib-t > 0.97 || self.pick-t > 0.999);
+    // An app started from the App Library: the library fades over the growing
+    // window. The home under both was one more full screen for the GPU, and
+    // these frames took 21 to 36 ms (25/12). At the end of the fade 85 % of
+    // it is covered by the dim layer anyway
+    property <bool> from-lib: Shell.app-open && !self.lib-on && self.lib-t > 0.002;
+    property <bool> under-recents: Shell.screen == ScreenId.switcher && switcher.opacity > 0.999 && (Style.amoled || self.wp-solid);
+    // The lock screen at rest: its picture and the home's under it are made
+    // now, in one frame nobody sees, not in the first frames of the pull
+    property <bool> lock-set: false;
+    property <bool> lock-prep: false;
+    property <bool> lock-here: root.awake && !root.splashed && Shell.screen == ScreenId.lock;
+    changed lock-here => { self.lock-set = false; self.lock-prep = false; }
+    Timer {
+        interval: 850ms;
+        running: rotwrap.lock-here && !rotwrap.lock-set && !locks.held && rotwrap.chg-t < 0.002;
+        triggered => { rotwrap.lock-set = true; rotwrap.lock-prep = locks.open-way; }
+    }
+    Timer { interval: 60ms; running: rotwrap.lock-prep; triggered => { rotwrap.lock-prep = false; } }
+    property <bool> hold-pics: self.shade-moving || self.lock-moving;
+    changed hold-pics => { Shell.hold-pictures(self.hold-pics); }
+    // the lock screen going up: only the part of the home it has left is drawn
+    // (and what shows past the round corners of its lower edge)
+    property <length> lock-edge: self.lock-moving ? max(0px, floor((root.height + lock.y - lock.round) / 1px) * 1px) : 0px;
+    homebox := Rectangle {
+    y: rotwrap.lock-edge; width: root.width; height: root.height - rotwrap.lock-edge;
+    clip: rotwrap.lock-moving;
+    property <bool> seen: root.awake && !root.splashed && !rotwrap.under-lock && !rotwrap.under-shade && !rotwrap.under-lib && !rotwrap.from-lib && !rotwrap.under-recents && !(Shell.app-open && !root.dragging && (Theme.lite || (host.t > 0.999 && host.dp < 0.001))) && !(Math.mod(Math.floor(Shell.anim-exp / 8), 2) == 1 && host.t > 0.002);
+    visible: self.seen;
+    Rectangle {
+    y: -rotwrap.lock-edge; width: root.width; height: root.height;
+    transform-scale: rotwrap.zoom;
     home := NoxHome {
         width: root.width; height: root.height; inset: root.bottom-h; inset-r: root.side-w;
         shown: Shell.screen == ScreenId.home && !Shell.app-open;
@@ -185,25 +265,29 @@ export component AppWindow inherits Window {
         // under it does not change: drawn once into a texture, then one
         // full-screen quad a frame instead of every icon, label and card
         // (the Mali-T830 at 1200 x 1920 spent 15 to 30 ms a frame, 12/12)
-        property <bool> held: host.t > 0.002 && (host.t < 0.999 || root.dragging || host.dp > 0.001);
+        property <bool> held: Shell.arming || (host.t > 0.002 && (host.t < 0.999 || root.dragging || host.dp > 0.001)) || rotwrap.shade-moving || rotwrap.lock-moving
+            || rotwrap.lib-t > 0.002 || rotwrap.pick-t > 0.002 || rotwrap.chg-t > 0.002 || Shell.screen == ScreenId.lock;
         cache-rendering-hint: self.held;
         // Never paint the home behind a full-screen app: the app is opaque and
         // covers it, and a translucent home is a full-screen layer to blend.
         // Lite hides it at once; on the GPU only once the window has fully grown
         // and is not being dragged or easing back from a drag
-        visible: root.awake && !(Shell.app-open && !root.dragging && (Theme.lite || (host.t > 0.999 && host.dp < 0.001))) && !(Math.mod(Math.floor(Shell.anim-exp / 8), 2) == 1 && host.t > 0.002);
+// (the condition is on the outer element: read inside a saved picture,
+        // anything that follows a motion makes it be drawn again every frame)
         // No scaling of the home while an app opens or closes: a scale that
         // changes every frame makes Skia rasterize every label and icon again
         // at a new size, on the CPU (open and close at about 5 fps, 0.4.93).
         // The dim layer below carries the depth
+    }
+    }
     }
     // Home dimmed under an app: one translucent rectangle over it. An opacity
     // on the home itself made the GPU draw the whole home into a layer and
     // blend it back, every frame of every app animation
     Rectangle {
         width: root.width; height: root.height;
-        background: Theme.surface.with-alpha(dim-a);
-        visible: dim-a > 0.01 && home.visible && Math.mod(Math.floor(Shell.anim-exp / 4), 2) == 0;
+        background: rotwrap.from-lib ? Theme.surface : Theme.surface.with-alpha(dim-a);
+        visible: rotwrap.from-lib || (dim-a > 0.01 && homebox.seen && Math.mod(Math.floor(Shell.anim-exp / 4), 2) == 0);
     }
 
     // Below the app window: the window shrinks over it into its card
@@ -214,11 +298,17 @@ export component AppWindow inherits Window {
         // Fades in over the app window, which shrinks into the first card:
         // one continuous movement from the swipe to the switcher
         y: 0;
+        // It covers soon, behind the shrinking window: the home and its dim
+        // are not drawn from then on (under-recents)
         opacity: Shell.screen == ScreenId.switcher ? 1 : 0;
-        animate opacity { duration: 280ms; easing: Theme.ease; }
+        animate opacity { duration: Shell.screen == ScreenId.switcher ? 150ms : 280ms; easing: Theme.ease; }
         // Hidden: skip the whole subtree (otherwise every item is still
         // walked and bounds-tested each frame)
         visible: root.awake && self.opacity > 0.01;
+        // Going away nothing moves in it: one saved picture fades. Every
+        // layer was drawn again under the fade, 32 ms a frame on the
+        // Mali-T830 (25/12)
+        cache-rendering-hint: Shell.screen != ScreenId.switcher;
     }
 
     // Finestra app: nasce dall'icona toccata e si espande a tutto schermo.
@@ -227,16 +317,19 @@ export component AppWindow inherits Window {
         // One animated value drives the whole window: 0 = the icon, 1 = full screen.
         // The start icon (from-x/y/size) is read every frame, so a new tap always
         // grows from the icon just touched, never from the previous app's icon
-        property <float> t: Shell.app-open ? 1 : 0;
+        property <float> t: Shell.app-open && !Shell.arming ? 1 : 0;
         // Material emphasized curves: opening decelerates long and soft,
         // closing is quicker (the window was already moving with the finger)
         // 330 ms in, 300 ms out: long enough to read as one movement, short
-        // enough that the Adreno 305 never drops a visible run of frames
+        // enough that it never drops a visible run of frames
         // 0.6.21: longer and softer (430 ms in, 380 ms out). At 30 to 50
         // fps a 300 ms move showed six or seven frames and read as a jump.
         // Closing eases in and out (it starts from rest when the back key
-        // or the home button closes it), opening decelerates
-        animate t { duration: Theme.lite ? 260ms : (Shell.app-open ? 430ms : 380ms); easing: Shell.app-open ? cubic-bezier(0.05, 0.7, 0.1, 1.0) : cubic-bezier(0.3, 0.0, 0.0, 1.0); }
+        // or the home button closes it), opening decelerates.
+        // The old opening curve (0.05, 0.7, 0.1, 1) was at a quarter of the
+        // way after 16 ms and past half after 50: the window was not seen to
+        // grow. This one leaves the icon softly and is still quick
+        animate t { duration: Theme.lite ? 240ms : (Shell.app-open ? Theme.open-in : Theme.open-out); easing: Shell.app-open ? cubic-bezier(0.22, 0.12, 0.08, 1.0) : cubic-bezier(0.3, 0.0, 0.0, 1.0); }
         // Closing gesture: follows the finger 1:1, and on release everything
         // (size and height) glides from where the finger left it: no jump
         property <float> dp: root.drag-p;
@@ -254,35 +347,66 @@ export component AppWindow inherits Window {
         height: self.from-h + (self.card-h - self.from-h) * self.t;
         border-radius: Math.mod(Shell.anim-exp, 2) == 1 ? 0px : (Shell.from-h >= 0px ? 20px : Shell.from-size * 0.4) * (1 - self.t) + 32px * min(1, self.dp * 4) * self.t;
         visible: root.awake && self.t > 0.002;
+        // covered: not drawn, but it keeps the keyboard and the touches it has
+        opacity: rotwrap.under-lock || rotwrap.under-shade ? 0 : 1;
         // A rounded clip makes every pixel inside the window pay for the
         // corners (6 ms a frame at full size on the Mali-T830, 12/12): only
         // while the corners show. What it holds while moving (picture,
         // splash) is the window's own size, nothing spills out
-        clip: Math.mod(Math.floor(Shell.anim-exp / 2), 2) == 0 && self.border-radius >= 3px;
-        background: Theme.surface;
+        // The splash has the corners in its own shape and nothing outside it:
+        // no clip (first opening 40 frames a second, the second 56, 26/12)
+        clip: !Shell.plain-open && Math.mod(Math.floor(Shell.anim-exp / 2), 2) == 0 && self.border-radius >= 3px && !(self.splash-a > 0.999 && !self.use-shot);
+        // the splash covers it all in the same colour: not painted twice
+        background: self.splash-a > 0.999 && !self.use-shot ? transparent : Theme.surface;
 
         // While the window moves (opening, closing, the swipe) draw the app's
         // picture: one texture instead of the whole app tree every frame
         property <bool> moving: root.dragging || self.t < 0.999 || self.dp > 0.001;
-        property <bool> use-shot: Shell.has-app-shot && self.moving && Math.mod(Math.floor(Shell.anim-exp / 16), 2) == 0;
+        // The picture or the splash stays until the app under it is built and
+        // was drawn once: building it can take longer than a frame, and that
+        // was in the middle of the crossfade
+        property <bool> settled: false;
+        property <bool> veil: self.moving || !self.settled;
+        Timer { interval: 34ms; running: host.built && !host.moving && !host.settled; triggered => { host.settled = true; } }
+        // later than the first drawing even when that one is slow: a page made
+        // after this fades in, the first one is simply there
+        Timer { interval: 400ms; running: host.settled && Shell.fresh; triggered => { Shell.fresh = false; } }
+        property <bool> use-shot: Shell.has-app-shot && self.veil && Math.mod(Math.floor(Shell.anim-exp / 16), 2) == 0;
         // No picture yet (first opening): a splash, the app's icon on its
         // surface, like Android. The live app is drawn only once the window
         // has grown: no full app tree scaled and faded every frame
-        property <bool> splash: self.moving && !self.use-shot && Math.mod(Math.floor(Shell.anim-exp / 16), 2) == 0;
+        property <bool> splash: self.veil && !self.use-shot && Math.mod(Math.floor(Shell.anim-exp / 16), 2) == 0;
         // fades out over the live app once it has grown (a short crossfade)
         property <float> splash-a: self.splash ? 1 : 0;
         animate splash-a { duration: self.splash ? 0ms : 160ms; easing: Theme.ease; }
         if host.splash-a > 0.01 && !host.use-shot: Rectangle {
             z: 1;
             opacity: host.splash-a;
-            background: Theme.surface;
-            Rectangle {
+            background: Theme.surface; border-radius: host.border-radius;
+            // an outside app shows its icon like this while it starts
+            // (WlView): the same size at the same place, so nothing jumps
+            // when the window has grown
+            if Shell.app-has-picture: Image {
+                property <float> k: min(1, parent.width / rotwrap.area-w);
+                width: Shell.wl-splash ? min(parent.width, 120px * (0.4 + 0.6 * self.k)) : min(parent.width, parent.height) * 0.36;
+                height: self.width;
+                y: (parent.height - self.height) / 2 + (Shell.wl-splash ? (14px - root.bottom-h / 2) * self.k : 0px);
+                source: Shell.app-picture; image-fit: contain; image-rendering: smooth;
+            }
+            // the shape of a page at once, its content after it
+            if !Shell.wl-splash: Rectangle {
+                // see-through colours, not a see-through group: that one was a
+                // second picture of the whole window in every frame
+                property <float> k: 0.55 * max(0, min(1, (parent.width / rotwrap.area-w - 0.55) * 2.2));
+                visible: self.k > 0.01;
+                Rectangle { x: 20px; y: 46px; width: parent.width * 0.34; height: 28px; border-radius: 14px; background: Theme.container-high.transparentize(1 - parent.k); }
+                for i in 6: Rectangle { x: 20px; y: 104px + i * 84px; width: parent.width - 40px; height: 70px; border-radius: 20px; background: Theme.container.transparentize(1 - parent.k); }
+            }
+            if !Shell.app-has-picture: Rectangle {
                 width: min(parent.width, parent.height) * 0.36; height: self.width;
                 border-radius: self.width / 2;
-                background: Shell.app-has-picture ? transparent : Theme.primary-container;
-                clip: true;
-                if !Shell.app-has-picture: Icon { d: Shell.app-glyph; size: parent.width * 0.5; tint: Theme.on-primary-container; }
-                if Shell.app-has-picture: Image { width: parent.width; height: parent.height; source: Shell.app-picture; image-fit: contain; }
+                background: Theme.primary-container;
+                Icon { d: Shell.app-glyph; size: parent.width * 0.5; tint: Theme.on-primary-container; }
             }
         }
         if host.use-shot: Image {
@@ -303,8 +427,9 @@ export component AppWindow inherits Window {
         // it closes (destroying it would cost a frame at the start too)
         property <bool> built: Shell.app-open && !self.moving;
         changed moving => { if (!self.moving && Shell.app-open) { self.built = true; } }
-        changed t => { if (self.t < 0.002) { self.built = false; } }
+        changed t => { if (Shell.app-open) { Shell.open-step(self.t); } if (self.t < 0.002) { self.built = false; self.settled = false; Shell.fresh = true; } }
         if host.built: Rectangle {
+            cache-rendering-hint: rotwrap.shade-moving || rotwrap.lock-moving || rotwrap.chg-t > 0.002;
             x: 0; y: 0;
             width: rotwrap.area-w - (rotwrap.split ? 0px : root.side-w); height: root.height - root.bottom-h;
             visible: !host.moving;
@@ -318,7 +443,7 @@ export component AppWindow inherits Window {
             }
             if Shell.wl-app: WlView {
                 width: parent.width; height: parent.height;
-                full: root.web-full;
+                full: root.web-full || (Shell.wl-full && Shell.app-id != "browser");
                 bottom: Shell.app-id == "browser" && !root.web-desk && !root.web-full ? 64px : 0px;
                 top-extra: Shell.app-id == "browser" && root.web-desk ? 92px : 0px;
             }
@@ -333,10 +458,11 @@ export component AppWindow inherits Window {
             if Shell.app-id == "browser" && WebG.selection != "" && !WebG.menu-open && !WebG.tabs-open && !WebG.editing: WebSelBar {
                 x: (parent.width - self.width) / 2; y: parent.height - 64px - self.height - 14px;
             }
-            if Shell.app-id == "browser" && WebG.tabs-open: WebTabs { width: parent.width; height: parent.height; }
-            if Shell.app-id == "browser" && WebG.editing: WebAddress { width: parent.width; height: parent.height; }
-            if Shell.app-id == "browser" && WebG.menu-open: WebMenu { width: parent.width; height: parent.height; }
-            if Shell.app-id == "browser" && WebG.home-sheet: WebHomeSheet { width: parent.width; height: parent.height; }
+            if Shell.app-id == "browser" && rotwrap.wt-t > 0.002: WebTabs { opacity: rotwrap.wt-t; width: parent.width; height: parent.height; }
+            if Shell.app-id == "browser" && rotwrap.wa-t > 0.002: WebAddress { opacity: rotwrap.wa-t; width: parent.width; height: parent.height; }
+            if Shell.app-id == "browser" && rotwrap.wm-t > 0.002: WebMenu { opacity: rotwrap.wm-t; width: parent.width; height: parent.height; }
+            if Shell.app-id == "browser" && rotwrap.wh-t > 0.002: WebHomeSheet { opacity: rotwrap.wh-t; width: parent.width; height: parent.height; }
+            if Shell.app-id == "browser" && ((!rotwrap.wm-on && rotwrap.wm-t > 0.002) || (!rotwrap.wh-on && rotwrap.wh-t > 0.002) || (!rotwrap.wt-on && rotwrap.wt-t > 0.002)): TouchArea { }
             if Shell.app-id == "files": FilesApp { }
             if Shell.app-id == "store": StoreApp { }
             if Shell.app-id == "weather": WeatherApp { }
@@ -356,15 +482,55 @@ export component AppWindow inherits Window {
             if Shell.app-id == "calendar": CalendarApp { }
             if Shell.app-id == "notes": NotesApp { }
             if Shell.app-id == "camera": CameraApp { }
-            if Shell.app-id == "settings": SettingsApp { }
             if Shell.app-id == "clock": ClockApp { }
             if Shell.app-id == "windows": WindowsApp { }
             if Shell.app-id == "cast": CastApp { }
+            if Shell.app-id == "studio": StudioApp { }
+            if Shell.app-id == "photos": PhotosApp { }
+            if Shell.app-id == "tube": TubeApp { }
             if Shell.app-id == "calculator" && !Shell.wl-app: CalculatorApp { }
             // An Android app is drawn by WlView above; this old placeholder
             // was painted over it (K-9 Mail showed "windows arrive when the
             // shell becomes a compositor", 0.5.2): never over an outside app
         }
+    }
+
+    // Nothing moves: the home, or the lock screen over it. What the first
+    // openings need is made then, the lock screen's time counts too: somebody
+    // who opens things right after the lock met them all unmade (26/12)
+    property <bool> calm: root.awake && !root.splashed && Wm.mode == 0 && !Shell.app-open && !Shell.folder-open && !home.busy
+        && !rotwrap.pull-held && !rotwrap.hold-pics && !Shell.controls-open && !Wm.notifs-open
+        && ((root.unlocked && Shell.screen == ScreenId.home) || (Shell.screen == ScreenId.lock && !rotwrap.lock-moving && locks.pull < 0.002));
+    // Settings is made and drawn once by itself when the home has been still
+    // for a while (as the library below), and stays: its first opening built
+    // 25 rows with their pictures in one frame of 75 ms (26/12)
+    property <bool> set-live: false;
+    property <bool> set-warm: false;
+    Timer {
+        interval: 700ms;
+        running: !rotwrap.set-live && rotwrap.lib-live && !rotwrap.lib-warm && !rotwrap.lib-on && rotwrap.calm;
+        triggered => { rotwrap.set-live = true; rotwrap.set-warm = true; }
+    }
+    Timer { interval: 80ms; running: rotwrap.set-warm; triggered => { rotwrap.set-warm = false; } }
+    // the controls the same way: their first pull took 93 ms to begin
+    property <bool> cc-live: false;
+    property <bool> cc-warm: false;
+    Timer {
+        interval: 400ms;
+        running: !rotwrap.cc-live && rotwrap.set-live && !rotwrap.set-warm && !rotwrap.lib-on && rotwrap.calm;
+        triggered => { rotwrap.cc-live = true; rotwrap.cc-warm = true; }
+    }
+    Timer { interval: 80ms; running: rotwrap.cc-warm; triggered => { rotwrap.cc-warm = false; } }
+    if rotwrap.set-live || (host.built && Shell.app-id == "settings"): setbox := Rectangle {
+        property <bool> seen: root.awake && host.built && !host.moving && Shell.app-id == "settings";
+        property <bool> aside: rotwrap.set-warm && !self.seen;
+        init => { if (self.seen) { rotwrap.set-live = true; } }
+        x: self.aside ? root.width - 1px : rotwrap.area-x; y: 0px;
+        width: rotwrap.area-w - (rotwrap.split ? 0px : root.side-w); height: root.height - root.bottom-h;
+        visible: self.seen || self.aside;
+        opacity: self.aside ? 0.004 : rotwrap.under-lock || rotwrap.under-shade ? 0 : 1;
+        cache-rendering-hint: self.aside || rotwrap.shade-moving || rotwrap.lock-moving || rotwrap.chg-t > 0.002;
+        SettingsApp { }
     }
 
     // Split View: the second app beside the main one, the line between
@@ -397,30 +563,95 @@ export component AppWindow inherits Window {
     // The one status bar for the home and every app: it never moves or
     // redraws when an app opens or closes, only its colour follows what is
     // under it (the wallpaper or the app)
-    if root.awake && Wm.mode == 0 && Shell.screen == ScreenId.home && !Shell.controls-open && !root.web-full: StatusBar {
+    if root.awake && Wm.mode == 0 && Shell.screen == ScreenId.home && rotwrap.cc-t < 0.95 && root.immersed && root.peek: Rectangle {
+        // something dark to read them on, over any picture
+        y: 0; height: 56px; background: @linear-gradient(180deg, #000000c0 0%, #00000000 100%);
+    }
+    if root.awake && Wm.mode == 0 && Shell.screen == ScreenId.home && rotwrap.cc-t < 0.95 && root.bars: StatusBar {
         system: true; y: 0; width: root.width;
-        fg: Shell.app-open ? Theme.on-surface : Style.wp-ink;
+        fg: root.immersed ? #ffffff : Shell.app-open ? Theme.on-surface : Style.wp-ink;
         animate fg { duration: 220ms; easing: Theme.ease; }
     }
 
-    // The top edge, iPadOS style: pulled down on the right half it opens
-    // Control Center, on the left half the notifications. Judged when the
-    // finger lets go: nothing follows the finger (light on the GPU)
-    if root.unlocked && Wm.mode == 0 && !Shell.controls-open && !Wm.notifs-open: TouchArea {
-        y: 0; height: 28px;
-        pointer-event(ev) => {
-            if (ev.kind == PointerEventKind.up && self.mouse-y - self.pressed-y > 40px) {
-                if (self.pressed-x > root.width / 2) { Shell.controls-open = true; } else { Wm.notifs-open = true; }
+    // Control Center (1) and the notifications (2) follow the finger, from
+    // the top edge down and back up. Let go, they go on the way the finger
+    // was moving. Under them the home and the app are one saved picture
+    // while they move, and so are the panels
+    property <int> pull-side: 0;
+    property <float> pull: 0;
+    property <float> pull-from: 0;
+    property <length> pull-y0;
+    property <length> pull-last;
+    property <bool> pull-held: false;
+    property <bool> pulled: false;
+    property <bool> pull-down: false;
+    property <length> pull-span: self.pull-side == 1 ? 420px : rotwrap.nc-way;
+    function pull-begin(side: int, from: float, y: length) {
+        self.pull-side = side; self.pull-from = from; self.pull = from;
+        self.pull-y0 = y; self.pull-last = y; self.pull-held = false; self.pulled = false; self.pull-down = from < 0.5;
+    }
+    function pull-move(y: length) {
+        if (!self.pull-held && abs(y - self.pull-y0) > 8px) { self.pull-held = true; self.pulled = true; self.pull-y0 = y; }
+        if (y > self.pull-last + 1px) { self.pull-down = true; }
+        if (y < self.pull-last - 1px) { self.pull-down = false; }
+        self.pull-last = y;
+        if (self.pull-held) { self.pull = max(0, min(1, self.pull-from + (y - self.pull-y0) / self.pull-span)); }
+    }
+    function pull-end() {
+        if (self.pull-held) {
+            if (abs(self.pull - self.pull-from) * self.pull-span > 24px) {
+                if (self.pull-side == 1) { Shell.controls-open = self.pull-down; } else { Wm.notifs-open = self.pull-down; }
             }
+            self.pull-held = false;
+        }
+    }
+    // how far the notifications come down: what they hold, not the whole
+    // height, so the last card is under the finger from the start
+    property <length> nc-way: max(240px, min(ncp.need, ncp.height) + 34px);
+    property <float> cc-t: self.pull-held && self.pull-side == 1 ? self.pull : Shell.controls-open ? 1 : 0;
+    animate cc-t { duration: rotwrap.pull-held || Theme.lite ? 0ms : Shell.controls-open ? 380ms : 260ms; easing: Shell.controls-open ? cubic-bezier(0.2, 0.9, 0.1, 1.0) : Theme.ease; }
+    property <float> nc-t: self.pull-held && self.pull-side == 2 ? self.pull : Wm.notifs-open ? 1 : 0;
+    animate nc-t { duration: rotwrap.pull-held || Theme.lite ? 0ms : Wm.notifs-open ? 420ms : 300ms; easing: Wm.notifs-open ? cubic-bezier(0.2, 0.9, 0.1, 1.0) : Theme.ease; }
+    // The panels stay one saved picture until their motion is really over: at
+    // the end the finger may still move, and letting go runs the animation
+    // from open to open, which drew the whole panel live 30 times for nothing
+    property <bool> shade-still: false;
+    property <bool> shade-c: Shell.controls-open;
+    property <bool> shade-n: Wm.notifs-open;
+    changed pull-held => { self.shade-still = false; }
+    changed shade-c => { self.shade-still = false; }
+    changed shade-n => { self.shade-still = false; }
+    Timer {
+        interval: 460ms;
+        running: !rotwrap.shade-still && !rotwrap.pull-held && (Shell.controls-open || Wm.notifs-open);
+        triggered => { rotwrap.shade-still = true; }
+    }
+    property <bool> shade-moving: (self.cc-t > 0.002 && self.cc-t < 0.999) || (self.nc-t > 0.002 && self.nc-t < 0.999);
+
+    // The top edge, iPadOS style: pulled down on the right half it opens
+    // Control Center, on the left half the notifications
+    if root.unlocked && Wm.mode == 0 && !Shell.controls-open && !Wm.notifs-open: TouchArea {
+        y: 0; height: root.bars ? 28px : 20px;
+        property <length> from;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && !root.bars) { self.from = self.mouse-y; return; }
+            if (ev.kind == PointerEventKind.down) { rotwrap.pull-begin(self.mouse-x > root.width / 2 ? 1 : 2, 0, self.mouse-y); }
+            if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) { rotwrap.pull-end(); }
+        }
+        moved => {
+            if (!root.bars && !rotwrap.pull-held) { if (self.mouse-y - self.from > 14px) { root.peek = true; } }
+            else { rotwrap.pull-move(self.mouse-y); }
         }
     }
     // the ••• of the app on screen: full screen, Split View, Slide Over
-    if root.awake && Wm.mode == 0 && Wm.multitask-on && Shell.app-open && host.t > 0.999 && !root.web-full && Shell.screen == ScreenId.home: MultiDots {
+    if root.awake && Wm.mode == 0 && Wm.multitask-on && Shell.app-open && host.t > 0.999 && root.bars && Shell.screen == ScreenId.home: MultiDots {
         x: rotwrap.area-x + (rotwrap.area-w - self.width) / 2; y: 0;
     }
 
     // The keys under the screen do what the on-screen keys do
     property <int> hw-nav-seq: Shell.hw-nav-seq;
+    property <bool> editing-now: Shell.edit-mode;
+    changed editing-now => { if (self.editing-now && Nx.home-locked) { Shell.edit-mode = false; } }
     changed hw-nav-seq => {
         if (!root.unlocked) { return; }
         if (Shell.hw-nav-kind == 0) {
@@ -447,19 +678,40 @@ export component AppWindow inherits Window {
             Shell.from-y = switcher.card-y + 32px;
             Shell.from-size = switcher.card-w;
             Shell.from-h = switcher.card-h - 32px;
+            // first: the list is made again at once when it is about to show
+            Shell.screen = ScreenId.switcher;
             Shell.close-app();
         }
         Shell.screen = ScreenId.switcher;
     }
 
+    public function toggle-recents() {
+        Shell.controls-open = false;
+        if (Shell.screen == ScreenId.switcher) { Shell.screen = ScreenId.home; }
+        else { self.into-switcher(); }
+    }
+
     // Back: one step back inside the app first (a page, a folder, a viewer,
     // the previous web page); the app closes only from its first screen
     public function go-back() {
+        if (Nx.reach) { Nx.reach = false; return; }
+        if (LilyG.open) { LilyG.open = false; return; }
+        if (Nx.cmd-open) { Nx.cmd-open = false; return; }
+        if (Nx.look-app != "") { Nx.look-app = ""; return; }
+        if (Nx.hidden-open) { Nx.hidden-open = false; return; }
+        if (Nx.dock-open && !Shell.app-open) { Nx.dock-open = false; return; }
         if (Shell.folder-open && !Shell.app-open) { Shell.folder-open = false; return; }
         if (Shell.controls-open) { Shell.controls-open = false; return; }
         if (AppOpts.open) { AppOpts.open = false; return; }
         if (Shell.app-open) {
             if (Shell.app-id == "settings" && Settings.page != "") { Settings.back(); return; }
+            if (Shell.app-id == "photos" && PhotosG.back()) { return; }
+            if (Shell.app-id == "tube" && Tube.full) { Tube.full = false; return; }
+            if (Shell.app-id == "tube" && Tube.watching) { Tube.leave(); return; }
+            if (Shell.app-id == "studio" && StudioG.page != "") {
+                StudioG.page = StudioG.page == "board" ? "boards" : StudioG.page == "edit" ? "pics" : (StudioG.page == "pics" && StudioG.purpose == 1) ? "board" : "";
+                return;
+            }
             if (Shell.app-id == "files") {
                 if (Files.apk-shown) { Files.apk-shown = false; return; }
                 if (Files.viewer != "") { Files.close-viewer(); return; }
@@ -483,7 +735,7 @@ export component AppWindow inherits Window {
             if (Shell.app-id == "mail" && MailG.composing) { MailG.composing = false; return; }
             if (Shell.app-id == "mail" && MailG.drawer) { MailG.drawer = false; return; }
             if (Shell.app-id == "mail" && MailG.reading) { MailG.close-reading(); return; }
-            if (Shell.app-id == "store" && StoreG.updates-open) { StoreG.updates-open = false; return; }
+            if (Shell.app-id == "store" && StoreG.cat != "") { StoreG.open-cat("", ""); return; }
             if (Shell.app-id == "store" && StoreG.query != "") { StoreG.search(""); return; }
             if (Shell.wl-app && Shell.app-id != "browser") { Shell.wl-back(); return; }
             Shell.close-app();
@@ -496,16 +748,40 @@ export component AppWindow inherits Window {
     }
 
     // Gesture mode: swipe in from the left or right edge = back
-    if root.unlocked && Wm.mode == 0 && !root.kb-open && !Sys.nav-buttons && !Sys.nav-none: TouchArea {
+    if root.unlocked && Wm.mode == 0 && !root.kb-open && !Sys.nav-buttons && !Sys.nav-none: edl := TouchArea {
         x: 0; width: 18px; y: 60px; height: root.height - 120px;
+        // the upper third can have its own action (Settings > Gestures)
+        property <bool> zone: Nx.zone-l && self.pressed-y < self.height / 3;
+        property <length> far: self.pressed ? self.mouse-x - self.pressed-x : 0px;
         pointer-event(ev) => {
-            if (ev.kind == PointerEventKind.up && self.mouse-x - self.pressed-x > 70px) { rotwrap.go-back(); }
+            if (ev.kind == PointerEventKind.up && self.mouse-x - self.pressed-x > 70px) {
+                if (self.zone) { Nx.gesture("edge-l"); } else { rotwrap.go-back(); }
+            }
+        }
+        // what letting go will do: filled once it is far enough
+        if self.far > 14px: Rectangle {
+            x: min(parent.far, 90px) - 44px; y: clamp(parent.mouse-y - 22px, 0px, parent.height - 44px);
+            width: 44px; height: 44px; border-radius: 22px;
+            background: parent.far > 70px ? Theme.primary : Theme.container-highest;
+            Icon { d: edl.zone ? Icons.bolt-f : Icons.back; size: 22px; tint: edl.far > 70px ? Theme.on-primary : Theme.on-surface; }
         }
     }
-    if root.unlocked && Wm.mode == 0 && !root.kb-open && !Sys.nav-buttons && !Sys.nav-none: TouchArea {
+    if root.unlocked && Wm.mode == 0 && !root.kb-open && !Sys.nav-buttons && !Sys.nav-none: edr := TouchArea {
         x: root.width - 18px; width: 18px; y: 60px; height: root.height - 120px;
+        // the upper third can have its own action (Settings > Gestures)
+        property <bool> zone: Nx.zone-r && self.pressed-y < self.height / 3;
+        property <length> far: self.pressed ? self.pressed-x - self.mouse-x : 0px;
         pointer-event(ev) => {
-            if (ev.kind == PointerEventKind.up && self.pressed-x - self.mouse-x > 70px) { rotwrap.go-back(); }
+            if (ev.kind == PointerEventKind.up && self.pressed-x - self.mouse-x > 70px) {
+                if (self.zone) { Nx.gesture("edge-r"); } else { rotwrap.go-back(); }
+            }
+        }
+        // what letting go will do: filled once it is far enough
+        if self.far > 14px: Rectangle {
+            x: 18px - min(parent.far, 90px); y: clamp(parent.mouse-y - 22px, 0px, parent.height - 44px);
+            width: 44px; height: 44px; border-radius: 22px;
+            background: parent.far > 70px ? Theme.primary : Theme.container-highest;
+            Icon { d: edr.zone ? Icons.bolt-f : Icons.back; size: 22px; tint: edr.far > 70px ? Theme.on-primary : Theme.on-surface; }
         }
     }
 
@@ -560,6 +836,8 @@ export component AppWindow inherits Window {
                     if (ev.kind == PointerEventKind.up && self.far < 10px) {
                         // a tap, not a swipe: for the button or the app under the strip
                         Shell.tap-through(self.mouse-x, gbar.y + self.mouse-y);
+                        // twice on the bar itself: Lily
+                        if (abs(self.mouse-x - self.width / 2) < 90px) { LilyG.tapped(); }
                     } else if (ev.kind == PointerEventKind.cancel || back) {
                         // nothing: the window glides back to full screen
                     } else if (d > parent.recents-d && parent.vy < 1.2) {
@@ -619,9 +897,15 @@ export component AppWindow inherits Window {
             }
         }
     }
-    if root.unlocked && Wm.mode == 0 && !root.kb-open && Sys.nav-buttons && root.side-w == 0px: Rectangle {
-        y: root.height - root.nav-h; height: root.nav-h;
-        background: Shell.app-open || AppOpts.open ? Theme.surface : transparent;
+    if root.unlocked && !root.bars && !root.kb-open && Sys.nav-buttons: TouchArea {
+        y: root.height - 16px; height: 16px;
+        property <length> from;
+        pointer-event(ev) => { if (ev.kind == PointerEventKind.down) { self.from = self.mouse-y; } }
+        moved => { if (self.from - self.mouse-y > 14px) { root.peek = true; } }
+    }
+    if root.unlocked && Wm.mode == 0 && !root.kb-open && Sys.nav-buttons && root.side-w == 0px && root.bars: Rectangle {
+        y: root.height - 40px; height: 40px;
+        background: root.immersed ? #000000b0 : Shell.app-open || AppOpts.open ? Theme.surface : transparent;
         // a wide screen keeps the keys together in the middle, not spread out
         HorizontalLayout {
             padding-left: 36px; padding-right: 36px;
@@ -629,14 +913,14 @@ export component AppWindow inherits Window {
             spacing: root.land ? 72px : 0px;
             NavKey {
                 fixed: root.land;
-                kind: 0;
-                tint: Shell.app-open || Shell.controls-open ? Theme.on-surface : Style.wp-ink;
-                tap => { rotwrap.go-back(); }
+                kind: Nx.nav-swap ? 2 : 0;
+                tint: root.immersed ? #ffffff : Shell.app-open || Shell.controls-open ? Theme.on-surface : Style.wp-ink;
+                tap => { if (Nx.nav-swap) { rotwrap.toggle-recents(); } else { rotwrap.go-back(); } }
             }
             NavKey {
                 fixed: root.land;
                 kind: 1;
-                tint: Shell.app-open || Shell.controls-open ? Theme.on-surface : Style.wp-ink;
+                tint: root.immersed ? #ffffff : Shell.app-open || Shell.controls-open ? Theme.on-surface : Style.wp-ink;
                 tap => {
                     Shell.controls-open = false;
                     // home: every sheet and popup over the home or an app goes too
@@ -649,13 +933,9 @@ export component AppWindow inherits Window {
             }
             NavKey {
                 fixed: root.land;
-                kind: 2;
-                tint: Shell.app-open || Shell.controls-open ? Theme.on-surface : Style.wp-ink;
-                tap => {
-                    Shell.controls-open = false;
-                    if (Shell.screen == ScreenId.switcher) { Shell.screen = ScreenId.home; }
-                    else { rotwrap.into-switcher(); }
-                }
+                kind: Nx.nav-swap ? 0 : 2;
+                tint: root.immersed ? #ffffff : Shell.app-open || Shell.controls-open ? Theme.on-surface : Style.wp-ink;
+                tap => { if (Nx.nav-swap) { rotwrap.go-back(); } else { rotwrap.toggle-recents(); } }
             }
         }
     }
@@ -669,66 +949,190 @@ export component AppWindow inherits Window {
         x: Wm.over-left ? 0px : root.width - root.side-w - self.width;
         y: (root.height - self.height) / 2;
     }
+    // How far each thing over the screen has come in: they leave as softly
+    property <bool> ctx-on: Wm.ctx-app != "";
+    property <float> ctx-t: self.ctx-on ? 1 : 0;
+    animate ctx-t { duration: rotwrap.ctx-on ? Theme.pop : Theme.pop-out; easing: rotwrap.ctx-on ? Theme.decel : Theme.ease; }
+    property <bool> multi-on: Wm.menu-open;
+    property <float> multi-t: self.multi-on ? 1 : 0;
+    animate multi-t { duration: rotwrap.multi-on ? Theme.pop : Theme.pop-out; easing: rotwrap.multi-on ? Theme.decel : Theme.ease; }
+    property <bool> lib-on: Wm.library-open;
+    property <float> lib-t: self.lib-on ? 1 : 0;
+    animate lib-t { duration: rotwrap.lib-on ? Theme.pop : Theme.pop-out; easing: rotwrap.lib-on ? Theme.decel : Theme.ease; }
+    property <bool> pick-on: Wm.picking > 0;
+    property <float> pick-t: self.pick-on ? 1 : 0;
+    animate pick-t { duration: rotwrap.pick-on ? Theme.pop : Theme.pop-out; easing: rotwrap.pick-on ? Theme.decel : Theme.ease; }
+    property <bool> hid-on: Nx.hidden-open;
+    property <float> hid-t: self.hid-on ? 1 : 0;
+    animate hid-t { duration: rotwrap.hid-on ? Theme.pop : Theme.pop-out; easing: rotwrap.hid-on ? Theme.decel : Theme.ease; }
+    // Lily leaves with the screen and with the lock
+    property <bool> lily-on: LilyG.open && root.awake && root.unlocked;
+    changed lily-on => { if (!self.lily-on) { LilyG.open = false; } }
+    property <float> lily-t: self.lily-on ? 1 : 0;
+    animate lily-t { duration: rotwrap.lily-on ? Theme.pop : Theme.pop-out; easing: rotwrap.lily-on ? Theme.decel : Theme.ease; }
+    // after an update, once: what is new
+    property <bool> news-on: Upd.news && root.awake && root.unlocked && !root.splashed;
+    property <float> news-t: self.news-on ? 1 : 0;
+    animate news-t { duration: rotwrap.news-on ? Theme.pop : Theme.pop-out; easing: rotwrap.news-on ? Theme.decel : Theme.ease; }
+    property <bool> cmd-on: Nx.cmd-open;
+    property <float> cmd-t: self.cmd-on ? 1 : 0;
+    animate cmd-t { duration: rotwrap.cmd-on ? Theme.pop : Theme.pop-out; easing: rotwrap.cmd-on ? Theme.decel : Theme.ease; }
+    property <bool> look-on: Nx.look-app != "";
+    property <float> look-t: self.look-on ? 1 : 0;
+    animate look-t { duration: rotwrap.look-on ? Theme.pop : Theme.pop-out; easing: rotwrap.look-on ? Theme.decel : Theme.ease; }
+    property <bool> sos-on: Nx.sos-open;
+    property <float> sos-t: self.sos-on ? 1 : 0;
+    animate sos-t { duration: rotwrap.sos-on ? Theme.pop : Theme.pop-out; easing: rotwrap.sos-on ? Theme.decel : Theme.ease; }
+    property <bool> qr-on: Shell.quick-reply-open;
+    property <float> qr-t: self.qr-on ? 1 : 0;
+    animate qr-t { duration: rotwrap.qr-on ? Theme.pop : Theme.pop-out; easing: rotwrap.qr-on ? Theme.decel : Theme.ease; }
+    property <bool> pw-on: Shell.power-menu;
+    property <float> pw-t: self.pw-on ? 1 : 0;
+    animate pw-t { duration: rotwrap.pw-on ? Theme.pop : Theme.pop-out; easing: rotwrap.pw-on ? Theme.decel : Theme.ease; }
+    property <bool> upd-on: Sys.update-dialog;
+    property <float> upd-t: self.upd-on ? 1 : 0;
+    animate upd-t { duration: rotwrap.upd-on ? Theme.pop : Theme.pop-out; easing: rotwrap.upd-on ? Theme.decel : Theme.ease; }
+    property <bool> chg-on: Shell.charge-anim;
+    property <float> chg-t: self.chg-on ? 1 : 0;
+    animate chg-t { duration: rotwrap.chg-on ? Theme.pop : Theme.pop-out; easing: rotwrap.chg-on ? Theme.decel : Theme.ease; }
+    // the browser's own pages and menus
+    property <bool> wt-on: WebG.tabs-open;
+    property <float> wt-t: self.wt-on ? 1 : 0;
+    animate wt-t { duration: rotwrap.wt-on ? Theme.pop : Theme.pop-out; easing: rotwrap.wt-on ? Theme.decel : Theme.ease; }
+    property <bool> wa-on: WebG.editing;
+    property <float> wa-t: self.wa-on ? 1 : 0;
+    animate wa-t { duration: rotwrap.wa-on ? Theme.pop : Theme.pop-out; easing: rotwrap.wa-on ? Theme.decel : Theme.ease; }
+    property <bool> wm-on: WebG.menu-open;
+    property <float> wm-t: self.wm-on ? 1 : 0;
+    animate wm-t { duration: rotwrap.wm-on ? Theme.pop : Theme.pop-out; easing: rotwrap.wm-on ? Theme.decel : Theme.ease; }
+    property <bool> wh-on: WebG.home-sheet;
+    property <float> wh-t: self.wh-on ? 1 : 0;
+    animate wh-t { duration: rotwrap.wh-on ? Theme.pop : Theme.pop-out; easing: rotwrap.wh-on ? Theme.decel : Theme.ease; }
     // the menu under the •••
     if Wm.menu-open: TouchArea { clicked => { Wm.menu-open = false; } }
-    if Wm.menu-open: MultiMenu {
-        x: rotwrap.area-x + (rotwrap.area-w - self.width) / 2; y: 30px;
+    if rotwrap.multi-t > 0.002: MultiMenu {
+        x: rotwrap.area-x + (rotwrap.area-w - self.width) / 2; y: 30px - (1 - rotwrap.multi-t) * 26px;
+        opacity: rotwrap.multi-t; cache-rendering-hint: rotwrap.multi-t < 0.999;
         sw: root.width; sh: root.height;
     }
-    if root.unlocked && Wm.library-open: AppLibrary { width: root.width; height: root.height; sw: root.width; sh: root.height; }
-    if root.unlocked && Wm.picking > 0: AppPicker { width: root.width; height: root.height; sw: root.width; sh: root.height; }
+    // The library is drawn once by itself, when the home has been still for a
+    // while, and then stays: its icons are ready pictures (drawing them all
+    // took 90 ms at the start of the first opening). For that one frame it
+    // stands past the screen's right edge, one see-through column on it
+    property <bool> lib-live: false;
+    changed lib-on => { if (self.lib-on) { self.lib-live = true; } }
+    property <bool> lib-warm: false;
+    Timer {
+        interval: 900ms;
+        running: !rotwrap.lib-live && rotwrap.calm;
+        triggered => { rotwrap.lib-live = true; rotwrap.lib-warm = true; }
+    }
+    Timer { interval: 80ms; running: rotwrap.lib-warm; triggered => { rotwrap.lib-warm = false; } }
+    if rotwrap.lib-live || rotwrap.lib-on: lbox := Rectangle {
+        width: root.width; height: root.height;
+        property <bool> seen: root.unlocked && rotwrap.lib-t > 0.002;
+        property <bool> aside: rotwrap.lib-warm && !self.seen;
+        x: self.aside ? root.width - 1px : 0px;
+        visible: self.seen || self.aside;
+        AppLibrary { shown: lbox.seen; rest: lbox.seen && (rotwrap.lib-t > 0.999 || !rotwrap.lib-on); opacity: lbox.aside ? 0.004 : rotwrap.lib-t; cache-rendering-hint: rotwrap.lib-t < 0.999; width: root.width; height: root.height; sw: root.width; sh: root.height; }
+    }
+    if root.unlocked && rotwrap.pick-t > 0.002: AppPicker { opacity: rotwrap.pick-t; cache-rendering-hint: rotwrap.pick-t < 0.999; width: root.width; height: root.height; sw: root.width; sh: root.height; }
     // the long-press menu of an app
     property <string> ctx-now: Wm.ctx-app;
     changed ctx-now => { if (self.ctx-now != "") { Wm.ctx-check(self.ctx-now); } }
     if Wm.ctx-app != "": TouchArea { clicked => { Wm.ctx-app = ""; } }
-    if Wm.ctx-app != "": AppMenu {
-        sw: root.width; sh: root.height;
-        pinned: Wm.ctx-pinned; removable: Wm.ctx-removable;
+    // it grows out of the icon held. The scale is on this element and the
+    // saved picture on the one inside, or it is drawn again every frame
+    if rotwrap.ctx-t > 0.002: Rectangle {
+        property <bool> under: Wm.ctx-y + 96px + self.height < root.height - 12px;
+        width: am.width; height: am.height;
         x: Math.max(12px, Math.min(root.width - self.width - 12px, Wm.ctx-x));
-        y: Wm.ctx-y + 96px + self.height < root.height - 12px ? Wm.ctx-y + 96px : Math.max(12px, Wm.ctx-y - self.height - 12px);
+        y: self.under ? Wm.ctx-y + 96px : Math.max(12px, Wm.ctx-y - self.height - 12px);
+        opacity: min(1, rotwrap.ctx-t * 1.4);
+        transform-scale: 0.7 + 0.3 * rotwrap.ctx-t;
+        transform-origin: { x: max(0px, min(self.width, Wm.ctx-x + 30px - self.x)), y: self.under ? 0px : self.height };
+        am := AppMenu {
+            sw: root.width; sh: root.height;
+            pinned: Wm.ctx-pinned; removable: Wm.ctx-removable;
+            cache-rendering-hint: rotwrap.ctx-t < 0.999;
+        }
+        if !rotwrap.ctx-on: TouchArea { }
     }
 
     // Control Center (top right) and Notification Center (top left): glass
     // panels over what is open, a tap outside or a swipe up closes them
-    if root.awake && (Shell.controls-open || Wm.notifs-open): Rectangle {
-        background: #00000033;
+    // here as long as the finger is down, also pushed all the way up: gone
+    // before the finger lets go, it would never hear of it
+    if root.awake && (rotwrap.cc-t > 0.002 || rotwrap.nc-t > 0.002 || rotwrap.pull-held): Rectangle {
+        // out of focus well before the panel is there: no icons between its own
+        property <float> t: min(1, max(rotwrap.cc-t * 2.2, rotwrap.nc-t * 1.6));
+        background: Wm.mode == 1 ? #000000.with-alpha(0.2 * self.t) : Style.amoled || Sys.no-wallpaper ? #000000.with-alpha(0.85 * self.t) : transparent;
+        // the wallpaper out of focus and its shade as one saved picture: one
+        // full screen for the GPU, not two
+        if Wm.mode == 0 && !Style.amoled && !Sys.no-wallpaper: Rectangle {
+            width: root.width; height: root.height;
+            opacity: parent.t; cache-rendering-hint: true;
+            Image { width: root.width; height: root.height; source: Style.wp-blur; image-fit: fill; }
+            Rectangle { background: #000000.with-alpha(Style.wp-light || !Theme.dark ? 0.56 : 0.32); }
+        }
         TouchArea {
-            clicked => { Shell.controls-open = false; Wm.notifs-open = false; }
-            moved => { if (self.pressed-y - self.mouse-y > 60px) { Shell.controls-open = false; Wm.notifs-open = false; } }
+            clicked => { if (!rotwrap.pulled) { Shell.controls-open = false; Wm.notifs-open = false; } }
+            pointer-event(ev) => {
+                if (ev.kind == PointerEventKind.down) { rotwrap.pull-begin(Shell.controls-open ? 1 : 2, 1, self.mouse-y); }
+                if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) { rotwrap.pull-end(); }
+            }
+            moved => { rotwrap.pull-move(self.mouse-y); }
         }
     }
-    cc := ControlCenter {
-        sw: root.width; sh: root.height;
-        x: root.width - root.side-w - self.width - 16px;
+    Rectangle {
+        width: ccp.width; height: ccp.height;
+        property <bool> seen: rotwrap.cc-t > 0.002 || (rotwrap.pull-held && rotwrap.pull-side == 1);
+        property <bool> aside: rotwrap.cc-warm && !self.seen;
+        x: self.aside ? root.width - 1px : root.width - root.side-w - self.width - 16px;
         property <length> open-y: Wm.mode == 1 ? root.height - 52px - self.height - 10px : 34px;
-        y: Shell.controls-open ? self.open-y : self.open-y - 24px;
-        opacity: Shell.controls-open ? 1 : 0;
-        animate y, opacity { duration: Theme.lite ? 0ms : 240ms; easing: Theme.decel; }
-        visible: root.awake && self.opacity > 0.01;
+        y: self.open-y - (1 - rotwrap.cc-t) * (Wm.mode == 1 ? -28px : 72px);
+        opacity: self.aside ? 0.004 : min(1, rotwrap.cc-t * 1.25);
+        visible: root.awake && (self.seen || self.aside);
+        transform-scale: 0.88 + 0.12 * rotwrap.cc-t;
+        transform-origin: { x: self.width, y: Wm.mode == 1 ? self.height : 0px };
+        ccp := ControlCenter {
+        sw: root.width; sh: root.height;
+        cache-rendering-hint: rotwrap.cc-t < 0.999 || !rotwrap.shade-still;
+        grab(y) => { rotwrap.pull-begin(1, 1, y); }
+        grab-move(y) => { rotwrap.pull-move(y); }
+        grab-end => { rotwrap.pull-end(); }
         quick-note => { Wm.quick-note(); }
         screenshot => { Wm.screenshot(); }
+        }
     }
-    NotifCenter {
+    // shown or not is said outside the saved picture (see the home)
+    Rectangle {
+    width: root.width; height: root.height;
+    visible: root.awake && (rotwrap.nc-t > 0.002 || (rotwrap.pull-held && rotwrap.pull-side == 2));
+    ncp := NotifCenter {
         sw: root.width; sh: root.height;
-        x: Wm.mode == 1 ? root.width - self.width - 16px : 16px;
+        // down from the top like a sheet; from the right side on the desktop
+        x: Wm.mode == 1 ? root.width - (self.width + 16px) * rotwrap.nc-t : 16px;
         property <length> open-y: Wm.mode == 1 ? 16px : 34px;
         height: root.height - (Wm.mode == 1 ? 52px + 32px : 34px + 24px + root.bottom-h);
-        y: Wm.notifs-open ? self.open-y : self.open-y - 24px;
-        opacity: Wm.notifs-open ? 1 : 0;
-        animate y, opacity { duration: Theme.lite ? 0ms : 240ms; easing: Theme.decel; }
-        visible: root.awake && self.opacity > 0.01;
+        y: self.open-y - (Wm.mode == 1 ? 0px : (1 - rotwrap.nc-t) * rotwrap.nc-way);
+        cache-rendering-hint: rotwrap.nc-t < 0.999 || !rotwrap.shade-still;
+        grab(y) => { rotwrap.pull-begin(2, 1, y); }
+        grab-move(y) => { rotwrap.pull-move(y); }
+        grab-end => { rotwrap.pull-end(); }
+    }
     }
 
     // Notifica a comparsa: scende dall'alto, tocca per aprire, scorri su per chiudere
     headsup := Rectangle {
         property <length> lift: 0px;
-        x: 8px; width: root.width - 16px; height: 80px;
+        width: min(root.width - 16px, 520px); x: (root.width - self.width) / 2; height: 80px;
         y: Shell.headsup-shown && Shell.screen != ScreenId.lock ? 8px - self.lift : -110px;
         transform-scale: Shell.headsup-shown ? 1 : 0.9;
         animate y { duration: self.lift > 0px ? 0ms : (Theme.lite ? 260ms : 380ms); easing: Theme.lite ? ease-out : spring(0.3); }
         animate transform-scale { duration: Theme.lite ? 0ms : 380ms; easing: spring(0.3); }
         visible: Shell.headsup-shown || self.y > -105px;
-        border-radius: 28px; background: Theme.container-high;
+        border-radius: 34px; background: Theme.container-high; border-width: 1px; border-color: Theme.rim;
         drop-shadow-blur: (Theme.lite || Theme.flat) ? 0px : 18px; drop-shadow-offset-y: 6px; drop-shadow-color: #00000050;
         Rectangle {
             x: 14px; width: 44px; height: 44px; border-radius: 22px; background: Theme.primary-container;
@@ -756,7 +1160,7 @@ export component AppWindow inherits Window {
         }
         if Math.mod(Shell.headsup.actions, 2) == 1: Rectangle {
             x: parent.width - 62px; y: 18px; width: 44px; height: 44px; border-radius: 22px;
-            background: hr.pressed ? Theme.secondary-container.darker(0.12) : Theme.secondary-container;
+            background: hr.pressed ? Theme.secondary-container.darker(0.12) : Theme.secondary-container; animate background { duration: hr.pressed ? 0ms : 240ms; easing: ease-out; }
             Icon { d: Icons.reply; size: 20px; tint: Theme.on-secondary-container; }
             hr := TouchArea { clicked => { Shell.quick-reply = Shell.headsup; Shell.headsup-shown = false; Shell.quick-reply-open = true; } }
         }
@@ -764,20 +1168,18 @@ export component AppWindow inherits Window {
 
     // Reply from a notification: the message and a field at the top, the
     // keyboard opens under it, nothing covers what you type
-    if Shell.quick-reply-open: Rectangle {
-        background: #000000.with-alpha(0.45);
+    if rotwrap.qr-t > 0.002: Rectangle {
+        background: #000000.with-alpha(0.45 * rotwrap.qr-t);
         TouchArea { clicked => { Shell.quick-reply-open = false; } }
     }
-    if Shell.quick-reply-open: Rectangle {
-        property <bool> shown: false;
-        init => { self.shown = true; qi.focus(); }
+    if rotwrap.qr-t > 0.002: Rectangle {
+        init => { qi.focus(); }
         width: min(root.width - 16px, 560px);
         x: (root.width - self.width) / 2;
-        y: self.shown ? 8px : -40px;
-        opacity: self.shown ? 1 : 0;
-        animate y, opacity { duration: Theme.lite ? 0ms : 320ms; easing: spring(0.3); }
+        y: 8px - (1 - rotwrap.qr-t) * 48px;
+        opacity: rotwrap.qr-t;
         height: qcol.preferred-height + 28px;
-        border-radius: 28px; background: Theme.container-high;
+        border-radius: 34px; background: Theme.container-high; border-width: 1px; border-color: Theme.rim;
         drop-shadow-blur: (Theme.lite || Theme.flat) ? 0px : 18px; drop-shadow-offset-y: 6px; drop-shadow-color: #00000050;
         TouchArea { }
         qcol := VerticalLayout {
@@ -790,7 +1192,7 @@ export component AppWindow inherits Window {
                 }
                 Text { text: Shell.quick-reply.app; vertical-alignment: center; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 600; overflow: elide; horizontal-stretch: 1; }
                 Rectangle {
-                    width: 40px; border-radius: 20px; background: qx.pressed ? Theme.container-highest : transparent;
+                    width: 40px; border-radius: 20px; background: qx.pressed ? Theme.container-highest : transparent; animate background { duration: qx.pressed ? 0ms : 240ms; easing: ease-out; }
                     Icon { d: Icons.close; size: 22px; tint: Theme.on-surface-variant; }
                     qx := TouchArea { clicked => { Shell.quick-reply-open = false; } }
                 }
@@ -807,7 +1209,7 @@ export component AppWindow inherits Window {
                     color: Theme.on-surface; font-family: Theme.body; font-size: 16px;
                     accepted => { if (self.text != "") { Shell.notif-reply(Shell.quick-reply.id, self.text); Shell.quick-reply-open = false; } }
                 }
-                if qi.text == "": Text { x: 18px; height: parent.height; vertical-alignment: center; text: @tr("Write an answer"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 16px; }
+                if qi.text == "": Text { x: 18px; height: parent.height; vertical-alignment: center; text: Plus.phrases.length > 0 ? @tr("Write, or pick one below") : @tr("Write an answer"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 16px; }
                 Rectangle {
                     x: parent.width - 46px; y: 4px; width: 42px; height: 42px; border-radius: 21px;
                     background: qi.text == "" ? Theme.container-high : (qs.pressed ? Theme.primary.darker(0.15) : Theme.primary);
@@ -816,25 +1218,89 @@ export component AppWindow inherits Window {
                     qs := TouchArea { clicked => { if (qi.text != "") { Shell.notif-reply(Shell.quick-reply.id, qi.text); Shell.quick-reply-open = false; } } }
                 }
             }
+            if Plus.phrases.length > 0: Flickable {
+                height: 38px; viewport-height: 38px; viewport-width: max(self.width, pr.preferred-width);
+                pr := HorizontalLayout {
+                    spacing: 8px; alignment: start;
+                    for p in Plus.phrases: Rectangle {
+                        width: pt.preferred-width + 28px; border-radius: 19px;
+                        background: pa.pressed ? Theme.secondary-container.darker(0.12) : Theme.secondary-container; animate background { duration: pa.pressed ? 0ms : 240ms; easing: ease-out; }
+                        pt := Text { x: 14px; height: parent.height; vertical-alignment: center; text: p; color: Theme.on-secondary-container; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+                        pa := TouchArea { clicked => { Shell.notif-reply(Shell.quick-reply.id, p); Shell.quick-reply-open = false; } }
+                    }
+                }
+            }
         }
     }
 
-    lock := LockScreen {
+    // with nothing to ask the whole lock screen goes up under the finger
+    property <bool> lock-moving: lock.y < -0.5px && lock.y > -root.height + 0.5px;
+    lock := Rectangle {
         width: root.width; height: root.height;
-        y: Shell.screen == ScreenId.lock ? 0px : -root.height;
-        animate y { duration: Shell.rotating ? 0ms : Theme.slow; easing: Theme.ease; }
-        visible: root.awake && self.y > -root.height + 0.5px;
+        y: Shell.screen == ScreenId.lock ? locks.slide : -root.height;
+        animate y { duration: Shell.rotating || locks.held ? 0ms : Theme.lite ? Theme.slow : 300ms; easing: cubic-bezier(0.2, 0.9, 0.1, 1.0); }
+        visible: root.awake && !root.splashed && self.y > -root.height + 0.5px;
+        // off its place it is a sheet of glass with round lower corners
+        property <float> off: Theme.lite ? 0 : min(1, -self.y / 90px);
+        property <length> round: 46px * self.off;
+        clip: self.off > 0;
+        border-bottom-left-radius: self.round; border-bottom-right-radius: self.round;
+        locks := LockScreen {
+            width: root.width; height: root.height;
+            cache-rendering-hint: rotwrap.lock-moving || rotwrap.chg-t > 0.002
+                || (self.open-way && (self.held || (rotwrap.lock-set && !Audio.active)));
+        }
     }
+
+    if root.awake && !root.splashed && !Theme.lite && (rotwrap.lock-moving || (locks.pull > 0.002 && Shell.screen == ScreenId.lock)): GlassEdge {
+        width: root.width;
+        y: (rotwrap.lock-moving ? root.height + lock.y : root.height) - 220px;
+        fx: locks.finger-x; r: lock.round; sheet: rotwrap.lock-moving;
+        t: rotwrap.lock-moving ? lock.off : locks.pull;
+    }
+
+    // emergency information: a small button on the lock screen
+    if root.awake && Shell.screen == ScreenId.lock && Nx.sos-text != "" && lock.y > -1px: Rectangle {
+        x: 20px; y: 36px; width: sost.preferred-width + 48px; height: 34px; border-radius: 17px;
+        background: #00000050;
+        Icon { x: 11px; d: Icons.info-f; size: 18px; tint: #ffffff; }
+        sost := Text { x: 35px; height: parent.height; vertical-alignment: center; text: @tr("Emergency info"); color: #ffffff; font-family: Theme.body; font-size: 13px; font-weight: 600; }
+        TouchArea { clicked => { Nx.sos-open = true; } }
+    }
+    if root.awake && rotwrap.sos-t > 0.002 && Shell.screen == ScreenId.lock: SosCard { opacity: rotwrap.sos-t; width: root.width; height: root.height; }
+
+    // command search and the look of an icon
+    if root.awake && root.unlocked && rotwrap.hid-t > 0.002: HiddenApps { opacity: rotwrap.hid-t; cache-rendering-hint: rotwrap.hid-t < 0.999; width: root.width; height: root.height; }
+    if root.awake && root.unlocked && rotwrap.cmd-t > 0.002: CommandSearch { opacity: rotwrap.cmd-t; cache-rendering-hint: rotwrap.cmd-t < 0.999;
+        width: root.width; height: root.height; sw: root.width; sh: root.height; kb: root.kb-h;
+    }
+    if rotwrap.lily-t > 0.002: LilyCard { t: rotwrap.lily-t; opacity: rotwrap.lily-t; cache-rendering-hint: rotwrap.lily-t < 0.999;
+        width: root.width; height: root.height; sw: root.width; sh: root.height; kb: root.kb-h;
+    }
+    if root.awake && root.unlocked && rotwrap.look-t > 0.002: LookSheet { opacity: rotwrap.look-t; cache-rendering-hint: rotwrap.look-t < 0.999; width: root.width; height: root.height - root.kb-h; }
+    if rotwrap.news-t > 0.002: NewsPage { width: root.width; height: root.height; opacity: rotwrap.news-t; cache-rendering-hint: rotwrap.news-t < 0.999; }
+    // leaving: a tap must not press a button of what is going away
+    if (rotwrap.hid-t > 0.002 && !rotwrap.hid-on) || (rotwrap.cmd-t > 0.002 && !rotwrap.cmd-on) || (rotwrap.lily-t > 0.002 && !rotwrap.lily-on) || (rotwrap.look-t > 0.002 && !rotwrap.look-on) || (rotwrap.qr-t > 0.002 && !rotwrap.qr-on): TouchArea { }
+    Copier { }
 
     // the NOXEN OS picker, over any app (the browser asks for it)
     PickSheet { width: root.width; height: root.height - root.kb-h; }
     ShareSheet { width: root.width; height: root.height; }
-    // screenshot: a short white flash over everything
+    // App lock: over everything but the keyboard and the alarms
+    LockAuth {
+        width: root.width; height: root.height;
+        shown <=> AppLockG.shown;
+        done(code) => { AppLockG.shown = false; AppLockG.done(); }
+    }
+    // screenshot: the picture itself, small, slides in at the corner
     Rectangle {
-        background: #ffffff;
-        opacity: Shell.shot-flash ? 0.7 : 0;
-        visible: self.opacity > 0.01;
-        animate opacity { duration: Shell.shot-flash ? 40ms : 260ms; }
+        width: 132px; height: 132px * max(1, Shell.shot-image.height) / max(1, Shell.shot-image.width);
+        x: Shell.shot-show ? 20px : -self.width - 8px; y: root.height - self.height - 44px - root.kb-h;
+        visible: self.x > -self.width;
+        animate x { duration: Shell.rotating ? 0ms : 260ms; easing: cubic-bezier(0.2, 0.9, 0.1, 1.0); }
+        border-radius: 14px; background: #ffffff;
+        Image { x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 8px; source: Shell.shot-image; image-fit: fill; }
+        TouchArea { clicked => { Shell.shot-show = false; } }
     }
 
 
@@ -864,10 +1330,31 @@ export component AppWindow inherits Window {
         }
     }
 
+    // what was just done, with Undo beside it
+    if Nx.undo-text != "" && root.unlocked: Rectangle {
+        property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999;
+        width: min(root.width - 48px, undo-t.preferred-width + 132px); height: 52px;
+        x: (root.width - self.width) / 2;
+        y: root.height - (Shell.app-open || Shell.screen != ScreenId.home ? 96px : 212px) - self.height;
+        border-radius: 26px; background: #1c2321f2; border-width: 1px; border-color: #ffffff14;
+        TouchArea { }
+        undo-t := Text {
+            x: Sys.rtl ? 112px : 20px; width: parent.width - 132px; height: parent.height;
+            text: Nx.undo-text; color: #f2f5f3; font-family: Theme.body; font-size: 14px; font-weight: 500;
+            vertical-alignment: center; overflow: elide;
+        }
+        Rectangle {
+            x: Sys.rtl ? 6px : parent.width - 102px; y: 6px; width: 96px; height: 40px; border-radius: 20px;
+            background: undo-ta.pressed ? #ffffff33 : #ffffff1f; animate background { duration: undo-ta.pressed ? 0ms : 240ms; easing: ease-out; }
+            Text { text: @tr("Undo"); color: #ffffff; font-family: Theme.body; font-size: 14px; font-weight: 700; }
+            undo-ta := TouchArea { clicked => { Nx.undo(); } }
+        }
+    }
+
     // Prima accensione: sopra a tutto
     if Setup.show: SetupScreen { width: root.width; height: root.height; }
     // the time zone list from Settings and the first start, over everything
-    if Clock.city-picking && Clock.city-mode == 2: CityPicker { width: root.width; height: root.height; }
+    if Clock.city-picking && Clock.city-mode == 2: CityPicker { property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999; width: root.width; height: root.height; }
 
     alarm := AlarmOverlay {
         width: root.width; height: root.height;
@@ -881,23 +1368,23 @@ export component AppWindow inherits Window {
         width: root.width; height: root.height;
         pointer-event(ev) => { if (ev.kind == PointerEventKind.down) { Shell.volume-hud = false; } }
     }
-    // Volume panel like Android 16: ring mode on top, ring and system
+    // Volume panel: ring mode on top, ring and system
     // sounds on the right, media on its left while something plays
     hud := Rectangle {
         property <float> level: Sys.volume;
         property <bool> two: Sys.media-active;
-        x: Shell.volume-hud ? root.width - self.width - 16px : root.width + 10px;
+        x: Nx.vol-left ? (Shell.volume-hud ? 16px : -self.width - 10px) : (Shell.volume-hud ? root.width - self.width - 16px : root.width + 10px);
         y: root.height * 0.2;
-        width: self.two ? 136px : 64px; height: 340px;
+        width: self.two ? 136px : 64px; height: 292px;
         animate x { duration: Shell.rotating ? 0ms : 360ms; easing: spring(0.3); }
-        visible: self.x < root.width;
+        visible: self.x < root.width && self.x > -self.width;
         // ring mode: ring, vibrate, silent (media keeps playing)
         Rectangle {
             x: parent.width - 64px; width: 64px;
-            y: 0; height: 64px; border-radius: 32px; background: Theme.container-high;
+            y: 0; height: 64px; border-radius: 32px; background: Theme.container-high; border-width: 1px; border-color: Theme.rim;
             drop-shadow-blur: (Theme.lite || Theme.flat) ? 0px : 12px; drop-shadow-color: #00000040;
             Rectangle {
-                width: 48px; height: 48px; border-radius: rt.pressed ? 14px : 24px;
+                width: 48px; height: 48px; border-radius: 24px; opacity: rt.pressed ? 0.55 : 1; animate opacity { duration: rt.pressed ? 60ms : 260ms; easing: ease-out; }
                 background: Sys.ringer == 2 ? Theme.container-highest : Theme.primary;
                 animate background { duration: Theme.fast; }
                 animate border-radius { duration: 320ms; easing: spring(0.3); }
@@ -908,17 +1395,16 @@ export component AppWindow inherits Window {
         // media
         if hud.two: Rectangle {
             x: 0; width: 64px;
-            y: 72px; height: 268px; border-radius: 32px; background: Theme.container-high;
+            y: 72px; height: 220px; border-radius: 32px; background: #3a3a3ee6;
             drop-shadow-blur: (Theme.lite || Theme.flat) ? 0px : 12px; drop-shadow-color: #00000040;
             Rectangle {
-                x: 8px; y: 8px; width: 48px; height: parent.height - 64px; border-radius: 24px; background: Theme.secondary-container; clip: true;
+                border-radius: 32px; background: transparent; clip: true; border-width: 1px; border-color: Theme.rim;
                 Rectangle {
                     y: parent.height - self.height;
                     height: max(48px, parent.height * Sys.media-volume);
-                    border-radius: 24px;
-                    background: Theme.tertiary;
+                    background: #ffffff;
                     animate height { duration: mta.pressed ? 0ms : 140ms; }
-                    Icon { y: parent.height - 36px; d: Sys.media-volume < 0.01 ? Icons.mute-f : Icons.music-f; size: 22px; tint: Theme.on-tertiary; }
+                    Icon { y: parent.height - 36px; d: Sys.media-volume < 0.01 ? Icons.mute-f : Icons.music-f; size: 24px; tint: #8e8e93; }
                 }
                 mta := TouchArea {
                     moved => {
@@ -928,22 +1414,20 @@ export component AppWindow inherits Window {
                     }
                 }
             }
-            Icon { y: parent.height - 44px; d: Icons.music; size: 22px; tint: Theme.on-surface-variant; }
         }
         // ring and system sounds
         Rectangle {
             x: parent.width - 64px; width: 64px;
-            y: 72px; height: 268px; border-radius: 32px; background: Theme.container-high;
+            y: 72px; height: 220px; border-radius: 32px; background: #3a3a3ee6;
             drop-shadow-blur: (Theme.lite || Theme.flat) ? 0px : 12px; drop-shadow-color: #00000040;
             Rectangle {
-                x: 8px; y: 8px; width: 48px; height: parent.height - 64px; border-radius: 24px; background: Theme.secondary-container; clip: true;
+                border-radius: 32px; background: transparent; clip: true; border-width: 1px; border-color: Theme.rim;
                 Rectangle {
                     y: parent.height - self.height;
                     height: max(48px, parent.height * (Sys.ringer == 0 ? hud.level : 0));
-                    border-radius: 24px;
-                    background: Sys.ringer == 2 ? Theme.outline : Theme.primary;
+                    background: #ffffff;
                     animate height { duration: rta.pressed ? 0ms : 140ms; }
-                    Icon { y: parent.height - 36px; d: Sys.ringer != 0 || hud.level < 0.01 ? Icons.bell-off-f : Icons.bell-f; size: 22px; tint: Theme.on-primary; }
+                    Icon { y: parent.height - 36px; d: Sys.ringer != 0 || hud.level < 0.01 ? Icons.bell-off-f : Icons.bell-f; size: 24px; tint: #8e8e93; }
                 }
                 rta := TouchArea {
                     moved => {
@@ -953,7 +1437,6 @@ export component AppWindow inherits Window {
                     }
                 }
             }
-            Icon { y: parent.height - 44px; d: Icons.tune; size: 22px; tint: Theme.on-surface-variant; }
         }
     }
 
@@ -976,19 +1459,65 @@ export component AppWindow inherits Window {
     property <string> app-now: Shell.app-id;
     property <ScreenId> screen-now: Shell.screen;
     property <bool> off-now: Shell.screen-off;
-    changed app-open-now => { kb-sink.focus(); }
-    changed app-now => { kb-sink.focus(); }
-    changed screen-now => { kb-sink.focus(); }
-    changed off-now => { kb-sink.focus(); }
+    changed app-open-now => { kb-sink.focus(); Plus.front-changed(); }
+    changed app-now => { kb-sink.focus(); Plus.front-changed(); }
+    changed screen-now => { kb-sink.focus(); Plus.lock-changed(); }
+    changed off-now => { kb-sink.focus(); Plus.front-changed(); if (Shell.screen-off && Plus.frame-on) { Plus.frame-close(); } }
+    property <bool> kb-now: root.kb-open;
+    changed kb-now => { if (root.kb-open) { kb.place(true); } else { Kbd.closed(); } }
     kb := Keyboard {
         // the check key closes it for outside apps too (GTK keeps its field
         // focused and never says so)
         done => { kb-sink.focus(); Shell.wl-kb = false; }
         compact: root.width > root.height && root.height < 500px;
-        width: root.width;
-        y: root.kb-open ? root.height - self.height : root.height;
+        width: root.kb-small ? 500px : root.width;
+        x: !root.kb-small ? 0px : Kbd.small == 2 ? 18px : root.width - self.width - 18px;
+        border-radius: root.kb-small ? 26px : 0px;
+        border-width: root.kb-small ? 1px : 0px; border-color: Theme.rim;
+        changed x => { Kbd.kx = self.x; self.place(false); }
+        changed width => { Kbd.kw = self.width; self.place(false); }
+        changed height => { Kbd.kh = self.height; self.place(false); }
+        public function place(new: bool) {
+            if (root.kb-open) { Kbd.placed(self.x, root.height - self.height - (root.kb-small ? 22px : 0px), self.width, self.height, new); }
+        }
+        y: root.kb-open ? root.height - self.height - (root.kb-small ? 22px : 0px) : root.height;
         animate y { duration: Shell.rotating ? 0ms : Theme.fast; easing: Theme.ease; }
         visible: self.y < root.height - 0.5px;
+    }
+    // The home bar under the keys: swiping up goes home, or to the recent
+    // apps, while typing too. On letting go: the keyboard leaves first
+    if root.unlocked && Wm.mode == 0 && root.kb-open && !root.kb-small && !Sys.nav-buttons && !Sys.nav-none && root.height >= 500px: kbar := Rectangle {
+        y: root.height - self.height; height: 24px;
+        property <length> d: kbt.pressed ? max(0px, kbt.pressed-y - kbt.mouse-y) : 0px;
+        Rectangle {
+            y: parent.height - 10px - min(8px, kbar.d * 0.1); width: 108px; height: 5px; border-radius: 2.5px;
+            background: Theme.on-surface.with-alpha(0.6);
+        }
+        kbt := TouchArea {
+            property <duration> t0;
+            pointer-event(ev) => {
+                if (ev.kind == PointerEventKind.down) { self.t0 = animation-tick(); }
+                if (ev.kind == PointerEventKind.up) {
+                    let up = self.pressed-y - self.mouse-y;
+                    let fast = animation-tick() - self.t0 < 250ms;
+                    if (abs(up) < 10px && fast && abs(self.mouse-x - self.width / 2) < 90px) { LilyG.tapped(); }
+                    if (up > 40px || (fast && up > 14px)) {
+                        kb-sink.focus();
+                        Shell.wl-kb = false;
+                        Shell.controls-open = false;
+                        if (up > min(170px, root.height * 0.3) && !fast) {
+                            rotwrap.into-switcher();
+                        } else {
+                            AppOpts.open = false; Shell.widget-picker = false; Sys.hero-sheet = false; Sys.w-style-sheet = false; Shell.folder-open = false; WebG.home-sheet = false; if (Pick.open) { Pick.cancel(); } WebG.menu-open = false; WebG.tabs-open = false; WebG.editing = false; Shell.volume-hud = false;
+                            Shell.close-app();
+                            Shell.searching = false;
+                            Shell.edit-mode = false;
+                            Shell.screen = ScreenId.home;
+                        }
+                    }
+                }
+            }
+        }
     }
 
     if Sys.show-fps: Rectangle {
@@ -1002,31 +1531,40 @@ export component AppWindow inherits Window {
         background: #000000.with-alpha((1 - max(0.08, Sys.brightness)) * 0.9);
     }
 
-    // Power menu: three big Expressive pills over a dimmed screen
-    if Shell.power-menu: Rectangle {
-        background: #000000b0;
+    // Power menu: round buttons in a row on a frosted screen
+    if rotwrap.pw-t > 0.002: Rectangle {
+        background: Style.amoled || Sys.no-wallpaper ? #000000.with-alpha(0.9 * rotwrap.pw-t) : transparent;
+        if !Style.amoled && !Sys.no-wallpaper: Image { width: root.width; height: root.height; source: Style.wp-blur; image-fit: fill; opacity: rotwrap.pw-t; }
+        if !Style.amoled && !Sys.no-wallpaper: Rectangle { background: #000000.with-alpha(0.4 * rotwrap.pw-t); }
         TouchArea { clicked => { Shell.power-menu = false; } }
-        VerticalLayout {
-            x: 28px; width: root.width - 56px;
-            y: (root.height - self.preferred-height) / 2;
-            spacing: 14px;
+        HorizontalLayout {
+            x: 0; width: root.width; y: (root.height - 130px) / 2 + (1 - rotwrap.pw-t) * 40px; height: 130px;
+            opacity: rotwrap.pw-t;
+            alignment: center; spacing: min(34px, root.width * 0.03);
             for item in [
                 { id: "off", label: @tr("Power off"), icon: Icons.power-f },
                 { id: "reboot", label: @tr("Restart"), icon: Icons.restart-f },
+                { id: "shell", label: @tr("Restart the interface"), icon: Icons.refresh-f },
                 { id: "lock", label: @tr("Lock"), icon: Icons.lock-f },
             ]: Rectangle {
-                height: 76px;
-                border-radius: 38px;
-                background: pta.pressed ? Theme.primary : (item.id == "off" ? Theme.primary-container : Theme.container-high);
-                Icon { x: 26px; d: item.icon; size: 28px; tint: pta.pressed ? Theme.on-primary : (item.id == "off" ? Theme.on-primary-container : Theme.on-surface); }
+                width: 112px;
+                accessible-role: button; accessible-label: item.label;
+                Rectangle {
+                    y: 0; width: 84px; height: 84px; border-radius: 42px;
+                    background: item.id == "off" ? #ff3b30 : #ffffff2b;
+                    border-width: 1px; border-color: @linear-gradient(150deg, #ffffff8c 0%, #ffffff26 35%, #ffffff12 65%, #ffffff59 100%);
+                    transform-scale: pta.pressed ? 0.92 : 1;
+                    animate transform-scale { duration: 160ms; easing: Theme.ease; }
+                    Icon { d: item.icon; size: 36px; tint: #ffffff; }
+                }
                 Text {
-                    x: 74px; text: item.label;
-                    color: pta.pressed ? Theme.on-primary : (item.id == "off" ? Theme.on-primary-container : Theme.on-surface);
-                    font-family: Theme.display; font-size: 22px; font-weight: 500; vertical-alignment: center;
+                    y: 94px; width: parent.width; height: 36px; text: item.label; horizontal-alignment: center; vertical-alignment: top; wrap: word-wrap;
+                    color: #ffffff; font-family: Theme.body; font-size: 14px; font-weight: 600;
                 }
                 pta := TouchArea { clicked => { Shell.power-menu = false; Shell.power-action(item.id); } }
             }
         }
+        if !rotwrap.pw-on: TouchArea { }
     }
 
     // Shutting down or restarting: the screen goes dark, the wheel turns
@@ -1041,26 +1579,27 @@ export component AppWindow inherits Window {
         Text {
             y: parent.height / 2 + 22px; width: parent.width; horizontal-alignment: center;
             text: Shell.powering == "reboot" ? @tr("Restarting") : @tr("Powering off");
-            color: #e8efec; font-family: Theme.display; font-size: 22px; font-weight: 500;
+            color: #e8efec; font-family: Theme.display; font-size: 22px; font-weight: 700;
         }
     }
 
     // Update installed: restart to finish
-    if Sys.update-dialog: Rectangle {
+    if rotwrap.upd-t > 0.002: Rectangle {
+        opacity: rotwrap.upd-t;
         background: #000000a0;
         TouchArea { }
         Rectangle {
-            x: 24px; width: root.width - 48px; height: 300px; y: (root.height - self.height) / 2;
+            width: min(root.width - 48px, 420px); x: (root.width - self.width) / 2; height: 300px; y: (root.height - self.height) / 2;
             border-radius: 32px; background: Theme.surface;
             Path {
                 x: (parent.width - 72px) / 2; y: 28px; width: 72px; height: 72px;
-                commands: Shapes.cookie; viewbox-width: 100; viewbox-height: 100; fill: Theme.primary-container;
+                commands: Shapes.circle; viewbox-width: 100; viewbox-height: 100; fill: Theme.primary-container;
             }
             Icon { x: (parent.width - 36px) / 2; y: 46px; d: Icons.restart-f; size: 36px; tint: Theme.on-primary-container; }
             Text {
                 y: 118px; width: parent.width; horizontal-alignment: center;
                 text: @tr("NOXEN OS ") + Sys.update-version + @tr(" is ready");
-                color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 500;
+                color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 700;
             }
             Text {
                 x: 28px; y: 156px; width: parent.width - 56px; horizontal-alignment: center; wrap: word-wrap;
@@ -1073,27 +1612,49 @@ export component AppWindow inherits Window {
                 PillButton { label: @tr("Restart now"); icon: Icons.restart-f; solid: true; clicked => { Sys.update-dialog = false; Sys.reboot-now(); } }
             }
         }
+        if !rotwrap.upd-on: TouchArea { }
     }
 
     // Charger plugged in: Expressive pulse with the bolt, about two seconds
-    if Shell.charge-anim: Rectangle {
-        background: #000000e6;
+    if rotwrap.chg-t > 0.002: Rectangle {
+        // no opacity on the whole of it: that is a second full screen to
+        // blend in every frame. The disc is a saved picture that only turns
+        background: #000000.with-alpha(0.9 * rotwrap.chg-t);
         property <bool> grown: false;
         Timer { interval: 30ms; running: !parent.grown; triggered => { parent.grown = true; } }
-        Path {
-            width: 200px; height: 200px;
-            commands: Shapes.cookie; viewbox-width: 100; viewbox-height: 100;
-            fill: Theme.primary-container;
-            transform-scale: parent.grown ? 1 : 0.2;
-            transform-rotation: parent.grown ? 30deg : 0deg;
+        Timer { interval: 150ms; running: rotwrap.chg-on; triggered => { Shell.read-tilt(); } }
+        // the charge as water in a glass ball: it rises to the level of now,
+        // rolls once, and stays level however the tablet leans
+        ball := Rectangle {
+            width: 220px; height: 220px; border-radius: 110px; clip: true; opacity: rotwrap.chg-t;
+            background: #ffffff14; border-width: 2px; border-color: #ffffff40;
+            transform-scale: parent.grown ? 1 : 0.4;
             animate transform-scale { duration: 700ms; easing: spring(0.35); }
-            animate transform-rotation { duration: 1800ms; easing: Theme.decel; }
+            property <float> level: parent.grown ? max(0.08, min(0.94, (Sys.has-battery ? Sys.battery : 50) / 100)) : 0;
+            animate level { duration: 1100ms; easing: Theme.decel; }
+            property <float> roll: parent.grown ? 1 : 0;
+            animate roll { duration: 2200ms; easing: ease-out; }
+            property <float> lean: Shell.tilt;
+            animate lean { duration: 260ms; easing: ease-out; }
+            Rectangle {
+                width: 440px; height: 440px; x: -110px; y: -110px;
+                transform-rotation: -ball.lean * 1deg;
+                for w in [{ c: #1f9d47, s: 0.0, h: 6px }, { c: #30d158, s: 0.5, h: 0px }]: Path {
+                    // two waves long, moved by one while it settles
+                    x: -440px * (1 - ball.roll) - 220px * w.s; width: 1320px; height: 440px;
+                    y: 330px - 220px * ball.level - w.h;
+                    viewbox-width: 1320; viewbox-height: 440;
+                    fill: w.c;
+                    commands: "M 0 0 Q 110 -16 220 0 T 440 0 T 660 0 T 880 0 T 1100 0 T 1320 0 L 1320 440 L 0 440 Z";
+                }
+            }
         }
-        Icon { d: Icons.bolt-f; size: 72px; tint: Theme.on-primary-container; }
+        Icon { d: Icons.bolt-f; size: 72px; tint: #ffffff; opacity: rotwrap.chg-t; }
         Text {
+            opacity: rotwrap.chg-t;
             y: parent.height / 2 + 130px; width: parent.width;
             text: Sys.has-battery ? @tr("Charging · ") + Sys.battery + "%" : @tr("Charging");
-            color: white; font-family: Theme.display; font-size: 24px; font-weight: 500; horizontal-alignment: center;
+            color: white; font-family: Theme.display; font-size: 24px; font-weight: 700; horizontal-alignment: center;
         }
         TouchArea { }
     }
@@ -1104,10 +1665,25 @@ export component AppWindow inherits Window {
         x: (root.width - self.width) / 2; y: 6px;
     }
 
+    // the light on the glass moves with the tablet (Settings > Themes)
+    Timer {
+        interval: 320ms;
+        running: Nx.tilt-light && root.awake && root.unlocked && !Shell.app-open && Shell.screen == ScreenId.home;
+        triggered => { Shell.read-tilt(); }
+    }
+    PlusLayer { width: root.width; height: root.height; kb: root.kb-h; awake: root.awake; }
+    if (Files.afloat || Floats.text != "" || Floats.filming != "") && Shell.screen != ScreenId.lock: FloatLayer { width: root.width; height: root.height; }
+    if Pad.on || Pad.places-on: PadLayer { width: root.width; height: root.height; kb: root.kb-h; }
+
     // Screen off: everything black, swallows touches until the power key is pressed again
-    if Shell.screen-off: Rectangle {
+    // The power key darkens it softly first, and it comes back the same way
+    Rectangle {
+        property <bool> dark: Shell.screen-off || Shell.screen-fade;
         background: black;
-        TouchArea { }
+        opacity: self.dark ? 1 : 0;
+        animate opacity { duration: Theme.lite || Shell.screen-off ? 0ms : Shell.screen-fade ? 170ms : 320ms; easing: Theme.ease; }
+        visible: self.opacity > 0.002;
+        if Shell.screen-off || Shell.screen-fade: TouchArea { }
     }
 
     // Boot animation on top of everything, removes itself when done
@@ -1117,12 +1693,16 @@ export component AppWindow inherits Window {
     if Shell.show-splash: BootSplash { width: root.width; height: root.height; }
     // Night Light: an amber layer over everything, touches go through
     if Sys.night-alpha > 0.001 && !Shell.capturing: Rectangle {
-        background: #ffa64d.with-alpha(Sys.night-alpha);
+        background: Sys.night-tint.with-alpha(Sys.night-alpha);
         animate background { duration: 1200ms; easing: Theme.ease; }
     }
     // Extra dim: darker than the lowest brightness, touches go through
     if Sys.dim-alpha > 0.001 && !Shell.capturing: Rectangle {
         background: #000000.with-alpha(Sys.dim-alpha);
+    }
+    if root.awake && Nx.edge-light: EdgeLight {
+        width: root.width; height: root.height;
+        on: Shell.headsup-shown;
     }
     // Rounded screen corners: four black quarter rounds over everything
     // (touches go through), like a newer tablet's screen
@@ -1131,6 +1711,18 @@ export component AppWindow inherits Window {
         Path { x: root.width - Wm.corners; y: 0; width: Wm.corners; height: Wm.corners; viewbox-width: 1; viewbox-height: 1; fill: black; commands: "M 1 0 L 0 0 A 1 1 0 0 1 1 1 Z"; }
         Path { x: 0; y: root.height - Wm.corners; width: Wm.corners; height: Wm.corners; viewbox-width: 1; viewbox-height: 1; fill: black; commands: "M 0 1 L 0 0 A 1 1 0 0 0 1 1 Z"; }
         Path { x: root.width - Wm.corners; y: root.height - Wm.corners; width: Wm.corners; height: Wm.corners; viewbox-width: 1; viewbox-height: 1; fill: black; commands: "M 1 1 L 0 1 A 1 1 0 0 0 1 0 Z"; }
+    }
+    }
+    if Nx.reach && root.unlocked && root.awake: TouchArea {
+        x: 0; y: 0; width: root.width; height: floor(root.height * 0.38 / 1px) * 1px;
+        clicked => { Nx.reach = false; }
+    }
+    // the screen before the turn, over the new one: it turns along and fades
+    if Shell.rotating && Shell.rot-old.width > 0: Image {
+        width: root.width; height: root.height;
+        source: Shell.rot-old; image-fit: fill;
+        opacity: Shell.rot-under ? 1 : 0;
+        animate opacity { duration: Shell.rot-snap ? 0ms : 260ms; easing: ease-in-out; }
     }
     }
     }

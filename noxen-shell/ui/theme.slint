@@ -1,3 +1,6 @@
+import "../fonts/Inter-Regular.ttf";
+import "../fonts/Inter-Medium.ttf";
+import "../fonts/Inter-SemiBold.ttf";
 import "../fonts/GoogleSansFlex-Regular.ttf";
 import "../fonts/GoogleSansFlex-Medium.ttf";
 import "../fonts/GoogleSansFlex-SemiBold.ttf";
@@ -57,9 +60,9 @@ export global Theme {
     out property <color> state-hover: self.dark ? #ffffff14 : #00000012;
 
     // NOXEN themes: the interface font, the lock screen clock, the wallpaper
-    in-out property <string> body: "Google Sans Flex";
-    in-out property <string> display: "Google Sans Rounded";
-    in-out property <string> clock-font: "Google Sans Rounded";
+    in-out property <string> body: "Inter";
+    in-out property <string> display: "Inter";
+    in-out property <string> clock-font: "Inter";
     in-out property <int> clock-weight: 500;
     // 0 wallpaper ink, 1 accent, 2 silver, 3 indigo
     in-out property <int> clock-tint: 0;
@@ -68,15 +71,22 @@ export global Theme {
     in-out property <bool> depth: true;
     in-out property <float> wp-dim: 0;
 
+    // Glass: the light that runs along its edge (bright at two corners), and
+    // the faint lift of a control that sits on it
+    out property <brush> rim: self.dark ? @linear-gradient(self.light, #ffffff7a 0%, #ffffff1c 30%, #ffffff0f 65%, #ffffff48 100%) : @linear-gradient(self.light, #ffffff 0%, #ffffff66 35%, #ffffff40 65%, #ffffffe0 100%);
+    // where that light comes from: moves in steps with the tablet
+    in-out property <angle> light: 150deg;
+    out property <color> lift: self.dark ? #ffffff1c : #ffffff8c;
+
     // Forme
     out property <length> r-xs: 4px;
     out property <length> r-sm: 8px;
-    out property <length> r-md: 12px;
+    out property <length> r-md: 14px;
     out property <length> r-lg: 16px;
-    out property <length> r-lgi: 20px;
-    out property <length> r-xl: 28px;
-    out property <length> r-xli: 32px;
-    out property <length> r-xxl: 48px;
+    out property <length> r-lgi: 18px;
+    out property <length> r-xl: 26px;
+    out property <length> r-xli: 30px;
+    out property <length> r-xxl: 34px;
 
     // Movimento: curva enfatizzata e molle veloci
     out property <easing> ease: cubic-bezier(0.2, 0, 0, 1);
@@ -84,16 +94,39 @@ export global Theme {
     out property <easing> accel: cubic-bezier(0.3, 0, 0.8, 0.15);
     // a soft overshoot, like a spring settling (presses, sheets)
     out property <easing> spring: cubic-bezier(0.34, 1.3, 0.64, 1);
-    // Lite: software rendering on one core (Lumia). Big transitions become
+    // Lite: software rendering on one core. Big transitions become
     // instant and shadows flat, so every touch answers in one frame
     in property <bool> lite: false;
-    // No blurred shadows: femtovg blurs them in extra passes every frame, too slow on the Adreno 305
+    // the theme engine (src/core/themes.rs): the glass's colour, what is lit
+    // in Control Center, how round the cards are, how widgets (0 their own
+    // colours, 1 glass, 2 solid, 3 clear) and the Dock (0 glass, 1 solid,
+    // 2 none) look
+    in-out property <color> glass: #1d1d22;
+    in-out property <color> hero: #0a84ff;
+    in-out property <float> round: 1;
+    in-out property <int> widget-look: 0;
+    in-out property <int> dock-look: 0;
+    // No blurred shadows: femtovg blurs them in extra passes every frame, too slow
     in-out property <bool> flat: false;
     // Lite (phone, software drawing): shorter animations, never none
     // Calm motion (Settings > Themes): short, quiet transitions
     in-out property <bool> calm: false;
-    out property <duration> slow: self.calm ? 140ms : self.lite ? 240ms : 220ms;
-    out property <duration> fast: self.calm ? 80ms : self.lite ? 120ms : 120ms;
+    // Animation speed (Settings > Themes): 0.65 fast, 1 normal, 1.5 slow
+    in-out property <float> pace: 1;
+    // how an app's window grows and goes back (the motion lab)
+    in-out property <duration> open-in: 400ms;
+    in-out property <duration> open-out: 360ms;
+    // how far a small button is felt around its edges
+    in-out property <length> touch-pad: 0px;
+    out property <duration> slow: (self.calm ? 140ms : self.lite ? 240ms : 220ms) * self.pace;
+    out property <duration> fast: (self.calm ? 80ms : self.lite ? 120ms : 120ms) * self.pace;
     // NOXEN motion tokens: 120-220 ms (release spec), never slower
-    out property <duration> spatial: self.calm ? 160ms : 220ms;
+    out property <duration> spatial: (self.calm ? 160ms : 220ms) * self.pace;
+    // what opens over the screen (menus, sheets, panels) and how it leaves
+    out property <duration> pop: self.lite ? 0ms : (self.calm ? 160ms : 300ms) * self.pace;
+    out property <duration> pop-out: self.lite ? 0ms : (self.calm ? 110ms : 190ms) * self.pace;
+    // status bar: the clock on the right, and the battery's look
+    // (0 a bar, 1 the number inside it, 2 the number alone)
+    in-out property <bool> clock-right: false;
+    in-out property <int> bat-style: 0;
 }

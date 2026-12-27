@@ -1,0 +1,40 @@
+#!/bin/sh
+# What the graphics of the SM-T585 really do, read only: nothing is written or
+# changed. As root: sh gpu-check. The times need someone using the tablet:
+# scroll and open apps during the ten seconds it waits.
+G=/sys/class/devfreq/11400000.gpu
+r() { cat "$1" 2>/dev/null || echo "?"; }
+line() { printf '%-34s %s\n' "$1" "$2"; }
+
+echo "== Clocks and power"
+line "GPU now / floor / top (MHz)" "$(($(r $G/cur_freq) / 1000000)) / $(($(r $G/min_freq) / 1000000)) / $(($(r $G/max_freq) / 1000000))"
+line "Steps" "$(r $G/available_frequencies)"
+line "Power kept after a frame (ms)" "$(r $G/device/power/autosuspend_delay_ms)"
+line "Speed mode" "$(r /var/lib/noxen/speed-mode)"
+line "Battery (tenths of a degree)" "$(cat /sys/class/power_supply/*battery*/temp 2>/dev/null | head -1)"
+# the memory clock the bootloader left: nothing in the kernel scales it
+line "Memory clocks" "$(grep -iE 'mif|dphy|bus3' /sys/kernel/debug/clk/clk_summary 2>/dev/null | awk '{printf "%s=%s ", $1, $5}')"
+
+echo "== Kernel driver"
+line "Large pages" "$(r /sys/module/panfrost/parameters/transparent_hugepage) $(dmesg | grep -c 'Using Transparent Hugepage')"
+dmesg | grep -iE 'panfrost|gpu fault|kernel page tables' | tail -8
+
+echo "== Mesa"
+apk info -v 2>/dev/null | grep -E '^mesa-[0-9]|^mesa-dri'
+
+echo "== Who draws with the GPU"
+for f in /proc/[0-9]*/fd/*; do
+	case "$(readlink "$f" 2>/dev/null)" in /dev/dri/renderD*) p=${f#/proc/}; echo "${p%%/*}" ;; esac
+done | sort -un | while read -r p; do line "$p" "$(tr '\0' ' ' < /proc/$p/cmdline | cut -c1-70)"; done
+P=$(pgrep -f /usr/bin/noxen-shell | head -1)
+tr '\0' '\n' < "/proc/$P/environ" 2>/dev/null | grep -E 'PAN_|DMABUF|mesa_|SLINT_BACKEND'
+echo "-- priorities (needs debugfs)"
+cat /sys/kernel/debug/dri/*/sched_ctxs 2>/dev/null | head -30
+
+echo "== Ten seconds of use: how busy the GPU and the processor were"
+t0=$(r $G/device/power/runtime_active_time); c0=$(head -1 /proc/stat)
+sleep 10
+t1=$(r $G/device/power/runtime_active_time); c1=$(head -1 /proc/stat)
+line "GPU powered (%)" "$(((t1 - t0) / 100))"
+echo "$c0
+$c1" | awk '{for(i=2;i<=9;i++)s+=$i; id=$5+$6; if(NR==1){a=s;b=id}else printf "%-34s %d\n","Processor busy (%)",100-100*(id-b)/(s-a); s=0}'

@@ -18,19 +18,25 @@ use std::cell::RefCell;
 
 /// (name, [surface, low, container, high, highest, text, text2, line] at
 /// night, the same by day)
-pub const THEMES: [(&str, [u32; 8], [u32; 8]); 5] = [
+pub const THEMES: [(&str, [u32; 8], [u32; 8]); 10] = [
+    // black and grey cards at night, light grey and white cards by day
+    ("System", [0x000000, 0x131315, 0x18181a, 0x1c1c1e, 0x2c2c2e, 0xffffff, 0x98989f, 0x38383a], [0xf2f2f7, 0xf7f7fa, 0xffffff, 0xffffff, 0xe5e5ea, 0x000000, 0x6c6c70, 0xc6c6c8]),
     ("NOXEN Obsidian", [0x08090d, 0x0e1016, 0x11131a, 0x1b1e28, 0x252938, 0xe5e7eb, 0x9298a8, 0x303442], [0xf3f4f7, 0xf8f9fb, 0xffffff, 0xffffff, 0xe5e7eb, 0x0b0c10, 0x5b6070, 0xd3d6de]),
-    ("Midnight", [0x000000, 0x111113, 0x161618, 0x1c1c1e, 0x2c2c2e, 0xffffff, 0x9a9aa1, 0x38383a], [0xf2f2f7, 0xf7f7fa, 0xffffff, 0xffffff, 0xe5e5ea, 0x000000, 0x6c6c70, 0xc6c6c8]),
     ("Indigo Depth", [0x0a0c1d, 0x10132b, 0x141836, 0x1b2047, 0x262c5c, 0xe8e9ff, 0xa3a7d6, 0x2f3566], [0xeef0ff, 0xf5f6ff, 0xffffff, 0xffffff, 0xe0e3fb, 0x10132b, 0x565c8a, 0xcfd3f2]),
     ("Graphite", [0x121212, 0x171717, 0x1c1c1c, 0x242424, 0x2f2f2f, 0xf0f0f0, 0xa0a0a0, 0x3a3a3a], [0xececec, 0xf2f2f2, 0xfafafa, 0xffffff, 0xdedede, 0x111111, 0x5f5f5f, 0xcacaca]),
     ("Paper", [0x141210, 0x1a1815, 0x1f1c19, 0x2a2622, 0x36312c, 0xf2ece2, 0xaaa196, 0x3d3832], [0xf6f2ea, 0xfaf7f1, 0xfffdf8, 0xffffff, 0xebe4d7, 0x1c1a17, 0x6b645a, 0xd9d1c3]),
+    ("Ocean", [0x04121a, 0x081a24, 0x0b202c, 0x112a39, 0x1a3a4c, 0xe3f3fa, 0x8fb0c0, 0x24485b], [0xeaf4f8, 0xf3f9fb, 0xffffff, 0xffffff, 0xd9e9f0, 0x07202c, 0x4c6875, 0xc5dae3]),
+    ("Forest", [0x07120c, 0x0c1a12, 0x102117, 0x172c20, 0x213c2d, 0xe6f3ea, 0x98b3a2, 0x2b4a38], [0xedf5ef, 0xf5faf6, 0xffffff, 0xffffff, 0xdceade, 0x0c2015, 0x526b5b, 0xc9dccf]),
+    ("Rosewood", [0x150907, 0x1e0e0b, 0x261310, 0x331b16, 0x452720, 0xfbeae5, 0xc0a096, 0x54332a], [0xf9efec, 0xfcf6f4, 0xffffff, 0xffffff, 0xf0dfd9, 0x2a120c, 0x765a51, 0xe3cec7]),
+    ("Plum", [0x130815, 0x1b0d1e, 0x231227, 0x301a35, 0x412548, 0xf7e9fa, 0xb9a0bf, 0x4f3157], [0xf7eef9, 0xfbf6fc, 0xffffff, 0xffffff, 0xeddff0, 0x260f2b, 0x6e5875, 0xdfcde4]),
+    ("Ice", [0x0b0f14, 0x11161d, 0x161c25, 0x1f2733, 0x2c3646, 0xeef4fb, 0xa0aec0, 0x374457], [0xeff4fa, 0xf6f9fd, 0xffffff, 0xffffff, 0xdfe8f2, 0x101924, 0x586779, 0xccd8e5]),
 ];
 
 /// The accent: "Wallpaper" takes it from the wallpaper (the old way)
 pub const ACCENTS: [(&str, u32); 11] = [
+    ("Blue", 0x0a84ff),
     ("Indigo", 0x6366f1),
     ("Wallpaper", 0),
-    ("Blue", 0x0a84ff),
     ("Purple", 0xbf5af2),
     ("Pink", 0xff375f),
     ("Red", 0xff453a),
@@ -45,6 +51,8 @@ pub const ACCENTS: [(&str, u32); 11] = [
 struct Look {
     theme: usize,
     accent: usize,
+    /// the glass takes some of the accent
+    tinted: bool,
 }
 
 thread_local! {
@@ -58,8 +66,16 @@ pub fn set_look(prefs: &std::collections::BTreeMap<String, String>) -> bool {
     let theme = prefs.get("nx_theme").and_then(|v| THEMES.iter().position(|t| t.0 == v)).unwrap_or(0);
     let accent = prefs.get("nx_accent").and_then(|v| ACCENTS.iter().position(|t| t.0 == v)).unwrap_or(0);
     let old = LOOK.with(|l| l.get());
-    LOOK.with(|l| l.set(Look { theme, accent }));
-    old.theme != theme || old.accent != accent
+    let tinted = prefs.get("nx_glasstint").is_some_and(|v| v == "Accent colour");
+    LOOK.with(|l| l.set(Look { theme, accent, tinted }));
+    old.theme != theme || old.accent != accent || old.tinted != tinted
+}
+
+/// The surface and the accent of a theme, for its card in Settings
+pub fn sample(theme: &str, accent: &str) -> (Color, Color) {
+    let t = THEMES.iter().find(|t| t.0 == theme).unwrap_or(&THEMES[0]);
+    let a = ACCENTS.iter().find(|a| a.0 == accent).unwrap_or(&ACCENTS[0]).1;
+    (hex(if DAY.with(|d| d.get()) { t.2[2] } else { t.1[3] }), hex(if a == 0 { NOXEN_NIGHT } else { a }))
 }
 
 thread_local! {
@@ -109,9 +125,9 @@ pub const BASIC: [(&str, u32); 12] = [
 ];
 
 /// AMOLED (colour style 5): black everywhere, the wallpaper included, and the
-/// accent is one of the Windows Phone colours, as bright as on a Lumia
+/// accent is a bright colour of its own
 pub const AMOLED: i32 = 5;
-pub const LUMIA: [(&str, u32); 15] = [
+pub const BRIGHT: [(&str, u32); 15] = [
     ("Lime", 0xa4c400),
     ("Green", 0x60a917),
     ("Emerald", 0x00c853),
@@ -129,8 +145,8 @@ pub const LUMIA: [(&str, u32); 15] = [
     ("Mauve", 0x9b7fd1),
 ];
 
-fn lumia(palette: i32) -> u32 {
-    LUMIA[(palette.max(0) as usize) % LUMIA.len()].1
+fn bright(palette: i32) -> u32 {
+    BRIGHT[(palette.max(0) as usize) % BRIGHT.len()].1
 }
 
 thread_local! {
@@ -141,7 +157,7 @@ thread_local! {
 }
 
 /// The built-in wallpapers, full size, decoded only when chosen
-const WP_FILES: [&[u8]; 13] = [
+const WP_FILES: [&[u8]; 17] = [
     include_bytes!("../../ui/wallpapers/nebula.jpg"),
     include_bytes!("../../ui/wallpapers/aurora.jpg"),
     include_bytes!("../../ui/wallpapers/ember.jpg"),
@@ -155,7 +171,22 @@ const WP_FILES: [&[u8]; 13] = [
     include_bytes!("../../ui/wallpapers/midnight.jpg"),
     include_bytes!("../../ui/wallpapers/obsidian.png"),
     include_bytes!("../../ui/wallpapers/depth.png"),
+    include_bytes!("../../ui/wallpapers/flow.jpg"),
+    include_bytes!("../../ui/wallpapers/flowday.jpg"),
+    include_bytes!("../../ui/wallpapers/dune.jpg"),
+    include_bytes!("../../ui/wallpapers/tide.jpg"),
 ];
+
+/// Flow, the wallpaper of NOXEN, and its picture for the light theme
+pub const FLOW: i32 = 13;
+thread_local! {
+    static DAY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The picture shown for a wallpaper: Flow follows day and night
+fn shown(wp: i32) -> i32 {
+    if wp == FLOW && DAY.with(|d| d.get()) { FLOW + 1 } else { wp }
+}
 
 thread_local! {
     /// the chosen wallpaper and its blurred copy, kept while it stays chosen
@@ -171,6 +202,80 @@ thread_local! {
 
 /// The home screen wallpaper: the lock screen's picture (no second copy in
 /// memory) or one of its own, decoded once
+thread_local! {
+    static LOW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static DAY_ON: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// the light the wallpapers in memory were made with
+    static SUN: std::cell::Cell<[u16; 3]> = const { std::cell::Cell::new([256; 3]) };
+}
+
+/// The light of an hour, in parts of 256 for red, green and blue
+fn light_of(hour: u32) -> [u16; 3] {
+    match hour {
+        5..=8 => [262, 246, 228],
+        9..=15 => [256; 3],
+        16..=18 => [268, 232, 200],
+        _ => [170, 180, 214],
+    }
+}
+
+/// The light is made into the picture once: a coloured layer over it would
+/// cost the graphics a full screen in every frame
+fn lit(mut px: Vec<u8>) -> Vec<u8> {
+    let l = SUN.with(|d| d.get());
+    if l != [256; 3] {
+        for p in px.chunks_exact_mut(4) {
+            for k in 0..3 {
+                p[k] = (p[k] as u16 as u32 * l[k] as u32 / 256).min(255) as u8;
+            }
+        }
+    }
+    px
+}
+
+pub fn set_day(ui: &AppWindow, on: bool) {
+    if DAY_ON.with(|d| d.replace(on)) != on {
+        day_tick(ui);
+    }
+}
+
+/// Twice a minute with the screen on: a new picture four times a day
+/// The battery is nearly empty and black was asked for
+pub fn low_black(on: bool) {
+    LOW.with(|l| l.set(on));
+}
+
+pub fn day_tick(ui: &AppWindow) {
+    use chrono::Timelike;
+    let want = if LOW.with(|l| l.get()) { [0; 3] } else if DAY_ON.with(|d| d.get()) { light_of(chrono::Local::now().hour()) } else { [256; 3] };
+    if SUN.with(|d| d.replace(want)) == want {
+        return;
+    }
+    FULL.with(|c| *c.borrow_mut() = (-1, slint::Image::default()));
+    HOME_FULL.with(|c| *c.borrow_mut() = (-1, slint::Image::default()));
+    reapply(ui);
+}
+
+/// The colours that make a picture, the most used first (RGBA pixels)
+pub fn palette(px: &[u8], n: usize) -> Vec<u32> {
+    let pixels: Vec<Rgb> = px.chunks_exact(4).filter(|p| p[3] > 128).map(|p| Rgb::new(p[0], p[1], p[2])).collect();
+    if pixels.is_empty() {
+        return Vec::new();
+    }
+    let q = QuantizerCelebi::quantize(&pixels, 24);
+    let mut v: Vec<(u32, u32)> = q.color_to_count.iter().map(|(c, k)| ((c.red as u32) << 16 | (c.green as u32) << 8 | c.blue as u32, *k as u32)).collect();
+    v.sort_by_key(|(c, k)| (std::cmp::Reverse(*k), *c));
+    // two that look the same say nothing: the next one that differs instead
+    let far = |a: u32, b: u32| (0..3).map(|s| ((a >> (s * 8) & 255) as i32 - (b >> (s * 8) & 255) as i32).abs()).sum::<i32>();
+    let mut out: Vec<u32> = Vec::new();
+    for (c, _) in v {
+        if out.len() < n && out.iter().all(|o| far(*o, c) > 48) {
+            out.push(c);
+        }
+    }
+    out
+}
+
 fn push_home(ui: &AppWindow) {
     let g = ui.global::<Style>();
     let hw = HOME_WP.with(|h| h.get());
@@ -180,7 +285,7 @@ fn push_home(ui: &AppWindow) {
         g.set_home_image(g.get_wp_image());
         return;
     }
-    let hw = if hw == CUSTOM { CUSTOM } else { hw.clamp(0, WP_FILES.len() as i32 - 1) };
+    let hw = if hw == CUSTOM { CUSTOM } else { shown(hw.clamp(0, WP_FILES.len() as i32 - 1)) };
     if let Some(img) = HOME_FULL.with(|c| (c.borrow().0 == hw).then(|| c.borrow().1.clone())) {
         g.set_home_image(img);
         return;
@@ -195,7 +300,7 @@ fn push_home(ui: &AppWindow) {
         .map(|i| {
             let i = i.to_rgba8();
             let (w, h) = i.dimensions();
-            slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(i.as_raw(), w, h))
+            slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&lit(i.into_raw()), w, h))
         })
         .unwrap_or_default();
     HOME_FULL.with(|c| *c.borrow_mut() = (hw, img.clone()));
@@ -225,7 +330,7 @@ fn load_file(p: &std::path::Path) -> slint::Image {
         .map(|i| {
             let i = i.to_rgba8();
             let (w, h) = i.dimensions();
-            slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(i.as_raw(), w, h))
+            slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&lit(i.into_raw()), w, h))
         })
         .unwrap_or_default()
 }
@@ -301,7 +406,7 @@ fn full_wallpaper(wp: i32) -> slint::Image {
         .map(|i| {
             let i = i.to_rgba8();
             let (w, h) = i.dimensions();
-            slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(i.as_raw(), w, h))
+            slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&lit(i.into_raw()), w, h))
         })
         .unwrap_or_default();
     // the old one is dropped here: one full wallpaper in memory, not eleven
@@ -323,6 +428,38 @@ fn is_light(img: &slint::Image) -> bool {
         }
     }
     n > 0.0 && sum / n > 150.0
+}
+
+/// Which of three heights under the top of the picture is the calmest for the
+/// clock: 0 top, 1 middle, 2 lower. The top stays unless another is clearly
+/// calmer, and a plain picture keeps it there
+fn calm_place(img: &slint::Image) -> i32 {
+    let Some(b) = img.to_rgba8() else { return 0 };
+    calm(b.as_slice(), b.width() as usize, b.height() as usize)
+}
+fn calm(px: &[slint::Rgba8Pixel], w: usize, h: usize) -> i32 {
+    if w < 64 || h < 64 {
+        return 0;
+    }
+    let lum = |x: usize, y: usize| {
+        let p = px[y * w + x];
+        0.2126 * p.r as f32 + 0.7152 * p.g as f32 + 0.0722 * p.b as f32
+    };
+    // how much neighbours a few points apart differ, in the middle of each band
+    let (sx, sy) = ((w / 60).max(1), (h / 100).max(1));
+    let busy = |from: f32, to: f32| {
+        let (mut sum, mut n) = (0f32, 0f32);
+        for y in ((h as f32 * from) as usize..((h as f32 * to) as usize).min(h - sy)).step_by(sy) {
+            for x in (w / 6..w * 5 / 6).step_by(sx) {
+                sum += (lum(x, y) - lum(x + sx, y)).abs() + (lum(x, y) - lum(x, y + sy)).abs();
+                n += 1.0;
+            }
+        }
+        sum / n.max(1.0)
+    };
+    let b = [busy(0.05, 0.22), busy(0.17, 0.34), busy(0.29, 0.46)];
+    let best = (0..3).min_by(|x, y| b[*x].total_cmp(&b[*y])).unwrap_or(0);
+    if b[0] < 3.0 || b[best] > b[0] * 0.7 { 0 } else { best as i32 }
 }
 
 /// The wallpaper blurred, for glass layers (PIN pad, sheets): sampled down to
@@ -432,7 +569,7 @@ fn ensure_seeds(ui: &AppWindow) {
 
 /// Colori e luminosita degli sfondi inclusi, calcolati in anticipo con lo
 /// stesso algoritmo (test print_wallpaper_seeds): niente lavoro all'avvio.
-const BUILTIN: [(&[u32], bool); 13] = [
+const BUILTIN: [(&[u32], bool); 17] = [
     // NOXEN OS wallpapers: their colours (accent first) and whether the top is light
     (&[0x6c3bff, 0xd43bff, 0x1a0b3d], false),
     (&[0x18e0a8, 0x2fb6ff, 0x041a1f], false),
@@ -448,6 +585,11 @@ const BUILTIN: [(&[u32], bool); 13] = [
     // NOXEN Obsidian Flow and Indigo Depth (the brand's own)
     (&[0x6366f1, 0x818cf8, 0x08090d], false),
     (&[0x6366f1, 0x2a2d6e, 0x11131a], false),
+    // Flow by night and by day, Dune, Tide
+    (&[0x5a6bff, 0xc04bd8, 0xff8a5c], false),
+    (&[0x5a6bff, 0xc04bd8, 0xff8a5c], true),
+    (&[0xff7a2e, 0xe0521e, 0x2a0e08], false),
+    (&[0x22b8c8, 0x7fe3b8, 0x04181c], false),
 ];
 
 fn wallpaper_seeds(ui: &AppWindow, wp: i32) -> Vec<Rgb> {
@@ -465,7 +607,7 @@ fn wallpaper_seeds(ui: &AppWindow, wp: i32) -> Vec<Rgb> {
 /// Colore sorgente scelto: i primi sono dallo sfondo, poi i colori base
 pub fn source(ui: &AppWindow, wp: i32, palette: i32) -> Rgb {
     if ui.global::<Style>().get_scheme() == AMOLED {
-        return rgb(lumia(palette));
+        return rgb(bright(palette));
     }
     let ws = wallpaper_seeds(ui, wp);
     let p = palette.max(0) as usize;
@@ -494,7 +636,7 @@ pub fn apply(ui: &AppWindow, dark: bool, wp: i32, palette: i32, kind: i32) {
     LAST.with(|l| l.set(Some((dark, wp, palette, kind))));
     let amoled = kind == AMOLED;
     let dark = dark || amoled;
-    let src = if amoled { rgb(lumia(palette)) } else { source(ui, wp, palette) };
+    let src = if amoled { rgb(bright(palette)) } else { source(ui, wp, palette) };
     let s = scheme(src, if amoled { 1 } else { kind }, dark);
     let t = ui.global::<Theme>();
     t.set_dark(dark);
@@ -557,17 +699,41 @@ pub fn apply(ui: &AppWindow, dark: bool, wp: i32, palette: i32, kind: i32) {
     t.set_inverse_on_surface(hex(o[5]));
     // the accent: buttons, switches, highlights
     let acc = ACCENTS[look.accent.min(ACCENTS.len() - 1)].1;
+    // one red for what deletes or fails, one purple as the second colour,
+    // the same whatever the wallpaper
+    if !amoled {
+        let red = if dark { 0xff453a } else { 0xff3b30 };
+        t.set_error(hex(red));
+        t.set_on_error(hex(0xffffff));
+        t.set_error_container(mix(c[3], red, if dark { 0.28 } else { 0.14 }));
+        t.set_on_error_container(if dark { mix(red, 0xffffff, 0.5) } else { mix(red, 0x000000, 0.45) });
+    }
     if acc != 0 && !amoled {
+        // by day the colours are a step deeper, to read on white
+        let acc = if dark { acc } else { by_day(acc) };
+        let purple = if dark { 0x5e5ce6 } else { 0x5856d6 };
+        t.set_secondary(hex(0x8e8e93));
+        t.set_on_secondary(hex(0xffffff));
+        t.set_tertiary(hex(purple));
+        t.set_on_tertiary(hex(0xffffff));
+        t.set_tertiary_container(mix(c[3], purple, if dark { 0.35 } else { 0.16 }));
+        t.set_on_tertiary_container(if dark { mix(purple, 0xffffff, 0.7) } else { mix(purple, 0x000000, 0.4) });
         let on = if lum(acc) > 0.6 { 0x0b0c10 } else { 0xffffff };
         t.set_primary(hex(acc));
         t.set_on_primary(hex(on));
         t.set_primary_container(mix(c[0], acc, if dark { 0.32 } else { 0.18 }));
         t.set_on_primary_container(if dark { mix(acc, 0xffffff, 0.7) } else { mix(acc, 0x000000, 0.55) });
-        t.set_secondary_container(mix(c[0], acc, if dark { 0.2 } else { 0.12 }));
+        // quiet buttons and what is chosen: grey, a step over the cards
+        t.set_secondary_container(mix(c[4], c[5], if dark { 0.08 } else { 0.06 }));
         t.set_on_secondary_container(hex(c[5]));
         t.set_inverse_primary(mix(acc, if dark { 0x000000 } else { 0xffffff }, 0.3));
     }
-    let _ = NOXEN_NIGHT;
+    // the glass: grey, or with some of the accent in it
+    let own = if acc == 0 { NOXEN_NIGHT } else { acc };
+    let (base, much) = if dark { (0x1d1d22, 0.26) } else { (0xffffff, 0.2) };
+    t.set_glass(if look.tinted { mix(base, own, much) } else { hex(base) });
+    // what is lit in Control Center
+    t.set_hero(hex(own));
     // high contrast: text at full strength, secondary text and lines close
     // to it, so nothing is told by a faint grey alone
     if CONTRAST.with(|c| c.get()) {
@@ -577,11 +743,13 @@ pub fn apply(ui: &AppWindow, dark: bool, wp: i32, palette: i32, kind: i32) {
         t.set_outline_variant(mix(c[7], c[5], 0.45));
     }
     if amoled {
-        amoled_overrides(&t, lumia(palette));
+        amoled_overrides(&t, bright(palette));
     }
     ui.global::<Style>().set_amoled(amoled);
+    DAY.with(|d| d.set(!dark));
     swatches(ui, dark, wp, palette, kind);
     // Testo e orologio sopra lo sfondo
+    let wp = shown(wp);
     let light = !amoled && wallpaper_light(ui, wp);
     let on_wp = scheme(src, if amoled { 1 } else { kind }, !light);
     let g = ui.global::<Style>();
@@ -592,14 +760,31 @@ pub fn apply(ui: &AppWindow, dark: bool, wp: i32, palette: i32, kind: i32) {
             FULL_BLUR.with(|c| *c.borrow_mut() = (wp, b));
         }
     }
+    g.set_clock_calm(calm_place(&full));
     g.set_wp_image(full);
     push_home(ui);
     g.set_wp_blur(FULL_BLUR.with(|c| c.borrow().1.clone()));
     g.set_wp_ink(if light { Color::from_rgb_u8(0x1b, 0x1b, 0x1f) } else { Color::from_rgb_u8(255, 255, 255) });
-    g.set_wp_accent(if amoled { hex(lumia(palette)) } else { col(if light { on_wp.on_primary_fixed_variant() } else { on_wp.primary_fixed() }) });
+    g.set_wp_accent(if amoled { hex(bright(palette)) } else { col(if light { on_wp.on_primary_fixed_variant() } else { on_wp.primary_fixed() }) });
     // for the NOXEN apps that run as their own program
     let _ = std::fs::write(crate::theme_file::path(), theme_export::export(&t));
 
+}
+
+/// The accent on a light background
+fn by_day(acc: u32) -> u32 {
+    match acc {
+        0x0a84ff => 0x007aff,
+        0xbf5af2 => 0xaf52de,
+        0xff375f => 0xff2d55,
+        0xff453a => 0xff3b30,
+        0xff9f0a => 0xff9500,
+        0xffd60a => 0xffcc00,
+        0x30d158 => 0x34c759,
+        0x40c8e0 => 0x30b0c7,
+        0xaeb4c2 => 0x8e8e93,
+        c => c,
+    }
 }
 
 fn hex(c: u32) -> Color {
@@ -614,7 +799,7 @@ fn mix(a: u32, b: u32, t: f32) -> Color {
     Color::from_rgb_u8(m(ar, br), m(ag, bg), m(ab, bb))
 }
 
-/// Black surfaces, grey containers just lifted off the black, the Lumia
+/// Black surfaces, grey containers just lifted off the black, the bright
 /// colour itself as the accent (black or white text on it, whichever reads)
 fn amoled_overrides(t: &Theme, c: u32) {
     let lum = 0.2126 * ((c >> 16) & 255) as f32 + 0.7152 * ((c >> 8) & 255) as f32 + 0.0722 * (c & 255) as f32;
@@ -647,7 +832,7 @@ fn amoled_overrides(t: &Theme, c: u32) {
 /// Anteprime dei colori disponibili per la pagina Sfondo e stile
 fn swatches(ui: &AppWindow, dark: bool, wp: i32, palette: i32, kind: i32) {
     if kind == AMOLED {
-        let v: Vec<Swatch> = LUMIA
+        let v: Vec<Swatch> = BRIGHT
             .iter()
             .enumerate()
             .map(|(i, (n, c))| Swatch {
@@ -656,7 +841,7 @@ fn swatches(ui: &AppWindow, dark: bool, wp: i32, palette: i32, kind: i32) {
                 primary: hex(*c),
                 secondary: hex(0x000000),
                 tertiary: mix(*c, 0xffffff, 0.45),
-                selected: i as i32 == palette.max(0) % LUMIA.len() as i32,
+                selected: i as i32 == palette.max(0) % BRIGHT.len() as i32,
             })
             .collect();
         ui.global::<Style>().set_swatches(ModelRc::new(VecModel::from(v)));
@@ -702,11 +887,14 @@ pub fn app_tone(id: &str) -> (Color, Color) {
         "weather" => (0x5fd0ff, 0xffffff),
         "music" => (0xff6a8a, 0xffffff),
         "radio" => (0xe56bff, 0xffffff),
+        "tube" => (0xff5b4a, 0xffffff),
         "maps" => (0x5ee08a, 0xffffff),
         "code" => (0x2a3a5c, 0x8fd3ff),
         "terminal" => (0x2c2c2e, 0x30d158),
         "windows" => (0x3fa0ff, 0xffffff),
         "cast" => (0xff7a59, 0xffffff),
+        "studio" => (0xb07bff, 0xffffff),
+        "photos" => (0xffffff, 0xff5a8a),
         "remote" => (0x4f5f69, 0xffffff),
         "log" => (0x37474f, 0x80cbc4),
         _ => {
@@ -735,11 +923,14 @@ pub fn app_tone2(id: &str) -> Color {
         "weather" => 0x1b7fd4,
         "music" => 0xd4146b,
         "radio" => 0x7a1fd6,
+        "tube" => 0xc20f2f,
         "maps" => 0x168a52,
         "code" => 0x0c1222,
         "terminal" => 0x0a0a0b,
         "windows" => 0x0f4fc0,
         "cast" => 0xc2410c,
+        "studio" => 0xe0357a,
+        "photos" => 0xe9ebf2,
         "remote" => 0x1f2a30,
         "log" => 0x162026,
         _ => {

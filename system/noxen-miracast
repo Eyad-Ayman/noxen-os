@@ -1,0 +1,398 @@
+#!/usr/bin/python3 -I
+"""NOXEN Screen Cast: a Windows PC or an Android phone finds this tablet as a
+wireless display (Miracast) and joins it over Wi-Fi Direct, or, when both are
+on one Wi-Fi, over that ([MS-MICE], Miracast over Infrastructure: the only way
+with a PC that is itself the tablet's hotspot). Only the radio part
+is here, as root, through the wpa_supplicant that already runs, so the Wi-Fi
+stays connected. The picture is the shell's work (src/apps/wfd.rs).
+What happens is told one line at a time on the output:
+  ready | asks NAME | pin 12345678 | up ADDRESS[:PORT] | down | fail WHY"""
+import os, signal, socket, struct, subprocess, sys
+import gi
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib
+
+W = "fi.w1.wpa_supplicant1"
+P = W + ".Interface.P2PDevice"
+NAME = sys.argv[1] if len(sys.argv) > 1 else "NOXEN Tablet"
+LAN = "192.168.203"
+bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+loop = GLib.MainLoop()
+here = {"group": None, "ifname": None, "peer": None, "busy": 0, "kids": [], "mice": None, "ip": None}
+
+
+def say(*a):
+    print(*a, flush=True)
+
+
+def call(path, iface, method, args=None, wait=8000):
+    return bus.call_sync(W, path, iface, method, args, None, 0, wait, None)
+
+
+def get(path, iface, name):
+    return call(path, "org.freedesktop.DBus.Properties", "Get", GLib.Variant("(ss)", (iface, name))).unpack()[0]
+
+
+def put(path, iface, name, value):
+    call(path, "org.freedesktop.DBus.Properties", "Set", GLib.Variant("(ssv)", (iface, name, value)))
+
+
+def run(*a):
+    return subprocess.run(a, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+
+
+def wlan():
+    for i in get("/" + W.replace(".", "/"), W, "Interfaces"):
+        if get(i, W + ".Interface", "Ifname").startswith("wlan"):
+            return i
+
+
+def address():
+    """The tablet's own on its Wi-Fi"""
+    o = subprocess.run(["ip", "-4", "-o", "addr", "show", "dev", get(dev, W + ".Interface", "Ifname")], capture_output=True, text=True).stdout.split()
+    return o[o.index("inet") + 1].split("/")[0] if "inet" in o else ""
+
+
+def mice_told(ip):
+    """What a PC reads in the answers to its search: this display can be had
+    over the Wi-Fi both are on, there, and rather so. Not encrypted beyond what
+    the Wi-Fi does itself (Windows asks for a Wi-Fi with a password)"""
+    def attr(n, v):
+        return struct.pack(">HH", n, len(v)) + v
+    host = "".join(c if c.isascii() and c.isalnum() else "-" for c in NAME)[:15].encode()
+    return bytes.fromhex("000137") + attr(0x2001, b"\x05") + attr(0x2002, host) + attr(0x2004, b"\x12\0\0\0") + attr(0x2005, ip.encode())
+
+
+def config():
+    """The name in the air, again when the address on the Wi-Fi changed"""
+    ip = address()
+    if ip == here["ip"]:
+        return
+    c = {"DeviceName": GLib.Variant("s", NAME), "PrimaryDeviceType": GLib.Variant("ay", bytes.fromhex("00070050f2040001")),
+         "GOIntent": GLib.Variant("u", 2), "ListenRegClass": GLib.Variant("u", 81), "ListenChannel": GLib.Variant("u", 6),
+         # one that was here before comes back without asking
+         "PersistentReconnect": GLib.Variant("b", True),
+         "VendorExtension": GLib.Variant("aay", [mice_told(ip)] if ip else [])}
+    put(dev, P, "P2PDeviceConfig", GLib.Variant("a{sv}", c))
+    here["ip"] = ip
+
+
+def mice_parse(b):
+    """The first message in `b`: (its length, what it is, its parts by number)"""
+    if len(b) < 4:
+        return None
+    n, version, what = struct.unpack(">HBB", b[:4])
+    if n < 4 or version != 1:
+        raise ValueError("not a message")
+    if len(b) < n:
+        return None
+    at, parts = 4, {}
+    while at + 3 <= n:
+        t, l = struct.unpack(">BH", b[at:at + 3])
+        if at + 3 + l > n:
+            raise ValueError("a part is longer than its message")
+        parts[t] = b[at + 3:at + 3 + l]
+        at += 3 + l
+    return n, what, parts
+
+
+def mice_end(tell=True, bye=False):
+    c, here["mice"] = here["mice"], None
+    if not c:
+        return
+    if bye and c["id"]:
+        name = NAME.encode("utf-16-le")
+        body = struct.pack(">BH", 0, len(name)) + name + struct.pack(">BH", 3, len(c["id"])) + c["id"]
+        try:
+            c["s"].send(struct.pack(">HBB", len(body) + 4, 1, 2) + body)
+        except OSError:
+            pass
+    if c["watch"]:
+        GLib.source_remove(c["watch"])
+    c["s"].close()
+    if tell and c["up"]:
+        say("down")
+        listen()
+
+
+def mice_heard(s, _cond):
+    c = here["mice"]
+    if not c or c["s"] is not s:
+        return False
+    try:
+        d = s.recv(4096)
+        c["b"] += d
+        if not d or len(c["b"]) > 65535:
+            raise ValueError("closed")
+        while (m := mice_parse(c["b"])):
+            n, what, parts = m
+            c["b"] = c["b"][n:]
+            print("mice: message", what, sorted(parts), file=sys.stderr, flush=True)
+            if what == 1 and not c["up"]:
+                c["id"], c["up"] = parts.get(3, b""), True
+                name = parts.get(0, b"").decode("utf-16-le", "replace")
+                say("asks", "".join(x for x in name if x.isprintable())[:40] or "?")
+                port = int.from_bytes(parts.get(2, b"")) or 7236
+                say("up", c["ip"] if port == 7236 else f"{c['ip']}:{port}")
+                quiet()
+            else:
+                # the end, or something that was not offered
+                raise ValueError("ended" if what == 2 else "not expected")
+    except BlockingIOError:
+        return True
+    except (OSError, ValueError) as e:
+        print("mice:", e, file=sys.stderr, flush=True)
+        # this source goes by itself when False is given back
+        c["watch"] = 0
+        mice_end()
+        return False
+    return True
+
+
+def mice_came(server, _cond):
+    s, a = server.accept()
+    print("mice: from", a[0], file=sys.stderr, flush=True)
+    if here["mice"] or here["group"]:
+        s.close()
+        return True
+    s.setblocking(False)
+    here["mice"] = {"s": s, "ip": a[0], "b": b"", "id": b"", "up": False}
+    here["mice"]["watch"] = GLib.io_add_watch(s, GLib.PRIORITY_DEFAULT, GLib.IOCondition.IN | GLib.IOCondition.HUP | GLib.IOCondition.ERR, mice_heard)
+
+    def late(c=here["mice"]):
+        if here["mice"] is c and not c["up"]:
+            mice_end()
+        return False
+    GLib.timeout_add_seconds(20, late)
+    return True
+
+
+def listen():
+    """Heard for a part of every half second, the rest is the Wi-Fi's: all of
+    the time took the internet away"""
+    if not here["group"] and not here["busy"] and not (here["mice"] and here["mice"]["up"]):
+        try:
+            config()
+            call(dev, P, "ExtendedListen", GLib.Variant("(a{sv})", ({"period": GLib.Variant("i", 150), "interval": GLib.Variant("i", 500)},)))
+        except GLib.Error as e:
+            print("listen:", e.message, file=sys.stderr, flush=True)
+    return True
+
+
+def quiet():
+    """Pictures come over the Wi-Fi now: every look for others held them back
+    for up to 190 ms (measured 26/12; 48 without)"""
+    for f in (lambda: call(dev, P, "ExtendedListen", GLib.Variant("(a{sv})", ({},)), 2000), lambda: call(dev, P, "StopFind", wait=2000)):
+        try:
+            f()
+        except GLib.Error as e:
+            print("quiet:", e.message, file=sys.stderr, flush=True)
+
+
+def rest():
+    """Nobody came of it: found again"""
+    if here["busy"]:
+        here["busy"] = 0
+        listen()
+    return False
+
+
+def alone(on):
+    """NetworkManager ends a direct link it did not ask for 30 ms after it is
+    there: the device for these is not its business meanwhile"""
+    f = "/run/NetworkManager/conf.d/noxen-miracast.conf"
+    if on:
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        with open(f, "w") as o:
+            o.write("[keyfile]\nunmanaged-devices=interface-name:p2p-*\n")
+    elif os.path.exists(f):
+        os.remove(f)
+    run("nmcli", "general", "reload", "conf")
+    run("nmcli", "device", "set", "p2p-dev-" + get(dev, W + ".Interface", "Ifname"), "managed", "no" if on else "yes")
+
+
+def tidy():
+    """Links that ended badly leave their device behind"""
+    for i in os.listdir("/sys/class/net"):
+        if i.startswith("p2p-wlan"):
+            run("iw", "dev", i, "del")
+
+
+def join(peer, how="pbc", pin=None, again=6):
+    if here["group"]:
+        return
+    # asked twice (discovery, then negotiation): answered once in ten seconds
+    now = GLib.get_monotonic_time()
+    if here["busy"] and now - here["busy"] < 10_000_000 and here["peer"] == peer:
+        return
+    here["busy"], here["peer"] = now, peer
+    try:
+        name = get(peer, W + ".Peer", "DeviceName")
+    except GLib.Error:
+        name = "?"
+    say("asks", "".join(c for c in name if c.isprintable())[:40])
+    a = {"peer": GLib.Variant("o", peer), "persistent": GLib.Variant("b", False), "join": GLib.Variant("b", False),
+         "authorize_only": GLib.Variant("b", False), "go_intent": GLib.Variant("i", 2), "wps_method": GLib.Variant("s", how)}
+    if pin:
+        a["pin"] = GLib.Variant("s", pin)
+    try:
+        call(dev, P, "Connect", GLib.Variant("(a{sv})", (a,)))
+    except GLib.Error as e:
+        # not ready for it yet: its own request to connect, which follows, is
+        # not taken for the same one again
+        print("connect:", e.message, file=sys.stderr, flush=True)
+        here["busy"] = 0
+        if again:
+            GLib.timeout_add(400, lambda: here["busy"] or join(peer, how, pin, again - 1))
+            return
+    GLib.timeout_add_seconds(35, rest)
+
+
+def leave(tell=True):
+    for k in here["kids"]:
+        k.terminate()
+        k.wait()
+    had = here["group"]
+    here.update(group=None, ifname=None, busy=0, kids=[])
+    if had and tell:
+        say("down")
+
+
+def up(address):
+    if here["group"]:
+        say("up", address)
+
+
+def started(d):
+    here["busy"] = 0
+    here["group"] = d["interface_object"]
+    i = here["ifname"] = get(here["group"], W + ".Interface", "Ifname")
+    run("nmcli", "device", "set", i, "managed", "no")
+    run("ip", "link", "set", i, "up")
+    # sleeping between pictures made them up to 430 ms late (51 without)
+    run("iw", "dev", i, "set", "power_save", "off")
+    quiet()
+    ours, theirs = (".".join(map(str, d.get(k, ()))) for k in ("IpAddr", "IpAddrGo"))
+    if d["role"] != "GO" and ours and theirs:
+        # the address came with the keys: nothing to wait for
+        run("ip", "addr", "add", ours + "/24", "dev", i)
+        up(theirs)
+        return
+    if d["role"] == "GO":
+        # the tablet is the access point: it gives the other one its address
+        run("ip", "addr", "add", LAN + ".1/24", "dev", i)
+        leases = "/run/noxen-miracast.leases"
+        if os.path.exists(leases):
+            os.remove(leases)
+        here["kids"].append(subprocess.Popen(["dnsmasq", "-k", "-C", "/dev/null", "-p", "0", "-i", i, "--bind-dynamic", "-F", f"{LAN}.10,{LAN}.20,1h", "-l", leases, "--dhcp-option=3", "--dhcp-option=6"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        left = [120]
+
+        def look():
+            left[0] -= 1
+            try:
+                ip = open(leases).read().split()[2]
+            except (OSError, IndexError):
+                return left[0] > 0 and bool(here["group"])
+            up(ip)
+            return False
+        GLib.timeout_add(250, look)
+        return
+    # the other one is: an address from it, never a way to the internet
+    script = "/run/noxen-miracast.dhcp"
+    with open(script, "w") as f:
+        f.write('#!/bin/sh\ncase "$1" in bound|renew) ip addr flush dev "$interface"; ip addr add "$ip/${mask:-24}" dev "$interface"; echo "${serverid:-$router}" > /run/noxen-miracast.server ;; esac\n')
+    os.chmod(script, 0o755)
+    if os.path.exists("/run/noxen-miracast.server"):
+        os.remove("/run/noxen-miracast.server")
+    here["kids"].append(subprocess.Popen(["udhcpc", "-f", "-i", i, "-s", script, "-t", "10", "-T", "1", "-A", "2"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+    left = [100]
+
+    def look():
+        left[0] -= 1
+        try:
+            ip = open("/run/noxen-miracast.server").read().split()[0]
+        except (OSError, IndexError):
+            if left[0] == 0:
+                say("fail address")
+            return left[0] > 0 and bool(here["group"])
+        up(ip)
+        return False
+    GLib.timeout_add(200, look)
+
+
+def heard(_c, _s, path, _i, signal_name, args):
+    a = args.unpack()
+    print(signal_name, path, a, file=sys.stderr, flush=True)
+    if signal_name == "ProvisionDiscoveryPBCRequest":
+        join(a[0])
+    elif signal_name == "ProvisionDiscoveryRequestDisplayPin":
+        say("pin", a[1])
+        here["pin"] = (a[0], a[1])
+        join(a[0], "display", a[1])
+    elif signal_name == "GONegotiationRequest":
+        # 4: by button; any other: the number shown for it
+        peer, pin = here.get("pin") or (None, None)
+        if pin and peer == a[0] and (len(a) < 2 or a[1] != 4):
+            join(a[0], "display", pin)
+        else:
+            join(a[0])
+    elif signal_name == "GroupStarted":
+        try:
+            started(a[0])
+        except GLib.Error as e:
+            # gone before it was looked at
+            print("group:", e.message, file=sys.stderr, flush=True)
+            leave()
+    elif signal_name == "GroupFinished":
+        leave()
+        listen()
+    elif signal_name in ("GONegotiationFailure", "WpsFailed", "GroupFormationFailure"):
+        rest()
+
+
+def stop(*_):
+    mice_end(False, True)
+    try:
+        if here["group"]:
+            call(here["group"], P, "Disconnect", wait=2000)
+    except GLib.Error:
+        pass
+    leave(False)
+    for f in (lambda: call(dev, P, "Cancel", wait=2000), lambda: call(dev, P, "ExtendedListen", GLib.Variant("(a{sv})", ({},)), 2000), lambda: call(dev, P, "StopFind", wait=2000), lambda: put(dev, P, "P2PDeviceConfig", GLib.Variant("a{sv}", {"VendorExtension": GLib.Variant("aay", [])})), lambda: put(ROOT, W, "WFDIEs", GLib.Variant("ay", b"")), lambda: put(dev, W + ".Interface.WPS", "ConfigMethods", GLib.Variant("s", "")), lambda: alone(False)):
+        try:
+            f()
+        except GLib.Error:
+            pass
+    loop.quit()
+    return False
+
+
+ROOT = "/" + W.replace(".", "/")
+dev = None
+try:
+    dev = wlan()
+    if not dev:
+        raise RuntimeError("no Wi-Fi")
+    if "p2p" not in get(ROOT, W, "Capabilities"):
+        raise RuntimeError("no Wi-Fi Direct")
+    # a television that is free, its RTSP not used (7236), up to 300 Mbit/s
+    put(ROOT, W, "WFDIEs", GLib.Variant("ay", bytes.fromhex("000006" "0011" "1c44" "012c")))
+    # by button: with nothing told Windows asks for a number
+    put(dev, W + ".Interface.WPS", "ConfigMethods", GLib.Variant("s", "virtual_push_button"))
+    tidy()
+    alone(True)
+    config()
+    door = socket.create_server(("", 7250))
+    GLib.io_add_watch(door, GLib.PRIORITY_DEFAULT, GLib.IOCondition.IN, mice_came)
+    bus.signal_subscribe(W, P, None, None, None, 0, heard)
+    call(dev, P, "ExtendedListen", GLib.Variant("(a{sv})", ({"period": GLib.Variant("i", 150), "interval": GLib.Variant("i", 500)},)))
+except (GLib.Error, RuntimeError, OSError) as e:
+    say("fail", str(e)[:200])
+    sys.exit(1)
+for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+    signal.signal(s, lambda *_: GLib.idle_add(stop))
+GLib.timeout_add_seconds(20, listen)
+# python looks at signals only between two calls
+GLib.timeout_add(300, lambda: True)
+say("ready")
+loop.run()

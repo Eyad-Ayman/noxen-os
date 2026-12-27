@@ -1,0 +1,213 @@
+// Small things that float over everything: a video, a copied text to drag into
+// another app (src/system/floats.rs).
+// The tablet as a computer's trackpad and keyboard (src/system/pad.rs), and
+// the places a game controller's buttons touch in an app (gamepad.rs)
+
+import { Theme } from "../theme.slint";
+import { Pad, Shell, Files, Floats } from "../data.slint";
+import { PillButton, Icon, Icons } from "../components.slint";
+
+component KeyCap inherits Rectangle {
+    in property <string> label;
+    in property <bool> held: false;
+    callback clicked;
+    height: 46px; border-radius: 12px;
+    background: root.held ? Theme.primary : ta.pressed ? Theme.state-pressed : Theme.container-high;
+    Text { text: root.label; width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; overflow: elide; color: root.held ? white : Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component PadLayer inherits Rectangle {
+    in property <length> kb;
+    property <length> free: root.height - root.kb;
+    property <int> mods: 0;
+    function key(k: string) { Pad.key(k, root.mods); root.mods = 0; }
+
+    if Pad.on: Rectangle {
+        background: Theme.surface;
+        TouchArea { }
+        Text { x: 24px; y: 40px; width: parent.width - 160px; text: @tr("Trackpad and keyboard"); color: Theme.on-surface; font-family: Theme.display; font-size: 24px; font-weight: 600; overflow: elide; }
+        PillButton { x: parent.width - self.width - 20px; y: 36px; label: @tr("Close"); clicked => { Pad.close(); } }
+        if Pad.state != 2: Text {
+            x: 40px; y: 0; width: parent.width - 80px; height: root.free;
+            horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap;
+            text: Pad.state == 1 ? @tr("Joining the computer…") : @tr("The computer did not take it. Is the cable a data cable, and is the computer awake?");
+            color: Theme.on-surface-variant; font-family: Theme.body; font-size: 17px;
+        }
+        if Pad.state == 2: Rectangle {
+            y: 92px; height: root.free - self.y - 8px;
+            property <bool> typing: root.kb > 1px;
+            // the pad, with a strip on the right that scrolls
+            Rectangle {
+                x: 16px; width: parent.width - 32px; height: parent.height - 172px;
+                border-radius: 24px; background: Theme.container; border-width: 1px; border-color: Theme.on-surface.with-alpha(0.10);
+                t := TouchArea {
+                    property <length> lx; property <length> ly;
+                    property <length> gone;
+                    property <bool> dragging: false;
+                    width: parent.width - 64px;
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.down) { self.lx = self.mouse-x; self.ly = self.mouse-y; self.gone = 0px; }
+                        if (e.kind == PointerEventKind.up) {
+                            if (self.dragging) { self.dragging = false; Pad.hold(false); }
+                            else if (self.gone < 8px) { Pad.click(1); }
+                        }
+                        if (e.kind == PointerEventKind.cancel && self.dragging) { self.dragging = false; Pad.hold(false); }
+                    }
+                    moved => {
+                        self.gone += abs(self.mouse-x - self.lx) + abs(self.mouse-y - self.ly);
+                        Pad.moved((self.mouse-x - self.lx) / 1px, (self.mouse-y - self.ly) / 1px, self.dragging);
+                        self.lx = self.mouse-x; self.ly = self.mouse-y;
+                    }
+                }
+                // held still: the button stays down, for moving a window
+                Timer { interval: 420ms; running: t.pressed && !t.dragging && t.gone < 6px; triggered => { if (t.pressed && t.gone < 6px) { t.dragging = true; Pad.hold(true); } } }
+                Text { width: parent.width - 64px; height: parent.height; horizontal-alignment: center; vertical-alignment: center; text: t.dragging ? @tr("Holding") : @tr("Tap to click, hold to drag"); color: Theme.on-surface-variant.with-alpha(0.6); font-family: Theme.body; font-size: 14px; }
+                Rectangle { x: parent.width - 64px; y: 24px; width: 1px; height: parent.height - 48px; background: Theme.on-surface.with-alpha(0.10); }
+                s := TouchArea {
+                    property <length> ly;
+                    x: parent.width - 64px; width: 64px;
+                    pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.ly = self.mouse-y; } }
+                    moved => {
+                        if (abs(self.mouse-y - self.ly) > 22px) {
+                            Pad.wheel(self.mouse-y > self.ly ? 1 : -1);
+                            self.ly = self.mouse-y;
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                x: 16px; y: parent.height - 160px; width: parent.width - 32px; height: 46px; spacing: 8px;
+                KeyCap { label: @tr("Left"); clicked => { Pad.click(1); } }
+                KeyCap { label: @tr("Middle"); clicked => { Pad.click(4); } }
+                KeyCap { label: @tr("Right"); clicked => { Pad.click(2); } }
+            }
+            HorizontalLayout {
+                x: 16px; y: parent.height - 106px; width: parent.width - 32px; height: 46px; spacing: 8px;
+                KeyCap { label: "Esc"; clicked => { root.key("esc"); } }
+                KeyCap { label: "Tab"; clicked => { root.key("tab"); } }
+                KeyCap { label: "Ctrl"; held: Pad.has(root.mods, 1); clicked => { root.mods = Pad.flip(root.mods, 1); } }
+                KeyCap { label: "Alt"; held: Pad.has(root.mods, 4); clicked => { root.mods = Pad.flip(root.mods, 4); } }
+                KeyCap { label: "Win"; held: Pad.has(root.mods, 8); clicked => { root.mods = Pad.flip(root.mods, 8); } }
+                KeyCap { label: "←"; clicked => { root.key("left"); } }
+                KeyCap { label: "↑"; clicked => { root.key("up"); } }
+                KeyCap { label: "↓"; clicked => { root.key("down"); } }
+                KeyCap { label: "→"; clicked => { root.key("right"); } }
+            }
+            Rectangle {
+                x: 16px; y: parent.height - 52px; width: parent.width - 32px; height: 46px; border-radius: 12px; background: Theme.container-high;
+                in-out property <string> before;
+                f := TextInput {
+                    x: 16px; width: parent.width - 32px; height: parent.height; vertical-alignment: center; single-line: true;
+                    color: Theme.on-surface; font-family: Theme.body; font-size: 16px;
+                    // each letter goes out as it is written; the line is emptied
+                    // now and then so that it never fills
+                    edited => {
+                        if (root.mods != 0) { Pad.key(self.text, root.mods); root.mods = 0; self.text = ""; }
+                        else if (self.text == "") { Pad.key("back", 0); }
+                        else { Pad.text(self.text); self.text = ""; }
+                    }
+                    accepted => { root.key("enter"); }
+                    key-pressed(e) => { if (e.text == Key.Backspace && self.text == "") { root.key("back"); return accept; } reject }
+                }
+                if f.text == "" && !f.has-focus: Text { x: 16px; height: parent.height; vertical-alignment: center; text: @tr("Type here, it appears on the computer"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; }
+            }
+        }
+    }
+
+    // where the buttons of a controller touch
+    if Pad.places-on: Rectangle {
+        background: #000000.with-alpha(0.62);
+        TouchArea { }
+        Text { x: 24px; y: 44px; width: parent.width - 48px; text: @tr("Drag each button to the place it should press"); horizontal-alignment: center; color: white; font-family: Theme.body; font-size: 17px; font-weight: 600; wrap: word-wrap; }
+        for p[i] in Pad.places: Rectangle {
+            width: 58px; height: 58px; border-radius: 29px;
+            x: p.x / 100 * root.width - 29px; y: p.y / 100 * root.height - 29px;
+            background: Theme.primary.with-alpha(0.85); border-width: 2px; border-color: white;
+            Text { text: p.name; width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; color: white; font-family: Theme.body; font-size: 14px; font-weight: 700; }
+            dt := TouchArea {
+                moved => {
+                    p.x = clamp((parent.x + self.mouse-x) / root.width * 100, 3, 97);
+                    p.y = clamp((parent.y + self.mouse-y) / root.height * 100, 3, 97);
+                }
+            }
+        }
+        Rectangle { x: (parent.width - self.width) / 2; y: parent.height - 104px; width: min(parent.width - 24px, 420px); height: 68px; border-radius: 34px; background: Theme.container; }
+        HorizontalLayout {
+            y: parent.height - 92px; height: 44px; spacing: 10px; alignment: center;
+            PillButton { label: @tr("Use keys instead"); clicked => { Pad.places-done(false); } }
+            PillButton { label: @tr("Done"); solid: true; clicked => { Pad.places-done(true); } }
+        }
+    }
+}
+
+export component FloatLayer inherits Rectangle {
+    if Floats.filming != "": Rectangle {
+        x: 12px; y: 32px; width: fl.preferred-width + 40px; height: 34px; border-radius: 17px; background: #d93025;
+        Rectangle { x: 12px; y: 11px; width: 12px; height: 12px; border-radius: 3px; background: white; }
+        fl := Text { x: 30px; height: parent.height; vertical-alignment: center; text: Floats.filming; color: white; font-family: Theme.body; font-size: 14px; font-weight: 700; }
+        TouchArea { clicked => { Floats.film-stop(); } }
+    }
+    if Files.afloat: vid := Rectangle {
+        property <length> px: root.width - self.width - 16px;
+        property <length> py: 60px;
+        property <bool> big: false;
+        property <bool> bar: true;
+        x: max(0px, min(root.width - self.width, self.px)); y: max(0px, min(root.height - self.height, self.py));
+        width: min(root.width * 0.9, self.big ? 560px : 340px); height: self.width * 9 / 16;
+        border-radius: 18px; clip: true; background: black;
+        Image { width: parent.width; height: parent.height; source: Files.viewer-image; image-fit: contain; }
+        mv := TouchArea {
+            property <length> gone;
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down) { self.gone = 0px; vid.px = vid.x; vid.py = vid.y; }
+                // let go: it stands at the nearer side
+                if (e.kind == PointerEventKind.up && self.gone > 8px) { vid.px = vid.x + vid.width / 2 < root.width / 2 ? 16px : root.width - vid.width - 16px; }
+            }
+            moved => {
+                self.gone += abs(self.mouse-x - self.pressed-x) + abs(self.mouse-y - self.pressed-y);
+                vid.px += self.mouse-x - self.pressed-x; vid.py += self.mouse-y - self.pressed-y;
+            }
+            clicked => { if (self.gone < 8px) { vid.bar = !vid.bar; } }
+            double-clicked => { vid.big = !vid.big; }
+        }
+        if vid.bar: Rectangle {
+            y: parent.height - 44px; height: 44px; background: #00000090;
+            HorizontalLayout {
+                for b[i] in [Files.playing ? Icons.pause : Icons.play, Icons.fwd, Icons.close]: Rectangle {
+                    Icon { d: b; size: 20px; tint: white; }
+                    TouchArea { clicked => {
+                        if (i == 0) { Files.play-pause(); }
+                        if (i == 1) { Files.float-video(); Shell.open-app("files", root.width / 2, root.height / 2, 60px); }
+                        if (i == 2) { Files.close-viewer(); }
+                    } }
+                }
+            }
+        }
+    }
+    // what was copied, beside a second app: held and let go over a field of the
+    // other app, it is written there
+    if Floats.text != "": chip := Rectangle {
+        property <length> px: (root.width - self.width) / 2;
+        property <length> py: root.height - 120px;
+        property <bool> held: false;
+        x: max(0px, min(root.width - self.width, self.px)); y: max(0px, min(root.height - self.height, self.py));
+        width: min(300px, ct.preferred-width + 66px); height: 44px; border-radius: 22px;
+        background: Theme.primary; opacity: chip.held ? 0.85 : 1;
+        Icon { x: 14px; d: Icons.copy; size: 18px; tint: Theme.on-primary; }
+        ct := Text { x: 42px; width: min(self.preferred-width, 234px); height: parent.height; vertical-alignment: center; overflow: elide; text: Floats.shown; color: Theme.on-primary; font-family: Theme.body; font-size: 14px; }
+        Timer { interval: 8s; running: !chip.held; triggered => { Floats.text = ""; } }
+        TouchArea {
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down) { chip.held = true; chip.px = chip.x; chip.py = chip.y; }
+                if (e.kind == PointerEventKind.cancel) { chip.held = false; }
+                if (e.kind == PointerEventKind.up) {
+                    chip.held = false;
+                    // the place just over the finger, where the text is seen
+                    Floats.drop-at(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, abs(self.mouse-x - self.pressed-x) + abs(self.mouse-y - self.pressed-y) + abs(chip.py - (root.height - 120px)) > 24px);
+                }
+            }
+            moved => { chip.px += self.mouse-x - self.pressed-x; chip.py += self.mouse-y - self.pressed-y; }
+        }
+    }
+}

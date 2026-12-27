@@ -7,7 +7,7 @@ use std::{cell::RefCell, sync::Arc};
 
 use glutin::{
     config::GetGlConfig,
-    context::{ContextApi, ContextAttributesBuilder},
+    context::{ContextApi, ContextAttributesBuilder, Priority},
     display::GetGlDisplay,
     prelude::*,
     surface::{SurfaceAttributesBuilder, WindowSurface},
@@ -244,6 +244,57 @@ impl super::Surface for OpenGLSurface {
         }
     }
 
+    fn noxen_picture(
+        &self,
+        size: PhysicalWindowSize,
+        shown: PhysicalWindowSize,
+        render: &mut dyn FnMut(
+            &skia_safe::Canvas,
+            &mut skia_safe::gpu::DirectContext,
+        ) -> Result<(), PlatformError>,
+    ) -> Option<Result<skia_safe::Image, PlatformError>> {
+        if let Err(e) = self.ensure_context_current() {
+            return Some(Err(e));
+        }
+        let gr_context = &mut self.gr_context.borrow_mut();
+        let mut room = |gr: &mut skia_safe::gpu::DirectContext, s: PhysicalWindowSize| {
+            let info = crate::image_info(
+                (s.width as i32, s.height as i32),
+                skia_safe::ColorType::RGBA8888,
+                skia_safe::AlphaType::Premul,
+            );
+            skia_safe::gpu::surfaces::render_target(
+                gr,
+                skia_safe::gpu::Budgeted::Yes,
+                &info,
+                None,
+                skia_safe::gpu::SurfaceOrigin::TopLeft,
+                None,
+                false,
+                None,
+            )
+        };
+        let Some(mut target) = room(gr_context, size) else {
+            return Some(Err("no room on the GPU for a picture".into()));
+        };
+        if let Err(e) = render(target.canvas(), gr_context) {
+            return Some(Err(e));
+        }
+        let whole = target.image_snapshot();
+        if shown == size {
+            return Some(Ok(whole));
+        }
+        let Some(mut small) = room(gr_context, shown) else { return Some(Ok(whole)) };
+        small.canvas().draw_image_rect_with_sampling_options(
+            &whole,
+            None,
+            skia_safe::Rect::from_wh(shown.width as f32, shown.height as f32),
+            skia_safe::SamplingOptions::from(skia_safe::FilterMode::Linear),
+            &skia_safe::Paint::default(),
+        );
+        Some(Ok(small.image_snapshot()))
+    }
+
     fn free_gpu_resources(&self) {
         if self.ensure_context_current().is_ok() {
             self.gr_context.borrow_mut().free_gpu_resources();
@@ -464,9 +515,27 @@ impl OpenGLSurface {
         let fallback_context_attributes =
             ContextAttributesBuilder::new().build(Some(_window_handle.as_raw()));
 
+        // NOXEN: the interface's drawing goes before that of the apps on the
+        // GPU (the kernel wants CAP_SYS_NICE for it). Refused: the ordinary context
+        let first_context_attributes = {
+            let api = match requested_opengl_version {
+                RequestedOpenGLVersion::OpenGL(v) => ContextApi::OpenGl(
+                    v.map(|(major, minor)| glutin::context::Version { major, minor }),
+                ),
+                RequestedOpenGLVersion::OpenGLES(v) => ContextApi::Gles(
+                    v.map(|(major, minor)| glutin::context::Version { major, minor }),
+                ),
+            };
+            ContextAttributesBuilder::new()
+                .with_context_api(api)
+                .with_priority(Priority::High)
+                .build(Some(_window_handle.as_raw()))
+        };
+
         let not_current_gl_context = unsafe {
             gl_display
-                .create_context(&config, &preferred_context_attributes)
+                .create_context(&config, &first_context_attributes)
+                .or_else(|_| gl_display.create_context(&config, &preferred_context_attributes))
                 .or_else(|_| gl_display.create_context(&config, &gles2_fallback_context_attributes))
                 .or_else(|_| gl_display.create_context(&config, &fallback_context_attributes))
                 .map_err(|e| format!("Error creating OpenGL context: {e}"))
@@ -607,6 +676,12 @@ fn resolves_multisampled_r8_on_cpu(gl: &glow::Context) -> bool {
 /// hold memory the rest of the system needs. With NOXEN_FRAME_STATS=1, a
 /// line a second: the most it held after a frame, against its limit. Near
 /// the limit, textures are thrown out and uploaded again frame after frame
+fn free_mb() -> Option<u64> {
+    let t = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let l = t.lines().find_map(|l| l.strip_prefix("MemAvailable:"))?;
+    Some(l.trim().trim_end_matches("kB").trim().parse::<u64>().ok()? >> 10)
+}
+
 fn noxen_cache_care(ctx: &mut skia_safe::gpu::DirectContext) {
     use std::cell::Cell;
     use std::time::{Duration, Instant};
@@ -619,7 +694,16 @@ fn noxen_cache_care(ctx: &mut skia_safe::gpu::DirectContext) {
     let now = Instant::now();
     if LAST_CLEAN.with(|c| c.get().is_none_or(|t| now - t >= Duration::from_secs(5))) {
         LAST_CLEAN.with(|c| c.set(Some(now)));
-        ctx.perform_deferred_cleanup(Duration::from_secs(60), None);
+        // with room for it (96 MB or more) five minutes: a panel opened again
+        // after a minute was uploaded and drawn from nothing, 80 ms
+        // and only while the system has plenty: with apps open they get it
+        let keep = match free_mb() {
+            Some(mb) if mb < 350 => 10,
+            Some(mb) if mb < 600 => 60,
+            _ if ctx.resource_cache_limit() >= 96 << 20 => 300,
+            _ => 60,
+        };
+        ctx.perform_deferred_cleanup(Duration::from_secs(keep), None);
     }
     if !*STATS_ON.get_or_init(|| std::env::var_os("NOXEN_FRAME_STATS").is_some()) {
         return;

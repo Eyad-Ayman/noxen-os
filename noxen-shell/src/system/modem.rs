@@ -1,5 +1,5 @@
 //! Chiamate e SMS tramite ModemManager (mmcli). Tutto passa da qui, così
-//! quando il modem dei Lumia funzionerà in mainline la shell è già pronta.
+//! ready for when the modem works.
 
 use std::collections::HashMap;
 use std::process::Command;
@@ -261,16 +261,6 @@ pub fn dtmf(path: &str, tone: &str) -> bool {
 /// (ModemManager: hold the active calls, take the held or waiting one)
 pub fn hold_swap() {
     let _ = mmcli(&["-m", "any", "--voice-hold-and-accept"]);
-}
-
-/// Microphone off during a call
-pub fn set_mic_mute(on: bool) {
-    crate::voice::mute(on);
-}
-
-/// Loudspeaker or earpiece during a call
-pub fn set_speaker(on: bool) {
-    crate::voice::route(on);
 }
 
 pub fn hangup(path: &str) -> bool {

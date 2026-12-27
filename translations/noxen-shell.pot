@@ -1227,7 +1227,7 @@ msgid "of "
 msgstr ""
 
 #: shell/ui/screens.slint:571
-msgid " MB, Android "
+msgid " MB, Apps "
 msgstr ""
 
 #: shell/ui/screens.slint:705 shell/ui/screens.slint:1533 shell/ui/screens.slint:1594
@@ -1371,7 +1371,7 @@ msgid "Show the artist"
 msgstr ""
 
 #: shell/ui/screens.slint:1679
-msgid "Show system, Android and swap"
+msgid "Show system, apps and swap"
 msgstr ""
 
 #: shell/ui/screens.slint:1679 shell/ui/screens.slint:1680 shell/ui/screens.slint:1681
@@ -1639,7 +1639,7 @@ msgid "GPS"
 msgstr ""
 
 #: shell/ui/settings.slint:333 shell/ui/settings.slint:748 shell/ui/settings.slint:757
-msgid "Android apps"
+msgid "Mobile apps"
 msgstr ""
 
 #: shell/ui/settings.slint:333 shell/ui/settings.slint:769
@@ -2075,11 +2075,11 @@ msgid "Ready at start"
 msgstr ""
 
 #: shell/ui/settings.slint:795
-msgid "Android starts by itself after the "
+msgid "The mobile apps system starts by itself after the "
 msgstr ""
 
 #: shell/ui/settings.slint:795
-msgid " turns on, then sleeps. The first Android app opens in seconds instead of about a minute, but Android keeps memory busy"
+msgid " turns on, then sleeps. The first mobile app opens in seconds instead of about a minute, but it keeps memory busy"
 msgstr ""
 
 #: shell/ui/settings.slint:823
@@ -2143,7 +2143,7 @@ msgid "AMOLED black"
 msgstr ""
 
 #: shell/ui/settings.slint:1068
-msgid "Black everywhere, wallpaper included, with Lumia colours"
+msgid "Black everywhere, wallpaper included, with bright colours"
 msgstr ""
 
 #: shell/ui/settings.slint:1072
@@ -3659,19 +3659,19 @@ msgid "Could not change it"
 msgstr ""
 
 #: shell/src/controller.rs:3387
-msgid "Android is not part of this system image"
+msgid "Mobile apps are not part of this system image"
 msgstr ""
 
 #: shell/src/controller.rs:3392
-msgid "Android is busy, wait a moment"
+msgid "Mobile apps are busy, wait a moment"
 msgstr ""
 
 #: shell/src/controller.rs:3397
-msgid "Downloading Android, about 600 MB. Follow it in the notifications"
+msgid "Downloading mobile apps, about 600 MB. Follow it in the notifications"
 msgstr ""
 
 #: shell/src/controller.rs:3407
-msgid "Starting Android"
+msgid "Starting mobile apps"
 msgstr ""
 
 #: shell/src/controller.rs:3676
@@ -3983,7 +3983,7 @@ msgid "Recently opened"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:679
-msgid "Android app"
+msgid "Mobile app"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:679
@@ -4266,16 +4266,8 @@ msgstr ""
 msgid "Frame rate, test updates"
 msgstr ""
 
-#: shell/src/ctl_settings.rs:847 shell/src/system.rs:1732
-msgid "Restart into Windows Phone"
-msgstr ""
-
 #: shell/src/ctl_settings.rs:847
 msgid "Tap again to restart now"
-msgstr ""
-
-#: shell/src/ctl_settings.rs:847
-msgid "Windows starts first after this"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:856
@@ -4375,15 +4367,15 @@ msgid "Build number"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:1192
-msgid "Start Android (open any Android app) to see and change what this app may use"
+msgid "Open any mobile app first to see and change what this app may use"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:1195
-msgid "Reading from Android…"
+msgid "Reading…"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:1208
-msgid "Android did not answer. Open the app once and come back"
+msgid "The app did not answer. Open the app once and come back"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:1486
@@ -4395,7 +4387,7 @@ msgid "Screen lock: swipe"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:1261
-msgid "Android did not change it"
+msgid "It could not be changed"
 msgstr ""
 
 #: shell/src/ctl_settings.rs:1277
@@ -4478,3 +4470,2699 @@ msgstr ""
 msgid "This phone has a 32-bit processor"
 msgstr ""
 
+msgid "{} networks"
+msgstr ""
+
+msgid "No networks found"
+msgstr ""
+
+msgid "Albums"
+msgstr ""
+
+msgid "Library"
+msgstr ""
+
+msgid "Photos"
+msgstr ""
+
+msgid "Favourites"
+msgstr ""
+
+msgid "No pictures yet"
+msgstr ""
+
+msgid "Photos, screenshots and pictures from Files show here"
+msgstr ""
+
+msgid "Tap again to delete"
+msgstr ""
+
+msgid "Wallpaper"
+msgstr ""
+
+msgid "This picture can't be opened"
+msgstr ""
+
+msgid "Couldn't delete the picture"
+msgstr ""
+
+msgid "Lock screens"
+msgstr ""
+
+msgid "Look"
+msgstr ""
+
+msgid "Use it"
+msgstr ""
+
+msgid "In use now"
+msgstr ""
+
+msgid "Keep the look of now here"
+msgstr ""
+
+msgid "A look is the wallpaper and the clock: its font, weight, colour and style"
+msgstr ""
+
+msgid "Keep three looks and change between them"
+msgstr ""
+
+msgid "What's new"
+msgstr ""
+
+msgid "The new look"
+msgstr ""
+
+msgid "Flow, Dune and Tide"
+msgstr ""
+
+msgid "Wallpapers drawn for NOXEN. Flow follows day and night"
+msgstr ""
+
+msgid "Flow follows day and night. Dune and Tide are new"
+msgstr ""
+
+msgid "The Control Center is in groups now, widgets have their own colours, and Stack shows three in one"
+msgstr ""
+
+msgid "Photos: your pictures by day and month, albums and favourites. Swipe between them, tap twice to come closer"
+msgstr ""
+
+msgid "Typing"
+msgstr ""
+
+msgid "Small floating keyboard"
+msgstr ""
+
+msgid "In a corner, the app keeps its height"
+msgstr ""
+
+msgid "On the right"
+msgstr ""
+
+msgid "On the left"
+msgstr ""
+
+msgid "With other devices"
+msgstr ""
+
+msgid "Stack: battery, memory, storage"
+msgstr ""
+
+msgid "Get"
+msgstr ""
+
+msgid "See all"
+msgstr ""
+
+msgid "Games"
+msgstr ""
+
+msgid "Made by NOXEN"
+msgstr ""
+
+msgid "Apps, games and more"
+msgstr ""
+
+msgid "APP OF THE DAY"
+msgstr ""
+
+msgid "GAME OF THE DAY"
+msgstr ""
+
+msgid "WORTH A LOOK"
+msgstr ""
+
+msgid "Getting the list of apps. Only the first time takes a minute"
+msgstr ""
+
+msgid "The Store needs the internet: connect to Wi-Fi"
+msgstr ""
+
+msgid "On this tablet"
+msgstr ""
+
+msgid "Picked for NOXEN"
+msgstr ""
+
+msgid "New and updated"
+msgstr ""
+
+msgid "New games"
+msgstr ""
+
+msgid "Small and quick"
+msgstr ""
+
+msgid "Installed from a file"
+msgstr ""
+
+msgid "Runs straight on NOXEN OS with ART. An app that needs Google services may not open"
+msgstr ""
+
+msgid "Size"
+msgstr ""
+
+msgid "Category"
+msgstr ""
+
+msgid "Updated"
+msgstr ""
+
+msgid "Developer"
+msgstr ""
+
+msgid "Licence"
+msgstr ""
+
+msgid "Source"
+msgstr ""
+
+msgid "Package"
+msgstr ""
+
+msgid "Kind"
+msgstr ""
+
+msgid "Display"
+msgstr ""
+
+msgid "Sound"
+msgstr ""
+
+msgid "Now"
+msgstr ""
+
+msgid "Stage"
+msgstr ""
+
+msgid "Three windows together, the others in a strip on the left"
+msgstr ""
+
+msgid "Weather, large"
+msgstr ""
+
+msgid "Map, large"
+msgstr ""
+
+msgid "Set the city in Weather"
+msgstr ""
+
+msgid "This app does not run here yet"
+msgstr ""
+
+msgid "Made with Flutter: such apps do not run here yet"
+msgstr ""
+
+msgid "Old mobile apps system"
+msgstr ""
+
+msgid "Not used any more: delete it in Mobile apps"
+msgstr ""
+
+msgid "Delete it"
+msgstr ""
+
+msgid "Ready"
+msgstr ""
+
+msgid "Photos and files"
+msgstr ""
+
+msgid "Themes"
+msgstr ""
+
+msgid "Surprise me"
+msgstr ""
+
+msgid "Colours, icons and fonts of three themes together"
+msgstr ""
+
+msgid "Your themes"
+msgstr ""
+
+msgid "Theme"
+msgstr ""
+
+msgid "Tap to use it"
+msgstr ""
+
+msgid "keep the look of now"
+msgstr ""
+
+msgid "keep the look of now in its place"
+msgstr ""
+
+msgid "Colours"
+msgstr ""
+
+msgid "Colours cost nothing: none of them makes the tablet slower. Dark or light comes from the Dark theme switch in Control Center"
+msgstr ""
+
+msgid "Icons"
+msgstr ""
+
+msgid "Icon shape"
+msgstr ""
+
+msgid "Widgets, Dock and cards"
+msgstr ""
+
+msgid "Dock"
+msgstr ""
+
+msgid "Corners of cards"
+msgstr ""
+
+msgid "Colour in the glass"
+msgstr ""
+
+msgid "Colourful"
+msgstr ""
+
+msgid "Tinted"
+msgstr ""
+
+msgid "Tools"
+msgstr ""
+
+msgid "Twelve whole themes"
+msgstr ""
+
+msgid "Colours, icons, fonts, widgets and the Dock in one tap, or make your own"
+msgstr ""
+
+msgid "Glass icons, large weather and map widgets, a new Control Center, and in desktop mode a strip of windows on the left"
+msgstr ""
+
+msgid "The Store is new, with every F-Droid app that has a build for this tablet"
+msgstr ""
+
+msgid "Android apps run straight on ART, with no Android system behind them. An app that needs Google services may not open"
+msgstr ""
+
+msgid "Voice"
+msgstr ""
+
+msgid "Speak"
+msgstr ""
+
+msgid "Ask Lily"
+msgstr ""
+
+msgid "Language she listens for"
+msgstr ""
+
+msgid "Lily"
+msgstr ""
+
+msgid "Google account"
+msgstr ""
+
+msgid "Sign in for your picture and Drive"
+msgstr ""
+
+msgid "Sign in with Google"
+msgstr ""
+
+msgid "Opens Google's page in the browser"
+msgstr ""
+
+msgid "Take the key from Downloads"
+msgstr ""
+
+msgid "The file starts with client_secret"
+msgstr ""
+
+msgid "Another key"
+msgstr ""
+
+msgid "From Downloads"
+msgstr ""
+
+msgid "Find the tablet"
+msgstr ""
+
+msgid "Write its last place into my Drive"
+msgstr ""
+
+msgid "Every half hour while it is awake: time, battery, Wi-Fi name and GPS place"
+msgstr ""
+
+msgid "Write it now"
+msgstr ""
+
+msgid "Search in Drive"
+msgstr ""
+
+msgid "My Drive"
+msgstr ""
+
+msgid "Signed in"
+msgstr ""
+
+msgid "Signed out"
+msgstr ""
+
+msgid "Google wants you to sign in again"
+msgstr ""
+
+msgid "No client_secret file in Downloads"
+msgstr ""
+
+msgid "Written into your Drive"
+msgstr ""
+
+msgid "Google Drive"
+msgstr ""
+
+msgid "A copy into the folder that is open there"
+msgstr ""
+
+msgid "I signed in on another device"
+msgstr ""
+
+msgid "Paste the address its browser ended on"
+msgstr ""
+
+msgid "The key is kept, sealed. Now sign in"
+msgstr ""
+
+msgid "Unlock the tablet first"
+msgstr ""
+
+msgid "In this version"
+msgstr ""
+
+msgid "Installed. One restart and it is yours"
+msgstr ""
+
+msgid "Ready for you"
+msgstr ""
+
+msgid "Last check: "
+msgstr ""
+
+msgid "You can keep using the tablet. Don't switch it off"
+msgstr ""
+
+msgid "Tonight: on"
+msgstr ""
+
+msgid "Update tonight"
+msgstr ""
+
+msgid "Update now"
+msgstr ""
+
+msgid "Show everything"
+msgstr ""
+
+msgid "What's new in NOXEN OS "
+msgstr ""
+
+msgid "By itself"
+msgstr ""
+
+msgid "Look for updates"
+msgstr ""
+
+msgid "Four times a day, a few KB"
+msgstr ""
+
+msgid "Install at night"
+msgstr ""
+
+msgid "Between 2 and 5, on the charger with the screen off. Then it restarts"
+msgstr ""
+
+msgid "Earlier updates"
+msgstr ""
+
+msgid "Your settings and notes are copied to Documents before each update. Apps, photos and files stay as they are."
+msgstr ""
+
+msgid "minutes left"
+msgstr ""
+
+msgid "About a minute left"
+msgstr ""
+
+msgid "Installing"
+msgstr ""
+
+msgid "Black box"
+msgstr ""
+
+msgid "The last minute before a freeze or a sudden restart"
+msgstr ""
+
+msgid "The last minute before the tablet stopped by itself. Kept in memory that survives a restart, so nothing is written to the storage while you use it"
+msgstr ""
+
+msgid "It has never stopped by itself"
+msgstr ""
+
+msgid "The tablet stopped by itself"
+msgstr ""
+
+msgid "Its last minute is in Settings, Health check, Black box"
+msgstr ""
+
+msgid "The interface before the update is back"
+msgstr ""
+
+msgid "The new one did not stay up. Your data is as it was"
+msgstr ""
+
+msgid "Open your next app before you touch it"
+msgstr ""
+
+msgid "NOXEN Zero: the web or Android app you usually open next waits behind the screen, paused. On Wi-Fi, with memory to spare"
+msgstr ""
+
+msgid "Faster screen (trial)"
+msgstr ""
+
+msgid "Looks right? Touch again to keep it. It goes back by itself in 15 seconds"
+msgstr ""
+
+msgid "On: 64 refreshes a second. Touch for the usual 60"
+msgstr ""
+
+msgid "Tries 64 refreshes a second for 15 seconds. The most this panel can take"
+msgstr ""
+
+msgid "Apps ready before you open them"
+msgstr ""
+
+msgid "A NOXEN theme: tap to wear it"
+msgstr ""
+
+msgid "Live"
+msgstr ""
+
+msgid "These open in a lighter way, to stay smooth"
+msgstr ""
+
+msgid "The theme is on"
+msgstr ""
+
+msgid "This tablet does not know that theme"
+msgstr ""
+
+msgid "Another NOXEN tablet wears it from its camera"
+msgstr ""
+
+msgid "At once"
+msgstr ""
+
+msgid "Smooth"
+msgstr ""
+
+msgid "Quick"
+msgstr ""
+
+msgid "How an app opens"
+msgstr ""
+
+msgid "Light that follows your hand"
+msgstr ""
+
+msgid "Long and soft"
+msgstr ""
+
+msgid "Motion lab"
+msgstr ""
+
+msgid "Set how things move and see it at once"
+msgstr ""
+
+msgid "Share my theme with a code"
+msgstr ""
+
+msgid "The same picture in the light of the morning, the evening and the night"
+msgstr ""
+
+msgid "The shine on the edges of the glass moves as the tablet leans. Uses the motion sensor on the home screen"
+msgstr ""
+
+msgid "Very fast"
+msgstr ""
+
+msgid "Very slow"
+msgstr ""
+
+msgid "Wallpaper light by the hour"
+msgstr ""
+
+msgid "Computer"
+msgstr ""
+
+msgid "Stop the timer"
+msgstr ""
+
+msgid "Sums and units"
+msgstr ""
+
+msgid "Tap to connect"
+msgstr ""
+
+msgid "{} min"
+msgstr ""
+
+msgid "TIMER"
+msgstr ""
+
+msgid "Kept in Notes"
+msgstr ""
+
+msgid "My theme"
+msgstr ""
+
+msgid "New note"
+msgstr ""
+
+msgid "Opens the Calculator and closes it again"
+msgstr ""
+
+msgid "Point the camera of another NOXEN tablet at it"
+msgstr ""
+
+msgid "Sent to the computer"
+msgstr ""
+
+msgid "Try again in a moment"
+msgstr ""
+
+msgid "Try it"
+msgstr ""
+
+msgid "Write it and it is kept in Notes"
+msgstr ""
+
+msgid "On the board: From the computer"
+msgstr ""
+
+msgid "easy to read"
+msgstr ""
+
+msgid "hard to read"
+msgstr ""
+
+msgid "now what is behind it"
+msgstr ""
+
+msgid "only for large text"
+msgstr ""
+
+msgid "Can it be read"
+msgstr ""
+
+msgid "Guides"
+msgstr ""
+
+msgid "Its colours"
+msgstr ""
+
+msgid "Touch the text, then what is behind it"
+msgstr ""
+
+msgid "Quick: timer, note, sums"
+msgstr ""
+
+msgid "Arrange widgets"
+msgstr ""
+
+msgid "Add a city in Clock"
+msgstr ""
+
+msgid "Alarm {}"
+msgstr ""
+
+msgid "Counted from the next charge"
+msgstr ""
+
+msgid "Day {}"
+msgstr ""
+
+msgid "Getting ready"
+msgstr ""
+
+msgid "LAST FILES"
+msgstr ""
+
+msgid "MUSIC"
+msgstr ""
+
+msgid "Make a checklist in Notes"
+msgstr ""
+
+msgid "NEXT PRAYER"
+msgstr ""
+
+msgid "No events today"
+msgstr ""
+
+msgid "No events. Enjoy the day"
+msgstr ""
+
+msgid "No files yet"
+msgstr ""
+
+msgid "No stations yet. Tap to look again"
+msgstr ""
+
+msgid "Screen time"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Speed"
+msgstr ""
+
+msgid "Sunrise and sunset"
+msgstr ""
+
+msgid "Tap to add a day"
+msgstr ""
+
+msgid "This app has nothing to show yet"
+msgstr ""
+
+msgid "UP NEXT"
+msgstr ""
+
+msgid "glasses of 8"
+msgstr ""
+
+msgid "of the day"
+msgstr ""
+
+msgid "{} left"
+msgstr ""
+
+msgid "Add a widget"
+msgstr ""
+
+msgid "Apps and tools"
+msgstr ""
+
+msgid "As at first"
+msgstr ""
+
+msgid "Close"
+msgstr ""
+
+msgid "Music and photos"
+msgstr ""
+
+msgid "No Android app here has a widget. Install one that does and it shows up here"
+msgstr ""
+
+msgid "The day"
+msgstr ""
+
+msgid "Weather and places"
+msgstr ""
+
+msgid "Android widget"
+msgstr ""
+
+msgid "Apps for now"
+msgstr ""
+
+msgid "Battery in detail"
+msgstr ""
+
+msgid "Brightness and sound"
+msgstr ""
+
+msgid "Clock and weather"
+msgstr ""
+
+msgid "Clock with hands"
+msgstr ""
+
+msgid "Days left"
+msgstr ""
+
+msgid "Hijri date"
+msgstr ""
+
+msgid "Large time"
+msgstr ""
+
+msgid "Last files"
+msgstr ""
+
+msgid "Last note"
+msgstr ""
+
+msgid "Moon"
+msgstr ""
+
+msgid "New moon"
+msgstr ""
+
+msgid "Waxing crescent"
+msgstr ""
+
+msgid "First quarter"
+msgstr ""
+
+msgid "Waxing gibbous"
+msgstr ""
+
+msgid "Full moon"
+msgstr ""
+
+msgid "Waning gibbous"
+msgstr ""
+
+msgid "Last quarter"
+msgstr ""
+
+msgid "Waning crescent"
+msgstr ""
+
+msgid "Muharram"
+msgstr ""
+
+msgid "Safar"
+msgstr ""
+
+msgid "Rabi al-Awwal"
+msgstr ""
+
+msgid "Rabi al-Thani"
+msgstr ""
+
+msgid "Jumada al-Ula"
+msgstr ""
+
+msgid "Jumada al-Akhira"
+msgstr ""
+
+msgid "Rajab"
+msgstr ""
+
+msgid "Shaban"
+msgstr ""
+
+msgid "Ramadan"
+msgstr ""
+
+msgid "Shawwal"
+msgstr ""
+
+msgid "Dhu al-Qadah"
+msgstr ""
+
+msgid "Dhu al-Hijjah"
+msgstr ""
+
+msgid "Next prayer"
+msgstr ""
+
+msgid "Switches"
+msgstr ""
+
+msgid "The day so far"
+msgstr ""
+
+msgid "The month"
+msgstr ""
+
+msgid "The year"
+msgstr ""
+
+msgid "Up next"
+msgstr ""
+
+msgid "Water today"
+msgstr ""
+
+msgid "Weather by the hour"
+msgstr ""
+
+msgid "Weather now"
+msgstr ""
+
+msgid "World clocks"
+msgstr ""
+
+msgid "Place icons freely"
+msgstr ""
+
+msgid "An icon stays wherever you put it, with empty places around it"
+msgstr ""
+
+msgid "Tidy icons"
+msgstr ""
+
+msgid "Fold"
+msgstr ""
+
+msgid "This month"
+msgstr ""
+
+msgid "The month before"
+msgstr ""
+
+msgid "Nothing opened lately"
+msgstr ""
+
+msgid "Go on"
+msgstr ""
+
+msgid "Find my devices"
+msgstr ""
+
+msgid "Google's map of your phones"
+msgstr ""
+
+msgid "In the browser too"
+msgstr ""
+
+msgid "Your files, to open, download and add to"
+msgstr ""
+
+msgid "Your name and picture here, and Google Drive for your files. You sign in on Google's own page, NOXEN never sees the password"
+msgstr ""
+
+msgid "Animation speed"
+msgstr ""
+
+msgid "Calm motion"
+msgstr ""
+
+msgid "Shorter, quieter animations everywhere"
+msgstr ""
+
+msgid "Groups of tabs"
+msgstr ""
+
+msgid "Holiday, work…"
+msgstr ""
+
+msgid "Keep these tabs together"
+msgstr ""
+
+msgid "Name of the group"
+msgstr ""
+
+msgid "Remove the last kept group"
+msgstr ""
+
+msgid "Picture of all of it"
+msgstr ""
+
+msgid "Your note"
+msgstr ""
+
+msgid "A page with lines, for the finger or a pen"
+msgstr ""
+
+msgid "Draw shapes"
+msgstr ""
+
+msgid "Squared paper, shapes made straight"
+msgstr ""
+
+msgid "Straight shapes"
+msgstr ""
+
+msgid "Write by hand"
+msgstr ""
+
+msgid "What it said"
+msgstr ""
+
+msgid "NOXEN Recovery"
+msgstr ""
+
+msgid "Keep the system, repair it, go back"
+msgstr ""
+
+msgid "A small system of its own beside this one. It can help when this one can't"
+msgstr ""
+
+msgid "Do it now"
+msgstr ""
+
+msgid "Keep the system now"
+msgstr ""
+
+msgid "A copy of the whole system without your files. Some minutes"
+msgstr ""
+
+msgid "Check and repair the storage"
+msgstr ""
+
+msgid "Only possible while the system does not run. A minute or two"
+msgstr ""
+
+msgid "Full health check"
+msgstr ""
+
+msgid "Battery, storage chip, speed and system files, measured from outside"
+msgstr ""
+
+msgid "Write a report"
+msgstr ""
+
+msgid "What went wrong at the last starts, in a file"
+msgstr ""
+
+msgid "Tap again: the tablet restarts, does it and comes back by itself"
+msgstr ""
+
+msgid "Kept systems"
+msgstr ""
+
+msgid "None yet. Keep one before an update: it is the way back"
+msgstr ""
+
+msgid "They are brought back in the recovery itself, because this system can't be replaced while it runs"
+msgstr ""
+
+msgid "Last job"
+msgstr ""
+
+msgid "It went well"
+msgstr ""
+
+msgid "It failed"
+msgstr ""
+
+msgid "Another job"
+msgstr ""
+
+msgid "Fix it for me"
+msgstr ""
+
+msgid "The system brought back"
+msgstr ""
+
+msgid "The kernel brought back"
+msgstr ""
+
+msgid "If it is lost or does not start"
+msgstr ""
+
+msgid "Number to call when it is found"
+msgstr ""
+
+msgid "Shown on the recovery's first page. Empty now"
+msgstr ""
+
+msgid "Turn the boot guard off"
+msgstr ""
+
+msgid "Turn the boot guard on"
+msgstr ""
+
+msgid "It is off: failed starts are not helped"
+msgstr ""
+
+msgid "It is on: after failed starts it tries a safe one, then the interface before, then the recovery"
+msgstr ""
+
+msgid "Restart to NOXEN Recovery"
+msgstr ""
+
+msgid "Going back, starting over, memory card, screen tests"
+msgstr ""
+
+msgid "Tap again: open apps close"
+msgstr ""
+
+msgid "This tablet's recovery can't do that yet"
+msgstr ""
+
+msgid "Join in: the photo is taken when a new face shows up"
+msgstr ""
+
+msgid "Hold still…"
+msgstr ""
+
+msgid "Making the page…"
+msgstr ""
+
+msgid "Point at a page"
+msgstr ""
+
+msgid "Hold still: it is taken by itself"
+msgstr ""
+
+msgid "Page found"
+msgstr ""
+
+msgid "Auto"
+msgstr ""
+
+msgid "Manual"
+msgstr ""
+
+msgid "Save as PDF"
+msgstr ""
+
+msgid "Drop last"
+msgstr ""
+
+msgid "Night"
+msgstr ""
+
+msgid "Scan"
+msgstr ""
+
+msgid "Time-lapse"
+msgstr ""
+
+msgid "Radians"
+msgstr ""
+
+msgid "Degrees"
+msgstr ""
+
+msgid "Screen Cast"
+msgstr ""
+
+msgid "Show another device's screen on this tablet"
+msgstr ""
+
+msgid "Add the screen receivers"
+msgstr ""
+
+msgid "scrcpy for Android, UxPlay for iPhone, Miracast for Windows. About 25 MB from the Alpine repositories."
+msgstr ""
+
+msgid "Laptop or computer"
+msgstr ""
+
+msgid "Windows, Mac, Linux: Chrome or Edge shares its screen"
+msgstr ""
+
+msgid "Android phone"
+msgstr ""
+
+msgid "Over Wi-Fi with Wireless debugging, with touch control"
+msgstr ""
+
+msgid "iPhone, iPad or Mac"
+msgstr ""
+
+msgid "AirPlay: Screen Mirroring from Control Center"
+msgstr ""
+
+msgid "Windows PC (Miracast)"
+msgstr ""
+
+msgid "Win+K, Connect. Experimental: Wi-Fi pauses while it runs"
+msgstr ""
+
+msgid "The computer and the tablet must be on the same Wi-Fi. Nothing to install on the computer."
+msgstr ""
+
+msgid "1. On the computer, open Chrome or Edge and go to:"
+msgstr ""
+
+msgid "2. The browser warns about the tablet's own certificate: Advanced, then Continue."
+msgstr ""
+
+msgid "3. Type this code and tap Share screen:"
+msgstr ""
+
+msgid "On the phone: Settings, About phone, tap Build number 7 times. Then Developer options, Wireless debugging: on."
+msgstr ""
+
+msgid "Once: pair"
+msgstr ""
+
+msgid "Tap Pair device with pairing code on the phone, then type what it shows:"
+msgstr ""
+
+msgid "Pairing address, like 192.168.1.20:41235"
+msgstr ""
+
+msgid "6-digit code"
+msgstr ""
+
+msgid "Pair"
+msgstr ""
+
+msgid "Show the phone's screen"
+msgstr ""
+
+msgid "Type the address at the top of the Wireless debugging page:"
+msgstr ""
+
+msgid "IP address and port, like 192.168.1.20:37155"
+msgstr ""
+
+msgid "Show"
+msgstr ""
+
+msgid "The iPhone and the tablet must be on the same Wi-Fi."
+msgstr ""
+
+msgid "Tap Start, then on the iPhone open Control Center, Screen Mirroring, and choose NOXEN Tablet."
+msgstr ""
+
+msgid "Tap Start, then on the Windows PC press Win+K and choose NOXEN Tablet."
+msgstr ""
+
+msgid "Take off the shelf"
+msgstr ""
+
+msgid "Keep on the shelf"
+msgstr ""
+
+msgid "Apps, settings, files, notes, 12×7…"
+msgstr ""
+
+msgid "What you open, copy and save shows up here"
+msgstr ""
+
+msgid "Folder colour"
+msgstr ""
+
+msgid "As it was"
+msgstr ""
+
+msgid "Hidden apps"
+msgstr ""
+
+msgid "No hidden app. Hold an app on the home screen, then choose Hide from the home screen"
+msgstr ""
+
+msgid "Not playing"
+msgstr ""
+
+msgid "Tablet mode"
+msgstr ""
+
+msgid "Desktop mode"
+msgstr ""
+
+msgid "Free memory"
+msgstr ""
+
+msgid "Quick note"
+msgstr ""
+
+msgid "Screenshot"
+msgstr ""
+
+msgid "Performance meter"
+msgstr ""
+
+msgid "Balanced"
+msgstr ""
+
+msgid "Turbo"
+msgstr ""
+
+msgid "Saver"
+msgstr ""
+
+msgid "Ultra Lite"
+msgstr ""
+
+msgid "Desktop"
+msgstr ""
+
+msgid "Getting your desktop ready"
+msgstr ""
+
+msgid "About NOXEN OS"
+msgstr ""
+
+msgid "System Settings…"
+msgstr ""
+
+msgid "Themes & effects…"
+msgstr ""
+
+msgid "Shut Down…"
+msgstr ""
+
+msgid "Minimise"
+msgstr ""
+
+msgid "Zoom"
+msgstr ""
+
+msgid "Show Desktop"
+msgstr ""
+
+msgid "Recently deleted"
+msgstr ""
+
+msgid "Private"
+msgstr ""
+
+msgid "Kept for 30 days in Recently deleted. From an SD card it goes for good"
+msgstr ""
+
+msgid "One name for all, then a number"
+msgstr ""
+
+msgid "Pause"
+msgstr ""
+
+msgid "Video speed"
+msgstr ""
+
+msgid "Slideshow"
+msgstr ""
+
+msgid "Open in Split View"
+msgstr ""
+
+msgid "Open in Slide Over"
+msgstr ""
+
+msgid "Open in a new window"
+msgstr ""
+
+msgid "Remove from Dock"
+msgstr ""
+
+msgid "Add to Dock"
+msgstr ""
+
+msgid "Change the icon"
+msgstr ""
+
+msgid "Hide from the home screen"
+msgstr ""
+
+msgid "More apps"
+msgstr ""
+
+msgid "App Library"
+msgstr ""
+
+msgid "All apps"
+msgstr ""
+
+msgid "Undo"
+msgstr ""
+
+msgid "Write, or pick one below"
+msgstr ""
+
+msgid "Emergency info"
+msgstr ""
+
+msgid "Restart the interface"
+msgstr ""
+
+msgid "Full screen"
+msgstr ""
+
+msgid "Split View"
+msgstr ""
+
+msgid "Slide Over"
+msgstr ""
+
+msgid "Save this pair on the home screen"
+msgstr ""
+
+msgid "Choose an app for Split View"
+msgstr ""
+
+msgid "Choose an app for Slide Over"
+msgstr ""
+
+msgid "Choose an app to open in a window"
+msgstr ""
+
+msgid "Suggested"
+msgstr ""
+
+msgid "Swap sides"
+msgstr ""
+
+msgid "Hide"
+msgstr ""
+
+msgid "10 min"
+msgstr ""
+
+msgid "1 hour"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr ""
+
+msgid "No more events today"
+msgstr ""
+
+msgid "Try again in {} s"
+msgstr ""
+
+msgid "Swipe up to open"
+msgstr ""
+
+msgid "Your pictures"
+msgstr ""
+
+msgid "Recent apps, all apps, mobile apps"
+msgstr ""
+
+msgid "Themes & effects"
+msgstr ""
+
+msgid "Theme, accent colour, shadows, motion"
+msgstr ""
+
+msgid "Multitasking & desktop"
+msgstr ""
+
+msgid "Desktop mode on"
+msgstr ""
+
+msgid "Split View, Slide Over, desktop mode"
+msgstr ""
+
+msgid "Speed & performance"
+msgstr ""
+
+msgid "Made by"
+msgstr ""
+
+msgid "Mobile apps open straight on the system, with ART and no Android behind them. Many open apps from the Store work; apps that need Google services may not."
+msgstr ""
+
+msgid "The old mobile apps system is still on the storage, with its apps and their data. It is not used any more."
+msgstr ""
+
+msgid "Same as lock"
+msgstr ""
+
+msgid "Lock screen: your pictures"
+msgstr ""
+
+msgid "Home screen: your pictures"
+msgstr ""
+
+msgid "Looking for pictures…"
+msgstr ""
+
+msgid "No pictures yet. Put JPG or PNG files in Pictures or Download (Files app, or a USB cable)"
+msgstr ""
+
+msgid "Swipe up or tap to begin"
+msgstr ""
+
+msgid "Language"
+msgstr ""
+
+msgid "Every word changes at once. You can choose another later in Settings."
+msgstr ""
+
+msgid "Appearance"
+msgstr ""
+
+msgid "Choose how your tablet looks. Auto is light by day and dark at night."
+msgstr ""
+
+msgid "Light"
+msgstr ""
+
+msgid "Dark"
+msgstr ""
+
+msgid "Choose a Wi-Fi Network"
+msgstr ""
+
+msgid "For the right time by itself, the weather, the Store and updates."
+msgstr ""
+
+msgid "Set up without internet"
+msgstr ""
+
+msgid "Wi-Fi"
+msgstr ""
+
+msgid "Time Zone"
+msgstr ""
+
+msgid "Summer time is followed by itself."
+msgstr ""
+
+msgid "City"
+msgstr ""
+
+msgid "Date and Time"
+msgstr ""
+
+msgid "Turn the wheels until they are right."
+msgstr ""
+
+msgid "The internet keeps them right. Change them only if they are wrong."
+msgstr ""
+
+msgid "Set"
+msgstr ""
+
+msgid "Create a Passcode"
+msgstr ""
+
+msgid "4 to 8 digits. It locks the screen and protects your saved passwords and private files."
+msgstr ""
+
+msgid "Your tablet has a passcode."
+msgstr ""
+
+msgid "Create a passcode"
+msgstr ""
+
+msgid "Set up later"
+msgstr ""
+
+msgid "Data and Privacy"
+msgstr ""
+
+msgid "There is no NOXEN account and no usage report. What you write and save stays on this tablet."
+msgstr ""
+
+msgid "Getting Around"
+msgstr ""
+
+msgid "Go home"
+msgstr ""
+
+msgid "Swipe up from the bottom edge"
+msgstr ""
+
+msgid "See your open apps"
+msgstr ""
+
+msgid "Swipe up further from the bottom edge"
+msgstr ""
+
+msgid "Go back"
+msgstr ""
+
+msgid "Swipe in from the left or right edge"
+msgstr ""
+
+msgid "Control Center"
+msgstr ""
+
+msgid "Swipe down from the top edge"
+msgstr ""
+
+msgid "Join"
+msgstr ""
+
+msgid "Enter Password"
+msgstr ""
+
+msgid "Choose a picture"
+msgstr ""
+
+msgid "No pictures yet. Take a screenshot or a photo first"
+msgstr ""
+
+msgid "One moment…"
+msgstr ""
+
+msgid "Pen"
+msgstr ""
+
+msgid "Marker"
+msgstr ""
+
+msgid "Box"
+msgstr ""
+
+msgid "Hide a part"
+msgstr ""
+
+msgid "Crop"
+msgstr ""
+
+msgid "Black and white"
+msgstr ""
+
+msgid "Clean page"
+msgstr ""
+
+msgid "Turn"
+msgstr ""
+
+msgid "Save a copy"
+msgstr ""
+
+msgid "In Pictures, Studio. The picture you started from stays, and the copy carries no place or camera details"
+msgstr ""
+
+msgid "Boards"
+msgstr ""
+
+msgid "Mind maps, flowcharts and mood boards. Kept in Documents, NOXEN Boards"
+msgstr ""
+
+msgid "Mind maps, flowcharts and mood boards"
+msgstr ""
+
+msgid "Name of a new board"
+msgstr ""
+
+msgid "Create"
+msgstr ""
+
+msgid "Tap the bin again to delete it"
+msgstr ""
+
+msgid "Add a linked one"
+msgstr ""
+
+msgid "Add a picture"
+msgstr ""
+
+msgid "Shape"
+msgstr ""
+
+msgid "Write on it"
+msgstr ""
+
+msgid "White on it {}"
+msgstr ""
+
+msgid "Black on it {}"
+msgstr ""
+
+msgid "Hue"
+msgstr ""
+
+msgid "Strength"
+msgstr ""
+
+msgid "A text is easy to read from 4.5 up"
+msgstr ""
+
+msgid "Ruler"
+msgstr ""
+
+msgid "{}% answered"
+msgstr ""
+
+msgid "Storage cleaner"
+msgstr ""
+
+msgid "Nothing is deleted before the second tap"
+msgstr ""
+
+msgid "Delete now"
+msgstr ""
+
+msgid "Looking…"
+msgstr ""
+
+msgid "Picture editor"
+msgstr ""
+
+msgid "Draw, hide, crop, scan a page, change the format"
+msgstr ""
+
+msgid "Codes, contrast, your palette"
+msgstr ""
+
+msgid "Millimetres and pixels on the glass"
+msgstr ""
+
+msgid "Touch test"
+msgstr ""
+
+msgid "Find a spot that does not answer"
+msgstr ""
+
+msgid "Caches, old screenshots, installers"
+msgstr ""
+
+msgid "Search or paste a link"
+msgstr ""
+
+msgid "Clear history"
+msgstr ""
+
+msgid "Following"
+msgstr ""
+
+msgid "Follow"
+msgstr ""
+
+msgid "Kept"
+msgstr ""
+
+msgid "Autoplay"
+msgstr ""
+
+msgid "You're up to date"
+msgstr ""
+
+msgid "Request desktop or mobile site"
+msgstr ""
+
+msgid "Reader"
+msgstr ""
+
+msgid "Save page"
+msgstr ""
+
+msgid "Translate"
+msgstr ""
+
+msgid "Forget site"
+msgstr ""
+
+msgid "Windows programs"
+msgstr ""
+
+msgid "Wine and Hangover run .exe programs made for PCs"
+msgstr ""
+
+msgid "Set up Windows programs"
+msgstr ""
+
+msgid "A small Debian box is made on the data partition (the system stays as it is)"
+msgstr ""
+
+msgid "Hangover is put in it: Wine for Windows, Box64 and FEX for the PC's code"
+msgstr ""
+
+msgid "Open any .exe from Files or from here"
+msgstr ""
+
+msgid "Download: {}. Small and older programs run well; big new programs and games are too heavy for this tablet."
+msgstr ""
+
+msgid "Setting up Windows programs…"
+msgstr ""
+
+msgid "Open a .exe"
+msgstr ""
+
+msgid "Programs folder"
+msgstr ""
+
+msgid "No programs yet. Open a setup .exe to install one, or a program that runs by itself."
+msgstr ""
+
+msgid "Your programs"
+msgstr ""
+
+msgid "Smooth, and the battery lasts"
+msgstr ""
+
+msgid "Every core and the graphics at full speed"
+msgstr ""
+
+msgid "Slower, 30 frames, the battery lasts much longer"
+msgstr ""
+
+msgid "Full speed with no animations, shadows or wallpaper"
+msgstr ""
+
+msgid "   Home screen wallpaper"
+msgstr ""
+
+msgid "   Languages"
+msgstr ""
+
+msgid "   Lock screen wallpaper"
+msgstr ""
+
+msgid "Apps that need the internet, such as Weather, Browser, Mail and the Store, talk to their own services when you use them. Settings, Security shows which app used the camera and the microphone."
+msgstr ""
+
+msgid "Designed for what's next, on the "
+msgstr ""
+
+msgid "Experimental. The tablet uses Wi-Fi Direct for Miracast, so its Wi-Fi disconnects until you tap Stop. If it doesn't show up on the PC, use Laptop or computer instead: it works on any Wi-Fi."
+msgstr ""
+
+msgid "Copy here"
+msgstr ""
+
+msgid "Move here"
+msgstr ""
+
+msgid "Small window"
+msgstr ""
+
+msgid "Three side by side"
+msgstr ""
+
+msgid "Desktop {}"
+msgstr ""
+
+msgid "Drag each button to the place it should press"
+msgstr ""
+
+msgid "Find an emoji"
+msgstr ""
+
+msgid "Find an open app"
+msgstr ""
+
+msgid "Guest"
+msgstr ""
+
+msgid "Holding"
+msgstr ""
+
+msgid "Joining the computer…"
+msgstr ""
+
+msgid "Left"
+msgstr ""
+
+msgid "Middle"
+msgstr ""
+
+msgid "Right"
+msgstr ""
+
+msgid "Mark"
+msgstr ""
+
+msgid "Record"
+msgstr ""
+
+msgid "Recording"
+msgstr ""
+
+msgid "Tap to click, hold to drag"
+msgstr ""
+
+msgid "The computer did not take it. Is the cable a data cable, and is the computer awake?"
+msgstr ""
+
+msgid "Trackpad and keyboard"
+msgstr ""
+
+msgid "Type here, it appears on the computer"
+msgstr ""
+
+msgid "Use keys instead"
+msgstr ""
+
+msgid "Close apps you do not use, or set a memory limit in Each app on its own"
+msgstr ""
+
+msgid "Free some room, and check the storage chip in Storage"
+msgstr ""
+
+msgid "If it happens again with the same app, that app is the reason"
+msgstr ""
+
+msgid "It was too hot"
+msgstr ""
+
+msgid "It was waiting for the storage"
+msgstr ""
+
+msgid "Let it cool down, and do not charge it while it works hard"
+msgstr ""
+
+msgid "Nothing odd in the last minute"
+msgstr ""
+
+msgid "The battery may have run out, or the power button was held"
+msgstr ""
+
+msgid "The interface stopped answering"
+msgstr ""
+
+msgid "The memory was full"
+msgstr ""
+
+msgid "The numbers"
+msgstr ""
+
+msgid "Charging slowly until 6 in the morning"
+msgstr ""
+
+msgid "Held at 80%. The tablet runs from the cable"
+msgstr ""
+
+msgid "The usual charge now"
+msgstr ""
+
+msgid "to 100 % this once"
+msgstr ""
+
+msgid "15 minutes"
+msgstr ""
+
+msgid "30 minutes"
+msgstr ""
+
+msgid "45 minutes"
+msgstr ""
+
+msgid "60 minutes"
+msgstr ""
+
+msgid "90 minutes"
+msgstr ""
+
+msgid "120 minutes"
+msgstr ""
+
+msgid "180 minutes"
+msgstr ""
+
+msgid "A button on the lock screen, and a second PIN"
+msgstr ""
+
+msgid "And again from 75%. The battery ages much more slowly"
+msgstr ""
+
+msgid "Change the second PIN"
+msgstr ""
+
+msgid "Choose the minutes, then the app. It opens and is the only one until the time is over. No notification shows. Your PIN or pattern ends it before"
+msgstr ""
+
+msgid "Drag copied text"
+msgstr ""
+
+msgid "End it now"
+msgstr ""
+
+msgid "Exam mode"
+msgstr ""
+
+msgid "Exam mode uses the PIN or pattern of the screen lock. Set one first"
+msgstr ""
+
+msgid "Fill it this once"
+msgstr ""
+
+msgid "From 23:00 to 6:00: less heat"
+msgstr ""
+
+msgid "Guest button on the lock screen"
+msgstr ""
+
+msgid "Guests"
+msgstr ""
+
+msgid "Guests use the PIN or pattern of the screen lock. Set one first"
+msgstr ""
+
+msgid "It ends when the screen locks: what the guest opened is closed. Your notifications don't show meanwhile, and every other app asks for your PIN or pattern"
+msgstr ""
+
+msgid "Minutes"
+msgstr ""
+
+msgid "Minutes left:"
+msgstr ""
+
+msgid "One app for as long as you say, nothing else"
+msgstr ""
+
+msgid "Opens the tablet without the PIN, with only the apps chosen here"
+msgstr ""
+
+msgid "Remove the second PIN"
+msgstr ""
+
+msgid "Set a second PIN"
+msgstr ""
+
+msgid "Slide over the letters of a word without lifting the finger. It knows the common words and those you wrote before"
+msgstr ""
+
+msgid "Slow charge at night"
+msgstr ""
+
+msgid "Stop charging at 80%"
+msgstr ""
+
+msgid "The app"
+msgstr ""
+
+msgid "The charger"
+msgstr ""
+
+msgid "To end it now"
+msgstr ""
+
+msgid "Typed on the lock screen it opens the tablet as a guest, and looks like an ordinary unlock"
+msgstr ""
+
+msgid "Until you pull the cable"
+msgstr ""
+
+msgid "With two apps on screen, what you copy can be dragged into the other one"
+msgstr ""
+
+msgid "Write by sliding"
+msgstr ""
+
+msgid "Saved in Videos, Screen"
+msgstr ""
+
+msgid "The recording could not be saved"
+msgstr ""
+
+msgid "The exam is over"
+msgstr ""
+
+msgid "As smooth as the version before"
+msgstr ""
+
+msgid "Eight seconds: the screen moves by itself"
+msgstr ""
+
+msgid "Frames that came late"
+msgstr ""
+
+msgid "It could not be measured here"
+msgstr ""
+
+msgid "Meet the finger"
+msgstr ""
+
+msgid "Memory had to come back first"
+msgstr ""
+
+msgid "None written down yet"
+msgstr ""
+
+msgid "Since the start"
+msgstr ""
+
+msgid "Smoothness"
+msgstr ""
+
+msgid "Smoothness test"
+msgstr ""
+
+msgid "Test it now"
+msgstr ""
+
+msgid "The graphics were still busy"
+msgstr ""
+
+msgid "This version drops more frames than the one before"
+msgstr ""
+
+msgid "This version is smoother than the one before"
+msgstr ""
+
+msgid "Too much to draw"
+msgstr ""
+
+msgid "What you drag stays under the finger instead of behind it"
+msgstr ""
+
+msgid "Work in the background waits while you touch the screen"
+msgstr ""
+
+msgid "A link: https://..."
+msgstr ""
+
+msgid "Read later"
+msgstr ""
+
+msgid "Tap one to read it. Read, it leaves the list"
+msgstr ""
+
+msgid "What is to be done. With a day it shows in Calendar too: 2027-06-15 18:00 Call the bank"
+msgstr ""
+
+msgid "Task"
+msgstr ""
+
+msgid "4 to 8 digits, not longer than your own PIN"
+msgstr ""
+
+msgid "4 to 8 digits, not your own PIN"
+msgstr ""
+
+msgid "A second PIN"
+msgstr ""
+
+msgid "Black wallpaper at 15%"
+msgstr ""
+
+msgid "Eight pictures a second. Tap the red time at the top to stop"
+msgstr ""
+
+msgid "It needs no program there. The cable's network stops for a moment"
+msgstr ""
+
+msgid "Late frames with their reason, and a test for each version"
+msgstr ""
+
+msgid "Over the cable"
+msgstr ""
+
+msgid "Places for a game controller"
+msgstr ""
+
+msgid "Record the screen"
+msgstr ""
+
+msgid "Record the screen and your voice"
+msgstr ""
+
+msgid "That is your own PIN"
+msgstr ""
+
+msgid "The second PIN is set"
+msgstr ""
+
+msgid "Trackpad and keyboard of the computer"
+msgstr ""
+
+msgid "Until it charges again. This screen lights all of itself, so it saves next to nothing"
+msgstr ""
+
+msgid "Voice recorder"
+msgstr ""
+
+msgid "Which part of the screen each button touches"
+msgstr ""
+
+msgid "With marks, and recordings that belong to a note"
+msgstr ""
+
+msgid "From the mark at"
+msgstr ""
+
+msgid "It goes on with the screen off. Mark the moments you want to find again"
+msgstr ""
+
+msgid "Mark this moment"
+msgstr ""
+
+msgid "Marked at"
+msgstr ""
+
+msgid "Play it from the start"
+msgstr ""
+
+msgid "Recordings"
+msgstr ""
+
+msgid "Recordings are kept in Files, in the folder Recordings"
+msgstr ""
+
+msgid "Tap again to delete it"
+msgstr ""
+
+msgid "The microphone did not open"
+msgstr ""
+
+msgid "The microphone is turned off in Security & privacy"
+msgstr ""
+
+msgid "The recording stopped by itself"
+msgstr ""
+
+msgid "Created, designed and engineered by"
+msgstr ""
+
+msgid "Built with open source"
+msgstr ""
+
+msgid "Licences"
+msgstr ""
+
+msgid "The people behind the code it began from"
+msgstr ""
+
+msgid "On the web"
+msgstr ""
+
+msgid "Source code"
+msgstr ""
+
+msgid "Architecture"
+msgstr ""
+
+msgid "System base"
+msgstr ""
+
+msgid "Packages"
+msgstr ""
+
+msgid "Graphics driver"
+msgstr ""
+
+msgid "Interface toolkit"
+msgstr ""
+
+msgid "Drawing"
+msgstr ""
+
+msgid "Android apps"
+msgstr ""
+
+msgid "Video and sound"
+msgstr ""
+
+msgid "Website"
+msgstr ""
+
+msgid "{cores} cores · {top}"
+msgstr ""
+
+msgid "Clock position"
+msgstr ""
+
+msgid "Top"
+msgstr ""
+
+msgid "Lower"
+msgstr ""
+
+msgid "Where the picture is calm"
+msgstr ""
+
+msgid "Solid when it gets slow"
+msgstr ""
+
+msgid "Many late frames in a row: the glass turns solid until the next restart"
+msgstr ""
+
+msgid "The recovery and the system are of two versions. Install the whole update to bring them together"
+msgstr ""
+
+msgid "Created by {}"
+msgstr ""
+
+msgid "The start of the tablet"
+msgstr ""
+
+msgid "What is running now and began in the first two minutes, in its order. What began and ended is not seen here"
+msgstr ""
+
+msgid "The interface began after"
+msgstr ""
+
+msgid "The longest waits"
+msgstr ""
+
+msgid "Step by step"
+msgstr ""
+
+msgid "What began when, and the longest waits"
+msgstr ""
+
+msgid "Move to a new tablet"
+msgstr ""
+
+msgid "On the new tablet"
+msgstr ""
+
+msgid "1. Make an encrypted backup"
+msgstr ""
+
+msgid "2. Open the link"
+msgstr ""
+
+msgid "3. Restore the newest encrypted one"
+msgstr ""
+
+msgid "Notes, settings, looks and lists. It asks for a password"
+msgstr ""
+
+msgid "The new tablet scans its code and takes the file from Documents, NOXEN Backups"
+msgstr ""
+
+msgid "Without Wi-Fi the file can go over on a memory card"
+msgstr ""
+
+msgid "Put the file in Documents, NOXEN Backups"
+msgstr ""
+
+msgid "It needs its password"
+msgstr ""
+
+msgid "Apps are not in the backup: install them again from the Store. Photos and files go over with the link or the card"
+msgstr ""
+
+msgid "Draw it with a quarter of the points"
+msgstr ""
+
+msgid "For heavy games: softer, and much less work. Counts from its next start"
+msgstr ""
+
+msgid "Don't touch the screen for six seconds"
+msgstr ""
+
+msgid "Does it rest?"
+msgstr ""
+
+msgid "Looks for drawing while nothing on the screen changes"
+msgstr ""
+
+msgid "Good: it rests while nothing moves"
+msgstr ""
+
+msgid "Something small keeps moving"
+msgstr ""
+
+msgid "Something draws all the time: close apps and widgets one by one to find it"
+msgstr ""
+
+msgid "On the same Wi-Fi, or with the USB cable between them. Nothing to install on the computer."
+msgstr ""
+
+msgid "Over the USB cable: {}"
+msgstr ""
+
+msgid "The first time, let the phone scan the code: Wireless debugging, Pair device with QR code. After that Show finds it by itself."
+msgstr ""
+
+msgid "Pair with a code"
+msgstr ""
+
+msgid "If the phone has no QR code"
+msgstr ""
+
+msgid "Join this Wi-Fi on the iPhone: {}"
+msgstr ""
+
+msgid "The tablet is not on a Wi-Fi now."
+msgstr ""
+
+msgid "Tap any .exe in Files: it opens like an app, with its icon on the home"
+msgstr ""
+
+msgid "Type the phone's address and port, like 192.168.1.20:37155"
+msgstr ""
+
+msgid "Starting Miracast. The Wi-Fi disconnects while it runs…"
+msgstr ""
+
+msgid "Ready: on the Windows PC press Win+K and choose NOXEN Tablet"
+msgstr ""
+
+msgid "Miracast didn't start on this Wi-Fi chip. Use the laptop option instead"
+msgstr ""
+
+msgid "Type the pairing address (IP:port) and the 6-digit code the phone shows"
+msgstr ""
+
+msgid "Paired. Now type the address on the Wireless debugging page and tap Show"
+msgstr ""
+
+msgid "Pairing failed: check the code and that both are on the same Wi-Fi"
+msgstr ""
+
+msgid "Waiting for the phone to scan the code"
+msgstr ""
+
+msgid "No phone scanned the code. Both must be on the same Wi-Fi"
+msgstr ""
+
+msgid "Pairing failed. Try the code again"
+msgstr ""
+
+msgid "Connecting to the phone…"
+msgstr ""
+
+msgid "No phone found. Turn Wireless debugging on, on the same Wi-Fi, and pair it once"
+msgstr ""
+
+msgid "Couldn't reach the phone: pair it first, and keep Wireless debugging on"
+msgstr ""
+
+msgid "Showing the phone's screen. Tap Stop to end"
+msgstr ""
+
+msgid "Starting AirPlay…"
+msgstr ""
+
+msgid "AirPlay can't be announced on this Wi-Fi. Restart the tablet and try again"
+msgstr ""
+
+msgid "AirPlay stopped at once."
+msgstr ""
+
+msgid "Ready: on the iPhone open Control Center, Screen Mirroring, NOXEN Tablet"
+msgstr ""
+
+msgid "Connect the tablet to the computer's Wi-Fi, or to the computer with the USB cable"
+msgstr ""
+
+msgid "Waiting for the computer"
+msgstr ""
+
+msgid "The computer is connected: choose the screen to share there"
+msgstr ""
+
+msgid "The computer stopped sharing"
+msgstr ""
+
+msgid "Installing the screen receivers (about 25 MB)…"
+msgstr ""
+
+msgid "Install failed. Check the Wi-Fi and try again"
+msgstr ""
+
+msgid "The new program is on the home screen"
+msgstr ""
+
+msgid "The program didn't start"
+msgstr ""
+
+msgid "Windows programs are ready"
+msgstr ""
+
+msgid "Setting up stopped. Check the internet connection and try again"
+msgstr ""
+
+msgid "Set up Windows programs first"
+msgstr ""
+
+msgid "Choose a Windows program (.exe)"
+msgstr ""
+
+msgid "That's not a Windows program"
+msgstr ""
+
+msgid "Installing from a file"
+msgstr ""
+
+msgid "Install from a file"
+msgstr ""
+
+msgid "System, kernel, recovery and start picture together. Your files stay"
+msgstr ""
+
+msgid "Choose another file"
+msgstr ""
+
+msgid "Choose a NOXEN ZIP"
+msgstr ""
+
+msgid "The recovery checks it, installs it and comes back by itself"
+msgstr ""
+
+msgid "That's not a NOXEN ZIP"
+msgstr ""
+
+msgid "The recovery can't take this file. Put it in Downloads, with a simple name"
+msgstr ""
+
+msgid "Bold text"
+msgstr ""
+
+msgid "Every letter a little heavier, easier to read"
+msgstr ""
+
+msgid "Two taps wake the screen"
+msgstr ""
+
+msgid "While the tablet is awake with a dark screen: on the charger, or playing music"
+msgstr ""
+
+msgid "At most half of the processor"
+msgstr ""
+
+msgid "Four of the eight cores: slower itself, cooler, and nothing else waits for it. Counts from its next start"
+msgstr ""
+
+msgid "Try a name, an album, a month or a year"
+msgstr ""
+
+msgid "A name, an album, a month or a year"
+msgstr ""
+
+msgid "Rubber"
+msgstr ""
+
+msgid "Pull the home down to search"
+msgstr ""
+
+msgid "A pen on the boards"
+msgstr ""
+
+msgid "A folder on both"
+msgstr ""
+
+msgid "Screen reader"
+msgstr ""
+
+msgid "Websites as apps"
+msgstr ""
+
+msgid "An app of its own"
+msgstr ""
+
+msgid "No address bar, its own window and logins"
+msgstr ""
+
+msgid "Menu"
+msgstr ""
+
+msgid "Previous"
+msgstr ""
+
+msgid "Favourite"
+msgstr ""
+
+msgid "Download"
+msgstr ""
+
+msgid "Refresh"
+msgstr ""
+
+msgid "Flash"
+msgstr ""
+
+msgid "Turn the camera"
+msgstr ""
+
+msgid "Torch"
+msgstr ""
+
+msgid "Rotation"
+msgstr ""
+
+msgid "Do not disturb"
+msgstr ""
+
+msgid "Flight mode"
+msgstr ""
+
+msgid "Unlocked"
+msgstr ""
+
+msgid "Home"
+msgstr ""
+
+msgid "Delete the last letter"
+msgstr ""
+
+msgid "Help"
+msgstr ""
+
+msgid "About"
+msgstr ""
+
+msgid "Folder"
+msgstr ""
+
+msgid "Picture"
+msgstr ""
+
+msgid "Attach"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Down"
+msgstr ""
+
+msgid "Button"
+msgstr ""
+
+msgid "Screen reader on. Tap to hear, tap twice to use, two fingers to scroll"
+msgstr ""
+
+msgid "Keep a folder the same on a computer"
+msgstr ""
+
+msgid "'Computer' in Files. Get its program from the page of the link, once. The older version of a file goes to Recently deleted"
+msgstr ""
+
+msgid "One tap says what is there, two taps use it, two fingers scroll. Not for what websites and Android apps draw"
+msgstr ""
+
+msgid "It could not be added"
+msgstr ""
+
+msgid "Dictionary"
+msgstr ""
+
+msgid "I heard nothing, try again"
+msgstr ""
+
+msgid "The microphone did not answer"
+msgstr ""
+
+msgid "The microphone is off in Settings, Security"
+msgstr ""
+
+msgid "NOXEN number"
+msgstr ""
+
+msgid "Starting Miracast…"
+msgstr ""
+
+msgid "Ready: on Windows press Win+K and choose NOXEN Tablet. On an Android phone: Cast or Smart View"
+msgstr ""
+
+msgid "Miracast didn't start. Turn the Wi-Fi on and try again."
+msgstr ""
+
+msgid "Joining"
+msgstr ""
+
+msgid "Type this number there:"
+msgstr ""
+
+msgid "It joined, but sent no picture. Disconnect it there and connect again"
+msgstr ""
+
+msgid "Windows or Android (Miracast)"
+msgstr ""
+
+msgid "Win+K on Windows, Cast or Smart View on a phone. Nothing to install there"
+msgstr ""
+
+msgid "They join the tablet directly, without a router. Your Wi-Fi stays connected, a little slower until you tap Stop."
+msgstr ""
+
+msgid "Tap Start, then press Win+K on Windows, or open Cast or Smart View on the phone, and choose NOXEN Tablet."
+msgstr ""
+
+msgid "scrcpy for Android and UxPlay for iPhone. About 25 MB from the Alpine repositories."
+msgstr ""
+
+msgid "Put mistakes right"
+msgstr ""
+
+msgid "English, only when it is sure. Backspace brings your word back"
+msgstr ""
+
+msgid "Capital letters by themselves"
+msgstr ""
+
+msgid "At the start of a sentence"
+msgstr ""
+
+msgid "Two spaces for a full stop"
+msgstr ""
+
+msgid "Kind of build"
+msgstr ""
+
+msgid "Serial number of the build"
+msgstr ""
+
+msgid "Official"
+msgstr ""
+
+msgid "Test"
+msgstr ""
+
+msgid "Private"
+msgstr ""
+
+msgid "Unfinished"
+msgstr ""
+
+msgid "Tested, for everybody"
+msgstr ""
+
+msgid "Being tried out: things may still go wrong"
+msgstr ""
+
+msgid "Made for this tablet, not to be shared"
+msgstr ""
+
+msgid "Made while working on it"
+msgstr ""
+
+msgid "Quick"
+msgstr ""
+
+msgid "Sharp"
+msgstr ""
+
+msgid "A change counts from the next connection."
+msgstr ""
+
+msgid "Quick: 720p at 60 pictures a second, for a weak Wi-Fi."
+msgstr ""
+
+msgid "Sharp: 1080p at 60 pictures a second."
+msgstr ""
+
+msgid "Sharp: 1080p at 30 pictures a second, a little later."
+msgstr ""
+
+msgid "Miracast picture"
+msgstr ""
+
+msgid "Sharp, 1080p"
+msgstr ""
+
+msgid "Quick, 720p"
+msgstr ""
+
+msgid "Checking that it opens…"
+msgstr ""
+
+msgid "Repairing it…"
+msgstr ""
+
+msgid "Opening the app file…"
+msgstr ""
+
+msgid "{} is installed and checked. You'll find it on the home screen."
+msgstr ""
+
+msgid "{} is installed. It did not open at first: repaired."
+msgstr ""
+
+msgid "{} is installed. You'll find it on the home screen."
+msgstr ""
+
+msgid "{} is installed, but it does not run here yet."
+msgstr ""
+
+msgid "There is not enough free space"
+msgstr ""
+
+msgid "It needs Google Play services, which this tablet does not have"
+msgstr ""
+
+msgid "A part of it for this processor is missing. Try the full package (XAPK)"
+msgstr ""
+
+msgid "It needs more memory than this tablet has"
+msgstr ""
+
+msgid "It closes while it starts"
+msgstr ""

@@ -79,16 +79,9 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
             }
             pkg => {
                 open_app(&ui, pkg);
-                let pkg = pkg.to_string();
-                std::thread::spawn(move || {
-                    // a moment for the app to be in front, then Android's own share
-                    std::thread::sleep(std::time::Duration::from_millis(800));
-                    if !crate::system::helper(&["android", "share", &pkg, &text]) {
-                        controller::toast_any("This app did not take it. The text is copied: paste it there");
-                        let t = text.clone();
-                        let _ = slint::invoke_from_event_loop(move || controller::clip_copied(&t));
-                    }
-                });
+                // an app cannot be handed a text from outside yet
+                controller::clip_copied(&text);
+                controller::toast_any("The text is copied: paste it there");
             }
         }
     });

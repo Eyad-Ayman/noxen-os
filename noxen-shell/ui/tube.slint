@@ -1,0 +1,208 @@
+// YouTube, native (src/apps/ctl_tube.rs). A quiet dark room: the pictures
+// carry the colour, everything else steps back. The lists scroll as one flat
+// layer: pictures come with their corners already round, no shadows, no clips
+import { Theme } from "theme.slint";
+import { Shell, Tube, TubeItem } from "data.slint";
+import { Icon, Icons, StatusBar, Field, NOXENLoader } from "components.slint";
+
+component Press inherits Rectangle {
+    callback clicked();
+    out property <bool> pressed: t.pressed;
+    in property <color> ink: #ffffff;
+    background: t.pressed ? root.ink.with-alpha(0.14) : root.ink.with-alpha(0);
+    animate background { duration: t.pressed ? 0ms : 220ms; easing: ease-out; }
+    t := TouchArea { clicked => { root.clicked(); } }
+}
+
+component Card inherits Rectangle {
+    in property <TubeItem> v;
+    in property <bool> flat: false;         // the picture on the left
+    callback clicked();
+    property <length> tw: root.flat ? 176px : root.width;
+    property <length> th: self.tw * 9 / 16;
+    height: root.flat ? 99px : self.th + 78px;
+    opacity: ta.pressed ? 0.62 : 1;
+    animate opacity { duration: ta.pressed ? 0ms : 240ms; easing: ease-out; }
+    if !root.v.has-thumb: Rectangle { x: 0; y: 0; width: root.tw; height: root.th; border-radius: root.tw * 15 / 320; background: #ffffff0f; }
+    if root.v.has-thumb: Image { x: 0; y: 0; width: root.tw; height: root.th; source: root.v.thumb; image-fit: fill; }
+    if root.v.dur != "": Rectangle {
+        x: root.tw - self.width - 8px; y: root.th - 30px; width: d.preferred-width + 14px; height: 22px; border-radius: 7px;
+        background: root.v.dur == "LIVE" ? #e5484d : #08090dd0;
+        d := Text { text: root.v.dur; color: #ffffff; font-family: Theme.body; font-size: 12px; font-weight: 600; }
+    }
+    // one line or two: what is under the title follows it
+    ti := Text {
+        x: root.flat ? root.tw + 14px : 2px; y: root.flat ? 2px : root.th + 10px; width: root.width - self.x - 2px; height: min(41px, self.preferred-height);
+        text: root.v.title; color: #f2f3f7; font-family: Theme.body; font-size: 15px; font-weight: 600; wrap: word-wrap; overflow: elide;
+        vertical-alignment: top;
+    }
+    Text {
+        x: root.flat ? root.tw + 14px : 2px; y: ti.y + ti.height + 5px; width: root.width - self.x - 2px;
+        text: root.flat || root.v.info == "" ? root.v.ch : root.v.ch + "  ·  " + root.v.info; color: #9298a8; font-family: Theme.body; font-size: 13px; overflow: elide;
+    }
+    if root.flat: Text { x: root.tw + 14px; y: ti.y + ti.height + 25px; width: root.width - self.x - 2px; text: root.v.info; color: #9298a8; font-family: Theme.body; font-size: 13px; overflow: elide; }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+component Pill inherits Rectangle {
+    in property <string> label;
+    in property <string> icon;
+    in property <bool> on;
+    callback clicked();
+    width: l.preferred-width + (root.icon == "" ? 36px : 62px); height: 42px; border-radius: 21px;
+    background: root.on ? #f2f3f7 : t.pressed ? #ffffff2e : #ffffff14;
+    animate background { duration: t.pressed ? 0ms : 220ms; easing: ease-out; }
+    if root.icon != "": Icon { x: 16px; y: 11px; d: root.icon; size: 20px; tint: root.on ? #0b0c12 : #f2f3f7; }
+    l := Text { x: root.icon == "" ? 18px : 44px; text: root.label; color: root.on ? #0b0c12 : #f2f3f7; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+    accessible-role: button;
+    accessible-label: root.label;
+    t := TouchArea { clicked => { root.clicked(); } }
+}
+
+component Screen inherits Rectangle {
+    background: #000000;
+    clip: true;
+    property <bool> bar: true;
+    // the bar goes three seconds after the last touch
+    property <int> quiet: 0;
+    Timer { interval: 1s; running: root.bar && Tube.playing; triggered => { root.quiet += 1; if (root.quiet >= 3) { root.bar = false; } } }
+    changed bar => { root.quiet = 0; }
+    if Tube.has-frame: Image { width: parent.width; height: parent.height; source: Tube.frame; image-fit: contain; }
+    // one tap: the bar; two on a side: ten seconds
+    TouchArea {
+        clicked => { root.bar = !root.bar || !Tube.playing; root.quiet = 0; }
+        double-clicked => {
+            if (self.mouse-x < self.width * 0.35) { Tube.jump(-10); }
+            else if (self.mouse-x > self.width * 0.65) { Tube.jump(10); }
+            else { Tube.full = !Tube.full; }
+        }
+    }
+    if Tube.waiting: NOXENLoader { size: 56px; tint: #ffffff; }
+    if Tube.problem != "": Rectangle {
+        property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999;
+        Text { y: parent.height / 2 - 46px; width: parent.width - 60px; x: 30px; text: Tube.problem; color: #f2f3f7; font-family: Theme.body; font-size: 15px; horizontal-alignment: center; wrap: word-wrap; }
+        Pill { x: (parent.width - self.width) / 2; y: parent.height / 2 + 6px; label: @tr("Try again"); icon: Icons.refresh; on: true; clicked => { Tube.retry(); } }
+    }
+    if root.bar && Tube.problem == "": Rectangle {
+        background: @linear-gradient(180deg, #000000a0 0%, #00000000 30%, #00000000 58%, #000000c0 100%);
+        Press { x: 8px; y: 32px; width: 48px; height: 48px; border-radius: 24px; clicked => { if (Tube.full) { Tube.full = false; } else { Tube.leave(); } }
+            Icon { d: Tube.full ? Icons.expand-more : Icons.back; size: 24px; tint: #ffffff; } }
+        if Tube.full: Text { x: 64px; y: 45px; width: parent.width - 100px; text: Tube.title; color: #ffffff; font-family: Theme.body; font-size: 17px; font-weight: 600; overflow: elide; }
+        if !Tube.waiting: Rectangle {
+            x: (parent.width - 264px) / 2; y: (parent.height - 72px) / 2; width: 264px; height: 72px;
+            Press { x: 0; y: 8px; width: 56px; height: 56px; border-radius: 28px; clicked => { root.quiet = 0; Tube.jump(-10); }
+                Text { text: "-10"; color: #ffffff; font-family: Theme.body; font-size: 17px; font-weight: 700; } }
+            Rectangle {
+                x: 96px; width: 72px; height: 72px; border-radius: 36px; background: pp.pressed ? #ffffffc0 : #ffffff;
+                animate background { duration: pp.pressed ? 0ms : 220ms; }
+                Icon { d: Tube.playing ? Icons.pause-f : Icons.play-f; size: 32px; tint: #0b0c12; }
+                pp := TouchArea { clicked => { root.quiet = 0; Tube.toggle(); } }
+            }
+            Press { x: 208px; y: 8px; width: 56px; height: 56px; border-radius: 28px; clicked => { root.quiet = 0; Tube.jump(10); }
+                Text { text: "+10"; color: #ffffff; font-family: Theme.body; font-size: 17px; font-weight: 700; } }
+        }
+        Text { x: 18px; y: parent.height - 62px; text: Tube.pos + "  /  " + Tube.dur; color: #ffffff; font-family: Theme.body; font-size: 13px; font-weight: 600; }
+        Press { x: parent.width - 120px; y: parent.height - 74px; width: 58px; height: 38px; border-radius: 19px; clicked => { root.quiet = 0; Tube.next-speed(); }
+            Text { text: Tube.speed; color: #ffffff; font-family: Theme.body; font-size: 14px; font-weight: 700; } }
+        Press { x: parent.width - 58px; y: parent.height - 78px; width: 46px; height: 46px; border-radius: 23px; clicked => { Tube.full = !Tube.full; }
+            // four corners: the whole screen, or back
+            Path { width: 20px; height: 20px; viewbox-width: 20; viewbox-height: 20; stroke: #ffffff; stroke-width: 2px; stroke-line-cap: round;
+                commands: Tube.full ? "M7 2 L7 7 L2 7 M13 2 L13 7 L18 7 M2 13 L7 13 L7 18 M18 13 L13 13 L13 18" : "M2 7 L2 2 L7 2 M13 2 L18 2 L18 7 M18 13 L18 18 L13 18 M7 18 L2 18 L2 13"; } }
+        seek := TouchArea {
+            x: 18px; y: parent.height - 36px; width: parent.width - 36px; height: 34px;
+            property <float> at: self.pressed ? max(0, min(1, self.mouse-x / self.width)) : Tube.progress;
+            pointer-event(e) => { if (e.kind == PointerEventKind.up) { root.quiet = 0; Tube.seek(max(0, min(1, self.mouse-x / self.width))); } }
+            Rectangle { x: 0; y: 13px; height: 4px; border-radius: 2px; background: #ffffff40;
+                Rectangle { x: 0; width: parent.width * seek.at; border-radius: 2px; background: @linear-gradient(90deg, #6366f1 0%, #30d6f0 100%); } }
+            Rectangle { x: parent.width * seek.at - self.width / 2; y: 15px - self.height / 2; width: seek.pressed ? 20px : 14px; height: self.width; border-radius: self.width / 2; background: #ffffff;
+                animate width { duration: 120ms; } }
+        }
+    }
+}
+
+export component TubeApp inherits Rectangle {
+    background: #0b0c12;
+    init => { Tube.opened(); }
+    // says the page is there, and moves the time on
+    Timer { interval: 250ms; running: true; triggered => { Tube.tick(); } }
+    property <bool> wide: root.width > root.height;
+    property <int> cols: max(1, floor(root.width / 300px));
+    property <length> gap: 18px;
+    property <length> cw: (root.width - 40px - (root.cols - 1) * root.gap) / root.cols;
+    property <length> ch: root.cw * 9 / 16 + 78px + 16px;
+    property <bool> w-on: Tube.watching;
+    property <float> w-t: self.w-on ? 1 : 0;
+    animate w-t { duration: root.w-on ? Theme.pop : Theme.pop-out; easing: root.w-on ? Theme.decel : Theme.ease; }
+
+    if root.w-t < 0.999: Rectangle {
+        // the name, the search, the topics
+        Text { x: 22px; y: 42px; text: "YouTube"; color: #f2f3f7; font-family: Theme.display; font-size: 30px; font-weight: 700; }
+        Rectangle { x: 24px; y: 82px; width: 34px; height: 4px; border-radius: 2px; background: @linear-gradient(90deg, #6366f1 0%, #30d6f0 100%); }
+        Field {
+            x: root.width >= 560px ? 190px : 20px; y: root.width >= 560px ? 40px : 98px; width: min(560px, root.width - self.x - 20px); height: 48px;
+            background: #ffffff14; border-radius: 24px;
+            placeholder: @tr("Search or paste a link");
+            accepted(t) => { Tube.search(t); }
+        }
+        property <length> top: root.width >= 560px ? 104px : 160px;
+        Flickable {
+            y: parent.top; height: 42px;
+            viewport-width: chips.preferred-width + 40px;
+            chips := HorizontalLayout {
+                x: 20px; spacing: 10px;
+                for n[i] in Tube.topics: Pill { label: @tr("{}", n); on: Tube.tab == i; clicked => { Tube.choose(i); } }
+            }
+        }
+        if Tube.loading: NOXENLoader { x: (parent.width - 56px) / 2; y: parent.top + 160px; size: 56px; tint: #8b8ff8; }
+        if Tube.error != "" && !Tube.loading: Text { x: 40px; y: parent.top + 140px; width: parent.width - 80px; text: @tr("{}", Tube.error); color: #9298a8; font-family: Theme.body; font-size: 16px; horizontal-alignment: center; wrap: word-wrap; }
+        list := Flickable {
+            y: parent.top + 58px; height: parent.height - self.y;
+            viewport-height: ceil(Tube.list.length / root.cols) * root.ch + 24px + (Tube.tab == 3 && Tube.list.length > 0 ? 64px : 0px);
+            for v[i] in Tube.list: Card {
+                x: 20px + mod(i, root.cols) * (root.cw + root.gap); y: floor(i / root.cols) * root.ch; width: root.cw; v: v;
+                visible: self.y + list.viewport-y < list.height && self.y + self.height + list.viewport-y > 0px;
+                clicked => { Tube.open(i, false); }
+            }
+            if Tube.tab == 3 && Tube.list.length > 0: Pill {
+                x: (root.width - self.width) / 2; y: ceil(Tube.list.length / root.cols) * root.ch + 8px;
+                label: @tr("Clear history"); icon: Icons.trash; clicked => { Tube.forget(); }
+            }
+        }
+        StatusBar { y: 0; width: parent.width; fg: #ffffff; }
+    }
+
+    // one video
+    if root.w-t > 0.002: Rectangle {
+        y: (1 - root.w-t) * 60px; opacity: root.w-t;
+        cache-rendering-hint: root.w-t < 0.999;
+        background: Tube.full ? #000000 : #0b0c12;
+        TouchArea { }
+        property <bool> side: root.wide && !Tube.full;
+        property <length> vw: self.side ? root.width - 380px : root.width;
+        property <length> vh: Tube.full ? root.height : min(self.vw * 9 / 16, root.height * 0.66);
+        property <length> about: 168px;
+        Screen { x: 0; y: 0; width: parent.vw; height: parent.vh; }
+        if !Tube.full: Rectangle {
+            x: 0; y: parent.vh; width: parent.vw; height: parent.about;
+            tt := Text { x: 22px; y: 16px; width: parent.width - 44px; height: min(52px, self.preferred-height); text: Tube.title; color: #f2f3f7; font-family: Theme.display; font-size: 20px; font-weight: 700; wrap: word-wrap; overflow: elide; vertical-alignment: top; }
+            Text { x: 22px; y: tt.y + tt.height + 6px; width: parent.width - 44px; text: Tube.info == "" ? Tube.channel : Tube.channel + "  ·  " + Tube.info; color: #9298a8; font-family: Theme.body; font-size: 14px; overflow: elide; }
+            HorizontalLayout {
+                x: 20px; y: tt.y + tt.height + 38px; height: 42px; width: self.preferred-width; spacing: 10px;
+                Pill { label: Tube.followed ? @tr("Following") : @tr("Follow"); icon: Tube.followed ? Icons.check : Icons.plus; on: Tube.followed; clicked => { Tube.follow(); } }
+                Pill { label: Tube.kept ? @tr("Kept") : @tr("Later"); icon: Icons.clock; on: Tube.kept; clicked => { Tube.keep(); } }
+                Pill { label: @tr("Autoplay"); icon: Icons.play-f; on: Tube.autoplay; clicked => { Tube.autoplay = !Tube.autoplay; } }
+            }
+        }
+        if !Tube.full: next := Flickable {
+            x: parent.side ? parent.vw : 0px; y: parent.side ? 40px : parent.vh + parent.about;
+            width: parent.side ? 380px : root.width; height: parent.height - self.y;
+            viewport-height: Tube.next.length * 113px + 24px;
+            for v[i] in Tube.next: Card {
+                x: 20px; y: i * 113px; width: next.width - 40px; flat: true; v: v;
+                visible: self.y + next.viewport-y < next.height && self.y + self.height + next.viewport-y > 0px;
+                clicked => { Tube.open(i, true); }
+            }
+        }
+        if !Tube.full: StatusBar { y: 0; width: parent.width; fg: #ffffff; }
+    }
+}

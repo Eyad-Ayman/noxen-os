@@ -1,15 +1,17 @@
 //! Screen Cast: another device's screen on the tablet.
 //!
-//! - Android phone: scrcpy over Wireless debugging (adb pair, adb connect),
-//!   its window like any Linux app's
+//! - Android phone: scrcpy over Wireless debugging. The phone scans a code
+//!   once; after that it is found on the Wi-Fi by itself (adb's mDNS). Its
+//!   window is like any Linux app's
 //! - Laptop or computer: nothing to install there. The tablet serves a page
 //!   over HTTPS (a certificate of its own, made once with openssl); the
-//!   computer's Chrome or Edge shares its screen and sends pictures over a
-//!   WebSocket, one at a time (the next one only after the tablet showed
-//!   the last). A 4-digit code shown here keeps others out
+//!   computer's Chrome or Edge shares its screen and sends it as H.264 over
+//!   a WebSocket (as JPEG pictures where it can't), a few frames ahead at
+//!   most. Over Wi-Fi or the USB cable. A 4-digit code keeps others out
 //! - iPhone, iPad, Mac: UxPlay, an AirPlay receiver (Screen Mirroring)
-//! - Windows (Win+K): miraclecast, a Miracast receiver over Wi-Fi Direct.
-//!   Experimental: the Wi-Fi is taken over while it runs
+//! - Windows (Win+K) and Android phones that cast: Miracast over Wi-Fi Direct.
+//!   system/noxen-miracast is the radio part, wfd.rs the rest. The Wi-Fi stays
+//!   connected
 //!
 //! Everything stops when Stop is tapped or the app is closed; nothing runs
 //! in the background otherwise.
@@ -42,7 +44,7 @@ fn with_ui(f: impl FnOnce(&AppWindow) + Send + 'static) {
 
 fn status(text: impl Into<String>) {
     let t: String = text.into();
-    with_ui(move |ui| ui.global::<CastG>().set_status(t.into()));
+    with_ui(move |ui| ui.global::<CastG>().set_status(crate::i18n::tr(&t).into()));
 }
 
 fn has(prog: &str) -> bool {
@@ -50,7 +52,7 @@ fn has(prog: &str) -> bool {
 }
 
 /// The tablet's address on the Wi-Fi (the computer opens it)
-fn my_ip() -> Option<String> {
+pub(crate) fn my_ip() -> Option<String> {
     // the route out says which address we use; no packet is sent
     let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
     s.connect("192.0.2.1:9").ok()?;
@@ -58,9 +60,31 @@ fn my_ip() -> Option<String> {
     (!ip.starts_with("0.") && ip != "172.16.42.1").then_some(ip)
 }
 
-fn data_dir() -> PathBuf {
+/// The tablet's own address on the cable to a computer, while one is there
+fn cable_ip() -> Option<&'static str> {
+    let on = ["usb0", "usb1"].iter().any(|i| std::fs::read_to_string(format!("/sys/class/net/{i}/carrier")).is_ok_and(|c| c.trim() == "1"));
+    on.then_some("172.16.42.1")
+}
+
+pub(crate) fn data_dir() -> PathBuf {
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| "/tmp".into());
     home.join(".local/share/noxen/cast")
+}
+
+/// Miracast in 720p, sooner here, instead of 1080p (Settings > Connected
+/// devices, or the page itself). Asked on the interface's thread
+fn quick() -> bool {
+    crate::plus::pref("cast_look").is_some_and(|v| v.starts_with("Quick"))
+}
+
+/// 1080p at 60 only where the video chip decodes
+#[cfg(feature = "native")]
+fn chip() -> bool {
+    crate::chip::there()
+}
+#[cfg(not(feature = "native"))]
+fn chip() -> bool {
+    false
 }
 
 /// What is installed: Settings-free checks for the page
@@ -68,8 +92,26 @@ pub fn push(ui: &AppWindow) {
     let g = ui.global::<CastG>();
     g.set_has_phone(has("scrcpy") && has("adb"));
     g.set_has_airplay(has("uxplay"));
-    g.set_has_miracast(has("miracle-wifid"));
+    g.set_has_miracast(true);
+    g.set_quick(quick());
+    g.set_sixty(chip());
     g.set_has_pc(has("openssl") || data_dir().join("cert.der").exists());
+}
+
+/// The Wi-Fi the tablet is on, by name: a phone on another one never sees the
+/// tablet, and nothing said so
+fn wifi_name() {
+    std::thread::spawn(|| {
+        let out = std::process::Command::new("nmcli").args(["-t", "-f", "TYPE,NAME", "connection", "show", "--active"]).output();
+        let out = out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+        let name = active_wifi(&out);
+        with_ui(move |ui| ui.global::<CastG>().set_wifi(name.into()));
+    });
+}
+
+/// nmcli's "802-11-wireless:Home\: up" is the Wi-Fi "Home: up"
+fn active_wifi(out: &str) -> String {
+    out.lines().find_map(|l| l.strip_prefix("802-11-wireless:")).unwrap_or_default().replace("\\:", ":").replace("\\\\", "\\")
 }
 
 pub fn wire(ui: &AppWindow) {
@@ -79,6 +121,13 @@ pub fn wire(ui: &AppWindow) {
     g.on_start(move |kind| {
         let Some(ui) = w.upgrade() else { return };
         start(&ui, kind.as_str());
+    });
+    let w = ui.as_weak();
+    g.on_choose_quick(move |on| {
+        crate::plus::set_pref("cast_look", if on { "Quick, 720p" } else { "Sharp, 1080p" });
+        if let Some(ui) = w.upgrade() {
+            ui.global::<CastG>().set_quick(quick());
+        }
     });
     let w = ui.as_weak();
     g.on_stop(move || {
@@ -93,9 +142,16 @@ pub fn wire(ui: &AppWindow) {
         }
     });
     let w = ui.as_weak();
+    g.on_scan(move || {
+        if let Some(ui) = w.upgrade() {
+            scan(&ui);
+        }
+    });
+    let w = ui.as_weak();
     g.on_refresh(move || {
         if let Some(ui) = w.upgrade() {
             push(&ui);
+            wifi_name();
             let g = ui.global::<CastG>();
             if g.get_running() == "" && !g.get_busy() {
                 g.set_status("".into());
@@ -132,6 +188,7 @@ fn stop(ui: &AppWindow) {
     g.set_live(false);
     g.set_frame(slint::Image::default());
     g.set_status("".into());
+    g.set_pair_shown(false);
     std::thread::spawn(move || {
         if was == "miracast" {
             crate::system::helper(&["cast", "miracast-stop"]);
@@ -151,8 +208,9 @@ fn start(ui: &AppWindow, kind: &str) {
         "pc" => start_pc(ui),
         "phone" => {
             let addr = g.get_phone_addr().trim().to_string();
-            if !valid_addr(&addr) {
-                g.set_status("Type the phone's address and port, like 192.168.1.20:37155".into());
+            // empty: looked for on the Wi-Fi
+            if !addr.is_empty() && !valid_addr(&addr) {
+                g.set_status(crate::i18n::tr("Type the phone's address and port, like 192.168.1.20:37155").into());
                 return;
             }
             g.set_running("phone".into());
@@ -164,15 +222,13 @@ fn start(ui: &AppWindow, kind: &str) {
         }
         "miracast" => {
             g.set_running("miracast".into());
-            g.set_status("Starting Miracast. The Wi-Fi disconnects while it runs…".into());
-            std::thread::spawn(|| {
-                let ok = crate::system::helper(&["cast", "miracast-start"]);
-                status(if ok {
-                    "Ready: on the Windows PC press Win+K and choose NOXEN Tablet"
-                } else {
-                    "Miracast didn't start on this Wi-Fi chip. Use the laptop option instead"
-                });
-            });
+            g.set_status(crate::i18n::tr("Starting Miracast…").into());
+            #[cfg(feature = "native")]
+            {
+                let gen = GEN.load(Ordering::Relaxed);
+                let most = if quick() { crate::wfd::Most::Hd60 } else if chip() { crate::wfd::Most::Full60 } else { crate::wfd::Most::Full30 };
+                std::thread::spawn(move || miracast(gen, most));
+            }
         }
         _ => {}
     }
@@ -202,6 +258,79 @@ fn pair(ui: &AppWindow) {
     });
 }
 
+/// "adb-R58M12-abc  _adb-tls-connect._tcp  192.168.1.20:37155": the addresses
+/// of one kind of service, with their names
+fn services(out: &str, kind: &str) -> Vec<(String, String)> {
+    out.lines()
+        .filter_map(|l| {
+            let w: Vec<&str> = l.split_whitespace().collect();
+            let at = w.iter().position(|x| x.trim_end_matches('.').starts_with(kind))?;
+            let addr = w.get(at + 1)?;
+            (at > 0 && valid_addr(addr)).then(|| (w[..at].join(" "), addr.to_string()))
+        })
+        .collect()
+}
+
+/// Asks adb again and again, until `secs` are over or Stop
+fn look_for(kind: &str, name: Option<&str>, secs: u64, gen: u32) -> Option<String> {
+    let t = std::time::Instant::now();
+    while t.elapsed().as_secs() < secs && GEN.load(Ordering::Relaxed) == gen {
+        if let Ok(o) = std::process::Command::new("adb").args(["mdns", "services"]).output() {
+            let found = services(&String::from_utf8_lossy(&o.stdout), kind);
+            if let Some((_, a)) = found.into_iter().find(|(n, _)| name.is_none_or(|x| n.contains(x))) {
+                return Some(a);
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(900));
+    }
+    None
+}
+
+fn letters(n: usize) -> String {
+    let mut b = vec![0u8; n];
+    #[cfg(feature = "native")]
+    let _ = getrandom::getrandom(&mut b);
+    b.iter().map(|x| b"abcdefghijkmnpqrstuvwxyz23456789"[*x as usize % 32] as char).collect()
+}
+
+/// Android's "Pair device with QR code": the phone reads a name and a word
+/// from the picture and shows itself under that name; nothing is typed
+fn scan(ui: &AppWindow) {
+    stop(ui);
+    let g = ui.global::<CastG>();
+    let (name, word) = (format!("noxen-{}", letters(6)), letters(10));
+    let Some(pic) = crate::qr::picture(&format!("WIFI:T:ADB;S:{name};P:{word};;")) else { return };
+    g.set_pair_image(pic);
+    g.set_pair_shown(true);
+    g.set_status(crate::i18n::tr("Waiting for the phone to scan the code").into());
+    let gen = GEN.load(Ordering::Relaxed);
+    std::thread::spawn(move || {
+        crate::system::helper(&["cast", "phone-open"]);
+        let Some(addr) = look_for("_adb-tls-pairing", Some(&name), 120, gen) else {
+            if GEN.load(Ordering::Relaxed) == gen {
+                status(crate::i18n::tr("No phone scanned the code. Both must be on the same Wi-Fi"));
+                with_ui(|ui| ui.global::<CastG>().set_pair_shown(false));
+            }
+            return;
+        };
+        let out = std::process::Command::new("adb").args(["pair", &addr, &word]).output();
+        let ok = out.is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("Successfully"));
+        with_ui(move |ui| {
+            if GEN.load(Ordering::Relaxed) != gen {
+                return;
+            }
+            let g = ui.global::<CastG>();
+            g.set_pair_shown(false);
+            if ok {
+                g.set_phone_addr("".into());
+                start(ui, "phone");
+            } else {
+                g.set_status(crate::i18n::tr("Pairing failed. Try the code again").into());
+            }
+        });
+    });
+}
+
 fn start_phone(ui: &AppWindow, addr: String) {
     #[cfg(feature = "native")]
     {
@@ -211,6 +340,22 @@ fn start_phone(ui: &AppWindow, addr: String) {
         crate::ctl_wl::expect_extra("cast:phone");
         let gen = GEN.load(Ordering::Relaxed);
         std::thread::spawn(move || {
+            let addr = if addr.is_empty() {
+                crate::system::helper(&["cast", "phone-open"]);
+                look_for("_adb-tls-connect", None, 15, gen).unwrap_or_default()
+            } else {
+                addr
+            };
+            if addr.is_empty() {
+                if GEN.load(Ordering::Relaxed) == gen {
+                    status(crate::i18n::tr("No phone found. Turn Wireless debugging on, on the same Wi-Fi, and pair it once"));
+                    with_ui(|ui| {
+                        ui.global::<CastG>().set_running("".into());
+                        crate::wm::program_gone(ui, "cast:phone");
+                    });
+                }
+                return;
+            }
             let c = std::process::Command::new("adb").args(["connect", &addr]).output();
             let ok = c.as_ref().map(|o| String::from_utf8_lossy(&o.stdout).contains("connected")).unwrap_or(false);
             if !ok || GEN.load(Ordering::Relaxed) != gen {
@@ -296,32 +441,270 @@ fn spawn_scrcpy(addr: &str, sock: &str, rt: &str, soft: bool) -> std::io::Result
 fn start_airplay(ui: &AppWindow) {
     #[cfg(feature = "native")]
     {
-        let Some((sock, rt)) = crate::ctl_wl::socket() else { return };
-        ui.global::<CastG>().set_status("Starting AirPlay…".into());
-        crate::wm::open_waiting(ui, "cast:airplay", "iPhone screen", "Waiting: on the iPhone open Control Center, Screen Mirroring, NOXEN Tablet");
-        crate::ctl_wl::expect_extra("cast:airplay");
+        let Some((_, rt)) = crate::ctl_wl::socket() else { return };
+        let g = ui.global::<CastG>();
+        g.set_status(crate::i18n::tr("Starting AirPlay…").into());
+        // the box the phone fits its picture in: along the tablet as it is held.
+        // An upright iPhone in a lying box came as a thin, soft strip
+        let sz = ui.window().size();
+        let size = if sz.height >= sz.width { "900x1600@60" } else { "1600x900@60" };
         let gen = GEN.load(Ordering::Relaxed);
         std::thread::spawn(move || {
             // mDNS (so the iPhone finds the tablet) and the AirPlay ports
-            crate::system::helper(&["cast", "airplay-open"]);
+            let found = crate::system::helper(&["cast", "airplay-open"]);
             if GEN.load(Ordering::Relaxed) != gen {
                 return;
             }
+            let gone = |why: &str| {
+                status(why);
+                with_ui(|ui| ui.global::<CastG>().set_running("".into()));
+            };
+            if !found {
+                gone(&crate::i18n::tr("AirPlay can't be announced on this Wi-Fi. Restart the tablet and try again"));
+                return;
+            }
+            // UxPlay hands its H.264 over untouched. Its own window went through
+            // the video chip, whose memory is slow to read: 4 to 10 pictures a
+            // second, and stretched to the window
+            let port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| Ok((l.local_addr()?.port(), l)));
+            let Ok((port, listener)) = port else {
+                gone("UxPlay didn't start");
+                return;
+            };
+            std::thread::spawn(move || airplay_film(listener, gen));
+            let log = std::path::Path::new(&rt).join("noxen-airplay.log");
+            let out = std::fs::File::create(&log).map(std::process::Stdio::from).unwrap_or_else(|_| std::process::Stdio::null());
+            let pay = format!("config-interval=1 ! rtpstreampay ! tcpclientsink host=127.0.0.1 port={port} sync=false");
             // fixed ports (-p): the ones the helper opened
             let child = std::process::Command::new("uxplay")
-                .args(["-n", "NOXEN Tablet", "-nh", "-p", "-vs", "waylandsink", "-as", "pulsesink", "-fps", "30"])
-                .env("WAYLAND_DISPLAY", &sock)
+                .args(["-n", "NOXEN Tablet", "-nh", "-p", "-vs", "fakesink", "-vrtp", &pay, "-as", "alsasink", "-vsync", "no", "-s", size, "-fps", "60"])
                 .env("XDG_RUNTIME_DIR", &rt)
                 .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
+                .stdout(out)
                 .stderr(std::process::Stdio::null())
                 .spawn();
             match child {
-                Ok(c) => {
+                Ok(mut c) => {
+                    // it said "Ready" even when UxPlay had ended at once
+                    std::thread::sleep(std::time::Duration::from_millis(2500));
+                    if matches!(c.try_wait(), Ok(Some(_))) {
+                        let why = std::fs::read_to_string(&log).unwrap_or_default();
+                        let why = why.lines().rev().find(|l| l.contains("rror") || l.contains("ERROR")).unwrap_or("").trim().chars().take(140).collect::<String>();
+                        eprintln!("cast: uxplay ended: {why}");
+                        gone(&format!("{} {why}", crate::i18n::tr("AirPlay stopped at once.")));
+                        return;
+                    }
+                    if GEN.load(Ordering::Relaxed) != gen {
+                        let _ = c.kill();
+                        let _ = c.wait();
+                        return;
+                    }
                     CHILDREN.lock().unwrap_or_else(|e| e.into_inner()).push(c);
-                    status("Ready: on the iPhone open Control Center, Screen Mirroring, NOXEN Tablet");
+                    status(&crate::i18n::tr(AIR_READY));
                 }
-                Err(_) => status("UxPlay didn't start"),
+                Err(_) => gone("UxPlay didn't start"),
+            }
+        });
+    }
+}
+
+#[cfg(feature = "native")]
+const MIRA_READY: &str = "Ready: on Windows press Win+K and choose NOXEN Tablet. On an Android phone: Cast or Smart View";
+
+/// The radio part tells what happens, a line at a time; when somebody joined,
+/// their pictures are fetched
+#[cfg(feature = "native")]
+fn miracast(gen: u32, most: crate::wfd::Most) {
+    use std::io::BufRead;
+    let on = move || GEN.load(Ordering::Relaxed) == gen;
+    let failed = |why: &str| {
+        eprintln!("cast: miracast: {why}");
+        let why = why.to_string();
+        with_ui(move |ui| {
+            if on() {
+                let g = ui.global::<CastG>();
+                g.set_running("".into());
+                g.set_live(false);
+                g.set_status(format!("{} {why}", crate::i18n::tr("Miracast didn't start. Turn the Wi-Fi on and try again.")).into());
+            }
+        });
+    };
+    let child = std::process::Command::new("doas")
+        .args(["/usr/libexec/noxen/noxen-helper", "cast", "miracast-start"])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+    let Ok(mut c) = child else { return failed("") };
+    let Some(o) = c.stdout.take() else { return failed("") };
+    let mut said = false;
+    for l in std::io::BufReader::new(o).lines().map_while(Result::ok) {
+        if !on() {
+            break;
+        }
+        eprintln!("cast: miracast: {}", l.split(' ').next().unwrap_or_default());
+        match l.split_once(' ').unwrap_or((&l, "")) {
+            ("ready", _) => {
+                said = true;
+                status(crate::i18n::tr(MIRA_READY));
+            }
+            ("asks", who) => status(format!("{} {who}…", crate::i18n::tr("Joining"))),
+            ("pin", n) => status(format!("{} {n}", crate::i18n::tr("Type this number there:"))),
+            ("up", ip) => {
+                let ip = ip.trim().to_string();
+                std::thread::spawn(move || mira_film(&ip, gen, most));
+            }
+            ("down", _) => status(crate::i18n::tr(MIRA_READY)),
+            ("fail", why) => {
+                said = true;
+                failed(why);
+            }
+            _ => {}
+        }
+    }
+    let _ = c.wait();
+    if !said && on() {
+        failed("");
+    }
+}
+
+/// A picture the video chip and the GPU made ready; None: it goes away
+#[cfg(feature = "native")]
+fn mira_show(t: Option<(u32, u32, u32)>, gen: u32) {
+    let Some(ui) = crate::controller::ui_handle() else { return };
+    let g = ui.global::<CastG>();
+    let ours = GEN.load(Ordering::Relaxed) == gen && g.get_running() == "miracast";
+    match t.map(|(t, w, h)| (std::num::NonZeroU32::new(t), w, h)) {
+        Some((Some(t), w, h)) if ours => {
+            g.set_frame(unsafe { slint::BorrowedOpenGLTextureBuilder::new_gl_2d_rgba_texture(t, (w, h).into()).build() });
+            g.set_live(true);
+        }
+        Some(_) => {}
+        None => g.set_frame(slint::Image::default()),
+    }
+}
+
+#[cfg(feature = "native")]
+fn mira_film(ip: &str, gen: u32, most: crate::wfd::Most) {
+    let on = move || GEN.load(Ordering::Relaxed) == gen;
+    // the video chip, and the processor when there is none or it gives up
+    let mut quick = crate::chip::Film::new(mira_show, gen);
+    let mut film = None;
+    // the sound has its own line: a full one never holds the pictures back. It
+    // is let go when more than 60 ms (ten each) wait: what waits once would
+    // stay late to the end
+    let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<u8>>(24);
+    let waits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let left = waits.clone();
+    std::thread::spawn(move || {
+        let mut p: Option<std::process::Child> = None;
+        let mut skip = false;
+        for s in rx {
+            let n = left.fetch_sub(1, Ordering::AcqRel) - 1;
+            skip = n > 6 || (skip && n > 1);
+            if skip {
+                continue;
+            }
+            if p.is_none() {
+                p = std::process::Command::new("aplay").args(["-q", "-t", "raw", "-f", "S16_BE", "-c", "2", "-r", "48000", "-B", "80000", "-F", "20000"]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().ok();
+                // a pipe holds a third of a second of sound: 40 ms will do
+                #[cfg(target_os = "linux")]
+                if let Some(i) = p.as_ref().and_then(|c| c.stdin.as_ref()) {
+                    use std::os::fd::AsRawFd;
+                    unsafe { libc::fcntl(i.as_raw_fd(), libc::F_SETPIPE_SZ, 8192) };
+                }
+            }
+            if p.as_mut().and_then(|c| c.stdin.as_mut()).is_some_and(|i| i.write_all(&s).is_err()) {
+                if let Some(mut c) = p.take() {
+                    let _ = c.kill();
+                    let _ = c.wait();
+                }
+            }
+        }
+        if let Some(mut c) = p {
+            drop(c.stdin.take());
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    });
+    let r = crate::wfd::watch(ip, most, &on, &|| status(crate::i18n::tr("Connected")), &mut |v| {
+        if let Some(c) = &quick {
+            let ok = c.push(v);
+            if !c.over() {
+                return ok;
+            }
+            quick = None;
+            return false;
+        }
+        if film.is_none() {
+            film = film::Film::new(gen, "miracast");
+            if film.is_none() {
+                status("Miracast: no video decoder");
+            }
+        }
+        if let Some(f) = &mut film {
+            f.push(v);
+        }
+        true
+    }, &mut |s| {
+        waits.fetch_add(1, Ordering::AcqRel);
+        if tx.try_send(s).is_err() {
+            waits.fetch_sub(1, Ordering::AcqRel);
+        }
+    });
+    if let Err(e) = &r {
+        eprintln!("cast: miracast: {e}");
+    }
+    drop((quick, film));
+    with_ui(move |ui| {
+        let g = ui.global::<CastG>();
+        if on() && g.get_running() == "miracast" {
+            g.set_live(false);
+            g.set_frame(slint::Image::default());
+            g.set_status(match r {
+                Ok(()) => crate::i18n::tr(MIRA_READY).into(),
+                Err(_) => crate::i18n::tr("It joined, but sent no picture. Disconnect it there and connect again").into(),
+            });
+        }
+    });
+}
+
+#[cfg(feature = "native")]
+const AIR_READY: &str = "Ready: on the iPhone open Control Center, Screen Mirroring, NOXEN Tablet";
+
+/// Each time an iPhone starts mirroring UxPlay connects here; the pictures go
+/// to the page itself, whole and in their own shape
+#[cfg(feature = "native")]
+fn airplay_film(listener: std::net::TcpListener, gen: u32) {
+    let _ = listener.set_nonblocking(true);
+    while GEN.load(Ordering::Relaxed) == gen {
+        let Ok((mut c, _)) = listener.accept() else {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            continue;
+        };
+        let _ = c.set_nonblocking(false);
+        let _ = c.set_read_timeout(Some(std::time::Duration::from_millis(500)));
+        let Some(mut film) = film::Film::new(gen, "airplay") else {
+            status("AirPlay: no video decoder");
+            return;
+        };
+        let mut b = vec![0u8; 64 * 1024];
+        while GEN.load(Ordering::Relaxed) == gen {
+            match c.read(&mut b) {
+                Ok(0) => break,
+                Ok(n) => film.push(b[..n].to_vec()),
+                // a still screen sends nothing for a while
+                Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted) => {}
+                Err(_) => break,
+            }
+        }
+        drop(film);
+        with_ui(move |ui| {
+            let g = ui.global::<CastG>();
+            if GEN.load(Ordering::Relaxed) == gen && g.get_running() == "airplay" {
+                g.set_live(false);
+                g.set_frame(slint::Image::default());
+                g.set_status(crate::i18n::tr(AIR_READY).into());
             }
         });
     }
@@ -338,12 +721,15 @@ fn pin() -> String {
 
 fn start_pc(ui: &AppWindow) {
     let g = ui.global::<CastG>();
-    let Some(ip) = my_ip() else {
-        g.set_status("Connect the tablet to Wi-Fi first (the computer must be on the same one)".into());
+    // over the cable too: no Wi-Fi is needed then
+    let ways: Vec<String> = my_ip().into_iter().chain(cable_ip().map(String::from)).map(|ip| format!("https://{ip}:{PORT}")).collect();
+    if ways.is_empty() {
+        g.set_status(crate::i18n::tr("Connect the tablet to the computer's Wi-Fi, or to the computer with the USB cable").into());
         return;
-    };
+    }
     let code = pin();
-    g.set_pc_url(format!("https://{ip}:{PORT}").into());
+    g.set_pc_url(ways[0].as_str().into());
+    g.set_pc_url2(ways.get(1).map(|w| w.as_str()).unwrap_or("").into());
     g.set_pc_code(code.clone().into());
     g.set_running("pc".into());
     g.set_status("Getting ready…".into());
@@ -384,7 +770,7 @@ fn start_pc(ui: &AppWindow) {
 
 /// The tablet's own certificate (made once). The browser warns about it the
 /// first time: Advanced, Continue
-fn tls_config() -> Result<rustls::ServerConfig, String> {
+pub(crate) fn tls_config() -> Result<rustls::ServerConfig, String> {
     let d = data_dir();
     let (cert, key) = (d.join("cert.der"), d.join("key.der"));
     if !cert.exists() || !key.exists() {
@@ -453,6 +839,15 @@ fn serve(sock: TcpStream, cfg: Arc<rustls::ServerConfig>, code: &str, gen: u32) 
     write!(tls, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n").map_err(|e| e.to_string())?;
     tls.flush().map_err(|e| e.to_string())?;
     status("The computer is connected: choose the screen to share there");
+    // what this side can read: "h" H.264, "j" pictures only
+    #[cfg(feature = "native")]
+    let mut film = film::Film::new(gen, "pc");
+    #[cfg(feature = "native")]
+    let can = film.is_some();
+    #[cfg(not(feature = "native"))]
+    let can = false;
+    tls.write_all(&[0x81, 1, if can { b'h' } else { b'j' }]).map_err(|e| e.to_string())?;
+    tls.flush().map_err(|e| e.to_string())?;
     loop {
         if GEN.load(Ordering::Relaxed) != gen {
             let _ = tls.write_all(&[0x88, 0]);
@@ -460,6 +855,15 @@ fn serve(sock: TcpStream, cfg: Arc<rustls::ServerConfig>, code: &str, gen: u32) 
         }
         let (op, data) = read_frame(&mut tls)?;
         match op {
+            // H.264 begins with a start code, a JPEG with ff d8
+            #[cfg(feature = "native")]
+            2 if data.starts_with(&[0, 0]) => {
+                if let Some(f) = film.as_mut() {
+                    f.push(data);
+                }
+                tls.write_all(&[0x81, 1, b'n']).map_err(|e| e.to_string())?;
+                tls.flush().map_err(|e| e.to_string())?;
+            }
             2 => {
                 // one picture: shown, then the computer may send the next
                 if let Ok(img) = image::load_from_memory_with_format(&data, image::ImageFormat::Jpeg) {
@@ -493,6 +897,127 @@ fn serve(sock: TcpStream, cfg: Arc<rustls::ServerConfig>, code: &str, gen: u32) 
         }
     });
     Ok(())
+}
+
+/// The computer's H.264, decoded as it comes
+#[cfg(feature = "native")]
+mod film {
+    use super::*;
+    use gstreamer as gst;
+    use gstreamer::prelude::*;
+    use gstreamer_app as gst_app;
+
+    pub struct Film {
+        pipe: gst::Pipeline,
+        src: gst_app::AppSrc,
+        t0: std::time::Instant,
+    }
+
+    /// A picture on its way to the interface: newer ones wait their turn
+    static PENDING: AtomicBool = AtomicBool::new(false);
+
+    impl Film {
+        /// `who`: "pc" and "miracast" H.264 as it is, "airplay" in RTP packets
+        pub fn new(gen: u32, who: &'static str) -> Option<Film> {
+            if !crate::media::gst_ready() {
+                return None;
+            }
+            let make = |n: &str| gst::ElementFactory::make(n).build().ok();
+            let rtp = who == "airplay";
+            let caps = if rtp {
+                gst::Caps::builder("application/x-rtp-stream").field("media", "video").field("clock-rate", 90000i32).field("encoding-name", "H264").build()
+            } else {
+                gst::Caps::builder("video/x-h264").field("stream-format", "byte-stream").field("alignment", "au").build()
+            };
+            let t0 = std::time::Instant::now();
+            let src = gst_app::AppSrc::builder().caps(&caps).format(gst::Format::Time).is_live(true).build();
+            let (parse, dec, conv) = (make("h264parse")?, make("avdec_h264")?, make("videoconvert")?);
+            // decoding on one core, the colours on others: 40 whole 1080p
+            // pictures a second on the tablet (25/12)
+            let queue = gst::ElementFactory::make("queue").property("max-size-buffers", 3u32).build().ok()?;
+            conv.set_property("n-threads", 2u32);
+            // several frames at once in the decoder are several frames late
+            if dec.find_property("thread-type").is_some() {
+                dec.set_property_from_str("thread-type", "slice");
+            }
+            let sink = gst_app::AppSink::builder().caps(&gst::Caps::builder("video/x-raw").field("format", "RGBA").build()).max_buffers(1).drop(true).sync(false).build();
+            sink.set_callbacks(
+                gst_app::AppSinkCallbacks::builder()
+                    .new_sample(move |s| {
+                        let sample = s.pull_sample().map_err(|_| gst::FlowError::Eos)?;
+                        if PENDING.swap(true, Ordering::AcqRel) {
+                            return Ok(gst::FlowSuccess::Ok);
+                        }
+                        late(&sample, t0);
+                        let Some(buf) = pixels(&sample) else {
+                            PENDING.store(false, Ordering::Release);
+                            return Ok(gst::FlowSuccess::Ok);
+                        };
+                        with_ui(move |ui| {
+                            PENDING.store(false, Ordering::Release);
+                            let g = ui.global::<CastG>();
+                            if GEN.load(Ordering::Relaxed) == gen && g.get_running() == who {
+                                g.set_frame(slint::Image::from_rgba8(buf));
+                                g.set_live(true);
+                            }
+                        });
+                        Ok(gst::FlowSuccess::Ok)
+                    })
+                    .build(),
+            );
+            let pipe = gst::Pipeline::new();
+            let rtp = if rtp { vec![make("rtpstreamdepay")?, make("rtph264depay")?] } else { Vec::new() };
+            let mut all: Vec<&gst::Element> = vec![src.upcast_ref()];
+            all.extend(&rtp);
+            all.extend([&parse, &dec, &queue, &conv, sink.upcast_ref()]);
+            pipe.add_many(&all).ok()?;
+            gst::Element::link_many(&all).ok()?;
+            pipe.set_state(gst::State::Playing).ok()?;
+            PENDING.store(false, Ordering::Release);
+            Some(Film { pipe, src, t0 })
+        }
+
+        pub fn push(&mut self, data: Vec<u8>) {
+            let mut b = gst::Buffer::from_mut_slice(data);
+            if let Some(b) = b.get_mut() {
+                b.set_pts(gst::ClockTime::from_nseconds(self.t0.elapsed().as_nanos() as u64));
+            }
+            let _ = self.src.push_buffer(b);
+        }
+    }
+
+    /// How long decoding took, told now and then (NOXEN_WL_DEBUG)
+    fn late(s: &gst::Sample, t0: std::time::Instant) {
+        static N: AtomicU32 = AtomicU32::new(0);
+        static SUM: AtomicU32 = AtomicU32::new(0);
+        let Some(p) = s.buffer().and_then(|b| b.pts()) else { return };
+        SUM.fetch_add((t0.elapsed().as_micros() as u64).saturating_sub(p.useconds()).min(1_000_000) as u32, Ordering::Relaxed);
+        if N.fetch_add(1, Ordering::Relaxed) % 120 == 119 {
+            let ms = SUM.swap(0, Ordering::Relaxed) / 120_000;
+            if std::env::var_os("NOXEN_WL_DEBUG").is_some() {
+                eprintln!("cast: a picture is decoded in {ms} ms, {} high", s.caps().and_then(|c| c.structure(0).and_then(|c| c.get::<i32>("height").ok())).unwrap_or(0));
+            }
+        }
+    }
+
+    /// One copy, straight into the picture the interface shows
+    fn pixels(sample: &gst::Sample) -> Option<slint::SharedPixelBuffer<slint::Rgba8Pixel>> {
+        let info = gstreamer_video::VideoInfo::from_caps(sample.caps()?).ok()?;
+        let map = sample.buffer()?.map_readable().ok()?;
+        let (w, h, stride) = (info.width(), info.height(), info.stride()[0] as usize);
+        let row = w as usize * 4;
+        let mut out = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(w, h);
+        for (y, o) in out.make_mut_bytes().chunks_exact_mut(row).enumerate() {
+            o.copy_from_slice(map.get(y * stride..y * stride + row)?);
+        }
+        Some(out)
+    }
+
+    impl Drop for Film {
+        fn drop(&mut self) {
+            let _ = self.pipe.set_state(gst::State::Null);
+        }
+    }
 }
 
 fn read_frame(s: &mut impl Read) -> Result<(u8, Vec<u8>), String> {
@@ -557,6 +1082,25 @@ fn install(ui: &AppWindow) {
     });
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_wifi_has_a_name() {
+        assert_eq!(active_wifi("loopback:lo\n802-11-wireless:Home\\: up\n"), "Home: up");
+        assert_eq!(active_wifi("loopback:lo\n"), "");
+    }
+
+    #[test]
+    fn the_phone_is_found() {
+        let out = "List of discovered mdns services\nadb-R58M1-xYz\t_adb-tls-connect._tcp\t192.168.1.20:37155\nnoxen-ab12cd\t_adb-tls-pairing._tcp.\t192.168.1.21:40001\nbad\t_adb-tls-connect._tcp\tnothing\n";
+        assert_eq!(services(out, "_adb-tls-connect"), [("adb-R58M1-xYz".to_string(), "192.168.1.20:37155".to_string())]);
+        assert_eq!(services(out, "_adb-tls-pairing"), [("noxen-ab12cd".to_string(), "192.168.1.21:40001".to_string())]);
+        assert!(services("", "_adb").is_empty() && letters(9).len() == 9);
+    }
+}
+
 /// The page the computer opens: it shares its screen with the tablet
 const PAGE: &str = r#"<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Show this screen on NOXEN Tablet</title>
@@ -584,8 +1128,26 @@ $('go').onclick=async()=>{
  const track=stream.getVideoTracks()[0];
  const ws=new WebSocket('wss://'+location.host+'/ws?code='+code);ws.binaryType='arraybuffer';
  const cv=new OffscreenCanvas(16,16);const cx=cv.getContext('2d');
- let ready=false,latest=null,busy=false;
+ let ready=false,latest=null,busy=false,enc=null,film=false,out=0,count=0,size='';
+ // a real video: a few frames ahead at most, the rest is left out before it is encoded
+ function sendFilm(){
+  if(!latest||ws.readyState!==1||out>3||enc&&enc.encodeQueueSize>1)return;
+  const f=latest;latest=null;
+  const w=f.displayWidth||f.videoWidth||f.width,h=f.displayHeight||f.videoHeight||f.height;
+  const k=Math.min(1,1280/Math.max(w,h)),W=Math.max(2,Math.round(w*k/2)*2),H=Math.max(2,Math.round(h*k/2)*2);
+  try{
+   if(size!==W+'x'+H){
+    size=W+'x'+H;cv.width=W;cv.height=H;count=0;
+    if(!enc)enc=new VideoEncoder({output:c=>{const b=new Uint8Array(c.byteLength);c.copyTo(b);if(ws.readyState===1){out++;ws.send(b)}},error:()=>{film=false;enc=null;ready=true}});
+    enc.configure({codec:'avc1.42E028',width:W,height:H,bitrate:5e6,framerate:30,latencyMode:'realtime',avc:{format:'annexb'}});
+   }
+   cx.drawImage(f,0,0,W,H);if(f.close)f.close();
+   const v=new VideoFrame(cv,{timestamp:Math.round(performance.now()*1000)});
+   enc.encode(v,{keyFrame:count++%90===0});v.close();
+  }catch(e){film=false;enc=null;ready=true}
+ }
  async function send(){
+  if(film){sendFilm();return}
   if(!ready||busy||!latest||ws.readyState!==1)return;
   busy=true;ready=false;const f=latest;latest=null;
   try{
@@ -596,9 +1158,15 @@ $('go').onclick=async()=>{
   }catch(e){ready=true}
   busy=false;
  }
- ws.onopen=()=>{$('s').textContent='Sharing with the tablet';ready=true;send()};
- ws.onmessage=()=>{ready=true;send()};
- ws.onclose=()=>{$('s').textContent=ws.readyState===3&&!ready?'The tablet refused the code or stopped':'Stopped';track.stop()};
+ let opened=false;
+ ws.onopen=()=>{opened=true;$('s').textContent='Sharing with the tablet'};
+ ws.onmessage=async e=>{
+  if(e.data==='h'&&window.VideoEncoder){
+   try{film=(await VideoEncoder.isConfigSupported({codec:'avc1.42E028',width:1280,height:720,bitrate:5e6,framerate:30,latencyMode:'realtime',avc:{format:'annexb'}})).supported}catch(x){}
+  }
+  if(e.data==='n')out=Math.max(0,out-1);
+  ready=true;send()};
+ ws.onclose=()=>{$('s').textContent=opened?'Stopped':'The tablet refused the code or stopped';track.stop()};
  track.onended=()=>ws.close();
  if(window.MediaStreamTrackProcessor){
   const r=new MediaStreamTrackProcessor({track}).readable.getReader();

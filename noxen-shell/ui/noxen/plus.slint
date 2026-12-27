@@ -1,0 +1,161 @@
+// Sheets and overlays of src/system/plus.rs: what can be done with files,
+// a box that asks for a line, a QR code, a quick look, the magnifier, the
+// photo frame, the colours of the screen test and the microphone's dot
+
+import { Theme } from "../theme.slint";
+import { Plus, Sys, Shell } from "../data.slint";
+import { Icon, Icons, PillButton, Field } from "../components.slint";
+
+component Shade inherits Rectangle {
+    callback away();
+    background: #000000.with-alpha(0.5);
+    TouchArea { clicked => { root.away(); } }
+}
+
+component Box inherits Rectangle {
+    border-radius: 28px;
+    background: Theme.container-high;
+    clip: true;
+    TouchArea { }
+}
+
+component Head inherits Text {
+    x: 24px; y: 20px; height: 32px;
+    vertical-alignment: center; overflow: elide;
+    color: Theme.on-surface; font-family: Theme.display; font-size: 20px; font-weight: 600;
+}
+
+export component PlusLayer inherits Rectangle {
+    property <bool> as-on: Plus.ask-on;
+    property <float> as-t: self.as-on ? 1 : 0;
+    animate as-t { duration: root.as-on ? Theme.pop : Theme.pop-out; easing: root.as-on ? Theme.decel : Theme.ease; }
+    property <bool> sh-on: Plus.sheet-on;
+    property <string> front: Shell.app-open ? Shell.app-id : "";
+    changed front => { if (Plus.sheet-asks) { Plus.pick("may:gone"); } }
+    property <float> sh-t: self.sh-on ? 1 : 0;
+    animate sh-t { duration: root.sh-on ? Theme.pop : Theme.pop-out; easing: root.sh-on ? Theme.decel : Theme.ease; }
+    // the keyboard's height, and the screen on
+    in property <length> kb;
+    in property <bool> awake;
+    property <length> free: root.height - root.kb;
+
+    Timer { interval: 3s; running: root.awake && Plus.dots; triggered => { Plus.look-dots(); } }
+    if Plus.mic-on && Plus.dots && root.awake: Rectangle {
+        x: root.width - 16px; y: 5px; width: 9px; height: 9px; border-radius: 4.5px;
+        background: #ff9f0a;
+    }
+
+    if root.sh-t > 0.002: Shade { opacity: root.sh-t;
+        away => { Plus.sheet-on = false; Plus.pick("may:no"); }
+        Box {
+            property <length> list: Plus.sheet-rows.length * 60px;
+            width: min(root.width - 32px, 520px);
+            height: min(root.height - 120px, self.list + 76px);
+            x: (parent.width - self.width) / 2; y: parent.height - self.height - 24px;
+            Head { text: Plus.sheet-title; width: parent.width - 48px; }
+            Flickable {
+                x: 12px; y: 60px; width: parent.width - 24px; height: parent.height - 68px;
+                viewport-width: self.width; viewport-height: parent.list;
+                for r[i] in Plus.sheet-rows: Rectangle {
+                    y: i * 60px; width: parent.width; height: 58px; border-radius: 14px;
+                    background: ta.pressed ? Theme.state-pressed : transparent; animate background { duration: ta.pressed ? 0ms : 240ms; easing: ease-out; }
+                    if r.dot: Rectangle { x: 14px; y: 21px; width: 16px; height: 16px; border-radius: 8px; background: r.colour; }
+                    Text { x: r.dot ? 42px : 14px; y: r.sub == "" ? 18px : 9px; width: parent.width - self.x - 14px; text: r.title; overflow: elide; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 600; }
+                    if r.sub != "": Text { x: r.dot ? 42px : 14px; y: 32px; width: parent.width - self.x - 14px; text: r.sub; overflow: elide; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; }
+                    ta := TouchArea { clicked => { Plus.pick(r.key); } }
+                }
+            }
+        }
+    }
+
+    if root.as-t > 0.002: Shade { opacity: root.as-t;
+        // the keyboard is under this layer: it stays free
+        height: root.free; y: 0;
+        away => { Plus.ask-on = false; }
+        Box {
+            width: min(root.width - 48px, 480px); height: 200px;
+            x: (parent.width - self.width) / 2; y: max(24px, (root.free - self.height) / 2);
+            Head { text: Plus.ask-title; width: parent.width - 48px; }
+            f := Field {
+                x: 20px; y: 68px; width: parent.width - 40px;
+                placeholder: Plus.ask-hint;
+                unlearned: true;
+                kind: Plus.ask-secret ? InputType.password : InputType.text;
+                accepted(t) => { Plus.ask-done(t); }
+            }
+            HorizontalLayout {
+                x: 20px; y: 140px; width: parent.width - 40px; height: 44px; spacing: 8px; alignment: end;
+                PillButton { label: @tr("Cancel"); clicked => { Plus.ask-on = false; } }
+                PillButton { label: @tr("Done"); solid: true; clicked => { if (f.text != "") { Plus.ask-done(f.text); } } }
+            }
+            init => { f.focus-it(); }
+        }
+    }
+
+    if Plus.qr-on: Shade {
+        property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999;
+        away => { Plus.qr-on = false; }
+        Box {
+            property <length> side: min(360px, min(root.width - 96px, root.height - 220px));
+            width: self.side + 48px; height: self.side + 164px;
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            Head { text: Plus.qr-title; width: parent.width - 48px; }
+            Rectangle {
+                x: 24px; y: 64px; width: parent.side; height: parent.side; border-radius: 16px; background: white; clip: true;
+                Image { width: parent.width; height: parent.height; source: Plus.qr-image; image-fit: contain; image-rendering: pixelated; }
+            }
+            Text { x: 24px; y: parent.side + 72px; width: parent.width - 48px; height: 36px; text: Plus.qr-text; wrap: char-wrap; overflow: elide; horizontal-alignment: center; vertical-alignment: center; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; }
+            PillButton { x: (parent.width - self.width) / 2; y: parent.height - 52px; label: @tr("Close"); active: true; clicked => { Plus.qr-on = false; } }
+        }
+    }
+
+    if Plus.look-on: Shade {
+        property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999;
+        away => { Plus.look-on = false; }
+        Box {
+            width: min(root.width - 64px, 760px); height: min(root.height - 120px, 820px);
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            Head { text: Plus.look-title; width: parent.width - 130px; }
+            PillButton { x: parent.width - self.width - 16px; y: 16px; label: @tr("Close"); clicked => { Plus.look-on = false; } }
+            Image { x: 20px; y: 68px; width: parent.width - 40px; height: parent.height - 88px; source: Plus.look-image; image-fit: contain; }
+            if Plus.look-text != "": Flickable {
+                x: 24px; y: 68px; width: parent.width - 48px; height: parent.height - 88px;
+                viewport-width: self.width; viewport-height: lt.preferred-height;
+                lt := Text { width: parent.width; text: Plus.look-text; wrap: word-wrap; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; }
+            }
+        }
+    }
+
+    // the screen as it was, twice as large: drag to look around
+    if Plus.mag-on: Rectangle {
+        property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999;
+        background: black;
+        Flickable {
+            width: root.width; height: root.height;
+            viewport-width: root.width * 2.2; viewport-height: root.height * 2.2;
+            viewport-x: -root.width * 0.6; viewport-y: -root.height * 0.6;
+            Image { width: parent.viewport-width; height: parent.viewport-height; source: Plus.mag-image; image-fit: fill; }
+        }
+        PillButton { x: (parent.width - self.width) / 2; y: parent.height - 72px; label: @tr("Close"); solid: true; clicked => { Plus.magnify(); } }
+    }
+
+    if Plus.frame-on: Rectangle {
+        property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999;
+        background: black;
+        Image { width: parent.width; height: parent.height; source: Plus.frame-image; image-fit: contain; }
+        Text { x: 34px; y: parent.height - 122px; text: Sys.time; color: black; font-family: Theme.display; font-size: 64px; font-weight: 600; }
+        Text { x: 32px; y: parent.height - 124px; text: Sys.time; color: white; font-family: Theme.display; font-size: 64px; font-weight: 600; }
+        Text { x: 34px; y: parent.height - 46px; text: Sys.date; color: white; font-family: Theme.body; font-size: 18px; }
+        TouchArea { clicked => { Plus.frame-close(); } }
+    }
+
+    if Plus.test-on: Rectangle {
+        property <int> n: 0;
+        property <[color]> all: [#ff0000, #00ff00, #0000ff, #ffffff, #000000];
+        background: self.all[self.n];
+        t := TouchArea { clicked => { if (parent.n < 4) { parent.n += 1; } else { Plus.test-on = false; } } }
+        if t.pressed: Rectangle { x: t.mouse-x - 30px; y: t.mouse-y - 30px; width: 60px; height: 60px; border-radius: 30px; border-width: 4px; border-color: #808080; }
+    }
+    if !root.sh-on && root.sh-t > 0.002: TouchArea { }
+    if !root.as-on && root.as-t > 0.002: TouchArea { }
+}

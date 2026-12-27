@@ -6,6 +6,8 @@
 #   folder in every home holds files
 # - homes, Android and Flatpak apps, /opt and /usr/local live on USERDATA
 # - swap tuned for zram: no read-ahead, caches kept a bit longer
+# - memory handed out 64 KB at a time where there is room (the Cortex-A53
+#   keeps such a piece as one entry), 4 KB as before where there is not
 
 description="More memory: zram and swap on USERDATA"
 
@@ -17,12 +19,30 @@ depend() {
 
 start() {
 	ebegin "Adding memory"
+	# the whole start at full speed: gtaxl-speed sets the mode the user chose
+	# once the interface is up (it was the kernel's own, slower, until then)
+	for p in /sys/devices/system/cpu/cpufreq/policy*; do echo performance > "$p/scaling_governor"; done 2>/dev/null
+	# what the interface was made of last time is read now, while the rest of
+	# this service works: it finds it in memory (list written by gtaxl-speed)
+	if [ -s /var/lib/noxen/first-files ]; then
+		( head -n 80 /var/lib/noxen/first-files | while IFS= read -r f; do [ -f "$f" ] && cat "$f"; done ) >/dev/null 2>&1 &
+	fi
+	# fewer writes to the storage: reading a file no longer writes when it was
+	# read, and small changes are gathered for 15 s instead of 5
+	mount -o remount,noatime / 2>/dev/null
+	echo 1500 > /proc/sys/vm/dirty_writeback_centisecs
 	z=/sys/block/zram0
-	if [ -e $z ] && { [ "$(cat $z/disksize)" -lt 2684354560 ] || ! grep -q "\[lz4\]" $z/comp_algorithm; }; then
+	# the way of packing that won on this tablet with this kernel (measured by
+	# gtaxl-speed, once); lz4 until then: it unpacks several times faster than
+	# zstd, so apps come back from zram sooner
+	way=$(sed -n "s/^$(uname -r) \([a-z0-9-]*\).*/\1/p" /var/lib/noxen/zram-way 2>/dev/null | head -n 1)
+	case "$way" in lz4|lzo-rle|zstd) ;; *) way=lz4 ;; esac
+	if [ -e $z ] && { [ "$(cat $z/disksize)" -lt 2684354560 ] || ! grep -q "\[$way\]" $z/comp_algorithm; }; then
 		swapoff /dev/zram0 2>/dev/null
 		echo 1 > $z/reset
-		# lz4: unpacks several times faster than zstd (apps come back from zram sooner)
-		echo lz4 > $z/comp_algorithm 2>/dev/null
+		echo $way > $z/comp_algorithm 2>/dev/null
+		# pages nobody touches go to their own partition, if there is one
+		[ -x /usr/libexec/noxen/noxen-coldmem ] && /usr/libexec/noxen/noxen-coldmem attach
 		echo 2560M > $z/disksize && mkswap /dev/zram0 >/dev/null && swapon -p 100 /dev/zram0
 	fi
 	echo 0 > /proc/sys/vm/page-cluster
@@ -31,6 +51,10 @@ start() {
 	echo y > /sys/kernel/mm/lru_gen/enabled 2>/dev/null
 	echo 1000 > /sys/kernel/mm/lru_gen/min_ttl_ms 2>/dev/null
 	echo 50 > /proc/sys/vm/vfs_cache_pressure
+	# measured on the tablet, 96 MB: first touch 97 -> 27 ms, packing it
+	# 560 -> 349 ms, unpacking it 345 -> 126 ms; a small program takes about
+	# 1 MB more. Linux leaves this off by itself
+	echo always > /sys/kernel/mm/transparent_hugepage/hugepages-64kB/enabled 2>/dev/null
 	d=/dev/disk/by-partlabel/USERDATA
 	m=/mnt/userdata
 	mkdir -p $m
@@ -65,10 +89,14 @@ start() {
 			[ -e "$h/Storage" ] || ln -s "$m/noxen-storage/$u" "$h/Storage"
 		done
 	fi
+	if [ -x /usr/libexec/noxen/noxen-coldmem ]; then
+		start-stop-daemon -S -q -b -m -p /run/noxen-coldmem.pid -N 19 -x /usr/libexec/noxen/noxen-coldmem -- run
+	fi
 	eend 0
 }
 
 stop() {
+	start-stop-daemon -K -q -p /run/noxen-coldmem.pid 2>/dev/null
 	swapoff /mnt/userdata/noxen-swap 2>/dev/null
 	return 0
 }

@@ -1,0 +1,60 @@
+#!/sbin/sh
+# A recovery, installed from the recovery that is there now.
+# Copyright 2026 the NOXEN OS project, GPLv3.
+#
+# Writes RECOVERY, nothing else: the system, its kernel and the files stay.
+# NX_BY, NX_KEEP, NX_DEVICE, NX_BATTERY: other places, for the tests.
+OUT=$2 ZIP=$3
+BY=${NX_BY:-/dev/block/platform/13540000.dwmmc0/by-name}
+KEEP=${NX_KEEP:-/data/noxen-recovery}
+
+say() { [ -n "$NX_BY" ] && echo "$*" || printf 'ui_print %s\nui_print\n' "$*" >> "/proc/self/fd/$OUT"; }
+stop() { say " "; say "! $1"; [ -n "$2" ] && say "  $2"; exit 1; }
+get() { unzip -p "$ZIP" "$1"; }
+sum() { sha256sum | cut -c1-64; }
+fact() { get facts | sed -n "s/^$1=//p"; }
+size() { blockdev --getsize64 "$1" 2>/dev/null || stat -L -c %s "$1"; }
+back() { head -c "$1" "$BY/RECOVERY" | sum; }
+
+# some recoveries (OrangeFox) have a dd that refuses "notrunc" and writes nothing
+DD=
+for x in dd "toybox dd" "busybox dd"; do $x if=/dev/null of=/dev/null conv=notrunc >/dev/null 2>&1 && { DD=$x; break; }; done
+
+say " "
+say "$(fact name)"
+say "Samsung Galaxy Tab A 10.1 (SM-T585)"
+say " "
+
+d=${NX_DEVICE:-$(getprop ro.product.device) $(getprop ro.build.product) $(getprop ro.product.model)}
+case "$d" in *gtaxllte* | *SM-T585*) ;; *) stop "This is for the SM-T585 only. This tablet is: $d" "Nothing was changed" ;; esac
+[ -n "$DD" ] || stop "This recovery has no way to write a partition" "Nothing was changed"
+[ -e "$BY/RECOVERY" ] || stop "RECOVERY was not found" "Nothing was changed"
+b=${NX_BATTERY:-$(cat /sys/class/power_supply/battery/capacity 2>/dev/null || echo 100)}
+[ "$b" -ge 30 ] || stop "The battery is at $b%. Charge it to 30% first" "Nothing was changed"
+n=$(fact size) s=$(fact sha) all=$(size "$BY/RECOVERY")
+[ -n "$n" ] && [ "$all" -ge "$n" ] || stop "It does not fit" "Nothing was changed"
+
+say "1/3  Checking the file..."
+[ "$(get recovery.img | sum)" = "$s" ] || stop "The file is damaged. Copy it again" "Nothing was changed"
+
+# without a copy of the old one there is no way back: then nothing is written
+say "2/3  Keeping the recovery that is there now..."
+if [ -z "$NX_KEEP" ]; then grep -q " /data " /proc/mounts 2>/dev/null || mount /data 2>/dev/null || stop "Your data can't be opened to keep the old recovery" "Nothing was changed"; fi
+old=$(back "$all")
+mkdir -p "$KEEP" && cat "$BY/RECOVERY" > "$KEEP/recovery-before.new" && sync && [ "$(sum < "$KEEP/recovery-before.new")" = "$old" ] || { rm -f "$KEEP/recovery-before.new"; stop "There is no room to keep the old recovery" "Nothing was changed"; }
+mv "$KEEP/recovery-before.new" "$KEEP/recovery-before.img"
+say "     in noxen-recovery, recovery-before.img"
+
+say "3/3  Writing. Do not turn the tablet off..."
+get recovery.img | $DD of="$BY/RECOVERY" bs=1048576 conv=notrunc 2>/dev/null
+sync
+if [ "$(back "$n")" != "$s" ]; then
+	cat "$KEEP/recovery-before.img" | $DD of="$BY/RECOVERY" bs=1048576 conv=notrunc 2>/dev/null
+	sync
+	[ "$(back "$all")" = "$old" ] && stop "It did not read back the same, the old recovery is back in place" "Nothing is lost"
+	stop "It did not read back the same" "Install it again before you restart into the recovery"
+fi
+
+say " "
+say "Done, and checked. NOXEN OS and your files were not touched"
+exit 0

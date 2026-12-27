@@ -13,12 +13,15 @@ pub trait Presenter {
     fn flush_queued(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         Ok(())
     }
+    /// NOXEN OS: waits until all that was presented is on the screen.
+    /// Returns whether there was anything to wait for
+    fn settle(&self) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
+        Ok(false)
+    }
 }
 
 #[cfg(any(feature = "renderer-skia-opengl", feature = "renderer-femtovg"))]
 pub mod gbmdisplay;
-#[cfg(all(feature = "renderer-femtovg", feature = "renderer-software"))]
-pub mod mdpdisplay;
 #[cfg(gbm_dmabuf)]
 pub mod gbmdmabufdisplay;
 #[cfg(gbm_dmabuf)]
@@ -243,6 +246,14 @@ pub fn frame_rate() -> u32 {
 
 /// Refresh rate of the screen in Hz (the current display mode); 60 until
 /// the display is open. NOXEN_PANEL_HZ overrides it
+/// Whether frames can wait behind one another
+pub(crate) fn gbm_queue() -> bool {
+    #[cfg(any(feature = "renderer-skia-opengl", feature = "renderer-femtovg"))]
+    return gbmdisplay::queue_frames();
+    #[cfg(not(any(feature = "renderer-skia-opengl", feature = "renderer-femtovg")))]
+    return false;
+}
+
 pub fn panel_refresh_hz() -> u32 {
     static ENV: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     let env = *ENV.get_or_init(|| {
@@ -265,8 +276,7 @@ pub(crate) fn set_panel_refresh_hz(hz: u32) {
     }
 }
 
-/// The panel rate when no display mode tells it (the Lumia's MDP pipe,
-/// a 60 Hz video mode panel)
+/// The panel rate when no display mode tells it
 #[allow(unused)]
 pub(crate) fn default_panel_refresh_hz(hz: u32) {
     let _ = PANEL_HZ.compare_exchange(0, hz, Ordering::Relaxed, Ordering::Relaxed);

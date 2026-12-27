@@ -411,6 +411,42 @@ impl<'a> SkiaItemRenderer<'a> {
         })?
     }
 
+    /// NOXEN OS: something is drawn in this place, maybe over the app (`view`)
+    fn note(&self, r: skia_safe::Rect) {
+        if view::live()
+            && let Some(clip) = self.canvas.device_clip_bounds()
+        {
+            use skia_safe::RoundOut;
+            let r: skia_safe::IRect = self.canvas.local_to_device_as_3x3().map_rect(r).0.round_out();
+            if let Some(r) = skia_safe::IRect::intersect(&r, &clip) {
+                view::other(r);
+            }
+        }
+    }
+
+    fn note_size(&self, size: LogicalSize) {
+        if view::live() {
+            self.note(to_skia_rect(&PhysicalRect::from(size * self.scale_factor)));
+        }
+    }
+
+    /// The app's picture: where it lands, if it does so untouched
+    fn note_view(&self, dest: PhysicalRect) {
+        let clip = self.canvas.device_clip_bounds().unwrap_or_default();
+        let m = self.canvas.local_to_device_as_3x3();
+        // upright, or on its side as the whole interface is
+        let turn = match [m.scale_x(), m.skew_x(), m.skew_y(), m.scale_y()].map(|v| (v * 1000.0).round() as i32) {
+            _ if m.has_perspective() => None,
+            [1000, 0, 0, 1000] => Some(0),
+            [0, -1000, 1000, 0] => Some(90),
+            [0, 1000, -1000, 0] => Some(270),
+            _ => None,
+        };
+        let place = (!hold::deep() && turn.is_some() && self.current_state.alpha == 1.0 && self.canvas.is_clip_rect())
+            .then(|| m.map_rect(to_skia_rect(&dest)).0.round());
+        view::it(place, clip, turn.unwrap_or(0));
+    }
+
     fn draw_image_impl(
         &mut self,
         item_rc: &ItemRc,
@@ -465,6 +501,10 @@ impl<'a> SkiaItemRenderer<'a> {
             },
         );
         let source = item.source();
+        match <&i_slint_core::ImageInner>::from(&source) {
+            i_slint_core::ImageInner::BorrowedOpenGLTexture(t) if view::is(t.texture_id.get()) => self.note_view(dest_rect),
+            _ => self.note(to_skia_rect(&dest_rect)),
+        }
 
         let Some(skia_image) = skia_image else { return };
         let source_size = source.size();
@@ -614,6 +654,7 @@ impl<'a> SkiaItemRenderer<'a> {
             }
         }
         if let Some((layer_offset, layer_image)) = layer {
+            self.note(skia_safe::Rect::from_xywh(layer_offset.x, layer_offset.y, layer_image.width() as f32, layer_image.height() as f32));
             self.canvas.translate(skia_safe::Vector::from((layer_offset.x, layer_offset.y)));
             let _saved_canvas = self.pixel_align_origin_auto_restore();
             let mut paint = skia_safe::Paint::default();
@@ -657,9 +698,29 @@ impl<'a> SkiaItemRenderer<'a> {
     }
 
     fn render_and_blend_layer(&mut self, item_rc: &ItemRc) -> RenderingResult {
-        if let Some((layer_offset, layer_image)) =
-            i_slint_core::item_rendering::render_layer(self, item_rc)
-        {
+        let picture = i_slint_core::item_rendering::render_layer(self, item_rc);
+        self.blend_layer(picture)
+    }
+
+    /// NOXEN OS: as above; while pictures are held (`hold_pictures`) one that
+    /// was drawn since then is used as it is, also if something in it changed
+    fn render_and_blend_held(&mut self, item_rc: &ItemRc) -> RenderingResult {
+        let picture = if hold::keeps(item_rc) {
+            self.layer_cache.with_entry(item_rc, |picture| picture.clone())
+        } else {
+            None
+        };
+        let picture =
+            picture.or_else(|| i_slint_core::item_rendering::render_layer(self, item_rc));
+        self.blend_layer(picture)
+    }
+
+    fn blend_layer(
+        &mut self,
+        picture: Option<(PhysicalPoint, skia_safe::Image)>,
+    ) -> RenderingResult {
+        if let Some((layer_offset, layer_image)) = picture {
+            self.note(skia_safe::Rect::from_xywh(layer_offset.x, layer_offset.y, layer_image.width() as f32, layer_image.height() as f32));
             self.canvas.translate(skia_safe::Vector::from((layer_offset.x, layer_offset.y)));
             let _saved_canvas = self.pixel_align_origin_auto_restore();
             self.canvas.draw_image_with_sampling_options(
@@ -738,6 +799,7 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
             None => return,
         };
         paint.set_anti_alias(self.needs_anti_alias());
+        self.note(to_skia_rect(&geometry));
         self.canvas.draw_rect(to_skia_rect(&geometry), &paint);
     }
 
@@ -757,6 +819,7 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         if let Some(mut fill_paint) =
             self.brush_to_paint(rect.background(), brush_width, brush_height)
         {
+            self.note_size(size);
             let background_rect = to_skia_rrect(&layout.background_rect, &layout.background_radius);
             fill_paint.set_style(skia_safe::PaintStyle::Fill);
             if !background_rect.is_rect() || self.needs_anti_alias() {
@@ -769,6 +832,7 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
             && let Some(mut border_paint) =
                 self.brush_to_paint(layout.border_color, brush_width, brush_height)
         {
+            self.note_size(size);
             let border_rect = to_skia_rrect(&layout.border_rect, &layout.border_radius);
             border_paint.set_style(skia_safe::PaintStyle::Stroke);
             border_paint.set_stroke_width(layout.border_width.get());
@@ -803,7 +867,9 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         if geometry.is_empty() {
             return;
         }
+        let begun = notes::begin();
         self.draw_image_impl(self_rc, image, geometry);
+        notes::end(begun, "image", || format!("{:.0}x{:.0}", geometry.width(), geometry.height()));
     }
 
     fn draw_text(
@@ -819,8 +885,11 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
             horizontal,
             vertical,
         );
+        self.note_size(size);
         let restore = self.save_canvas_and_pixel_align_origin(anchor);
+        let begun = notes::begin();
         sharedparley::draw_text(self, text, Some(self_rc), size, Some(self.text_layout_cache));
+        notes::end(begun, "text", || format!("{:.0}x{:.0}", size.width, size.height));
         if restore {
             self.canvas.restore();
         }
@@ -837,6 +906,7 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
             text_input.horizontal_alignment(),
             text_input.vertical_alignment(),
         );
+        self.note_size(size);
         let restore = self.save_canvas_and_pixel_align_origin(anchor);
         sharedparley::draw_text_input(self, text_input, self_rc, size, self.text_layout_cache);
         if restore {
@@ -851,6 +921,7 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         size: LogicalSize,
     ) {
         let geometry = PhysicalRect::from(size * self.scale_factor);
+        let _note = notes::Until(notes::begin(), "shape");
 
         let (physical_offset, skpath): (crate::euclid::Vector2D<f32, PhysicalPx>, _) =
             match self.path_cache.get_or_update_cache_entry(item_rc, || {
@@ -907,6 +978,7 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
                 None => return,
             };
 
+        self.note_size(size);
         self.canvas.translate((physical_offset.x, physical_offset.y));
 
         let anti_alias = path.anti_alias();
@@ -978,8 +1050,9 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         &mut self,
         box_shadow: Pin<&i_slint_core::items::BoxShadow>,
         self_rc: &i_slint_core::items::ItemRc,
-        _size: LogicalSize,
+        shadow_size: LogicalSize,
     ) {
+        self.note_size(shadow_size);
         let offset = LogicalPoint::from_lengths(box_shadow.offset_x(), box_shadow.offset_y())
             * self.scale_factor;
         let inset = box_shadow.inset();
@@ -991,11 +1064,14 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
             box_shadow,
             self.scale_factor,
             |shadow_options| {
-                if shadow_options.inset {
+                let begun = notes::begin();
+                let image = if shadow_options.inset {
                     Self::render_inset_shadow_image(self.canvas, shadow_options)
                 } else {
                     Self::render_drop_shadow_image(self.canvas, shadow_options)
-                }
+                };
+                notes::end(begun, "shadow", || format!("{:.0}x{:.0}", shadow_size.width, shadow_size.height));
+                image
             },
         );
 
@@ -1033,6 +1109,7 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         if sigma <= 0. {
             return;
         }
+        self.note_size(size);
         let bounds = to_skia_rect(&PhysicalRect::from_size(size * self.scale_factor));
         // Skia reads the backdrop around the bounds too, see `BackdropBlur::bounding_rect`.
         let Some(filter) = skia_safe::image_filters::blur((sigma, sigma), None, None, None) else {
@@ -1180,6 +1257,18 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         _size: LogicalSize,
     ) -> RenderingResult {
         let opacity = opacity_item.opacity();
+        if opacity <= 0.0 && !opacity_item.wraps_backdrop_blur() {
+            // NOXEN OS: nothing shows, nothing is drawn
+            return RenderingResult::ContinueRenderingWithoutChildren;
+        }
+        if opacity < 1.0 && !opacity_item.wraps_backdrop_blur() && only_holds_a_picture(item_rc) {
+            // NOXEN OS: a fading group kept as a saved picture is one texture:
+            // drawn with the opacity itself. Slint drew it into another
+            // offscreen layer first and blended that, which also made the
+            // Mali store and load the whole screen again in every frame
+            self.apply_opacity(opacity);
+            return RenderingResult::ContinueRenderingChildren;
+        }
         if Opacity::need_layer(item_rc, opacity) {
             if glide::enabled() && !opacity_item.wraps_backdrop_blur() && self.glide_fits(item_rc) {
                 return self.glide(item_rc, opacity * self.current_state.alpha);
@@ -1238,9 +1327,10 @@ impl ItemRenderer for SkiaItemRenderer<'_> {
         self_rc: &ItemRc,
         _size: LogicalSize,
     ) -> RenderingResult {
+        let _note = notes::Until(notes::begin(), "layer");
         // A cached layer would hide the backdrop from the blur, see `visit_opacity`.
         if layer_item.cache_rendering_hint() && !layer_item.wraps_backdrop_blur() {
-            self.render_and_blend_layer(self_rc)
+            self.render_and_blend_held(self_rc)
         } else {
             self.layer_cache.release(self_rc);
             RenderingResult::ContinueRenderingChildren
@@ -1275,6 +1365,8 @@ impl<'a> LayerRenderer<'a> for SkiaItemRenderer<'a> {
         item_rc: &ItemRc,
         bounding_rect: LogicalRect,
     ) -> Self::Image {
+        note_picture(bounding_rect.size.width * bounding_rect.size.height);
+        let begun = notes::begin();
         self.glide_held = Some(bounding_rect);
         let canvas = surface.canvas();
         canvas.clear(skia_safe::Color::TRANSPARENT);
@@ -1291,14 +1383,18 @@ impl<'a> LayerRenderer<'a> for SkiaItemRenderer<'a> {
         );
         sub_renderer.translate(-bounding_rect.origin.to_vector());
 
-        i_slint_core::item_rendering::render_item_children(
-            &mut sub_renderer,
-            item_rc.item_tree(),
-            item_rc.index() as isize,
-            &WindowInner::from_pub(self.window).window_adapter(),
-        );
+        hold::inside(|| {
+            i_slint_core::item_rendering::render_item_children(
+                &mut sub_renderer,
+                item_rc.item_tree(),
+                item_rc.index() as isize,
+                &WindowInner::from_pub(self.window).window_adapter(),
+            )
+        });
 
-        surface.image_snapshot()
+        let image = surface.image_snapshot();
+        notes::end(begun, "picture", || format!("{:.0}x{:.0}", bounding_rect.size.width, bounding_rect.size.height));
+        image
     }
 }
 
@@ -1384,7 +1480,7 @@ impl GlyphRenderer for SkiaItemRenderer<'_> {
         // The typeface itself is cached (keyed on blob + variation settings, not synthesis), so
         // faux styling has to be applied to this per-draw-call `Font` instead: skewing or
         // emboldening the cached typeface would leak into every other run drawn with it.
-        if synthesis.embolden() {
+        if synthesis.embolden() || crate::NOXEN_BOLD.load(std::sync::atomic::Ordering::Relaxed) {
             font.set_embolden(true);
         }
         if let Some(skew_degrees) = synthesis.skew() {
@@ -1493,6 +1589,238 @@ pub fn to_skia_color(col: &Color) -> skia_safe::Color {
 /// Gamma encoded sRGB as well, see [`to_skia_color`].
 pub fn to_skia_color4f(col: &Color) -> skia_safe::Color4f {
     to_skia_color(col).into()
+}
+
+/// NOXEN OS, NOXEN_FRAME_STATS=1: what took more than 1.5 ms of a frame's
+/// drawing, for the slow-frame line
+pub(crate) mod notes {
+    use std::cell::RefCell;
+    use std::time::Instant;
+    thread_local! {
+        static OF: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+        /// of each kind: how many and how long, also what was quick
+        static SUM: RefCell<Vec<(&'static str, u32, f32)>> = const { RefCell::new(Vec::new()) };
+    }
+    pub(crate) fn begin() -> Option<Instant> {
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        ON.get_or_init(|| std::env::var_os("NOXEN_FRAME_STATS").is_some()).then(Instant::now)
+    }
+    pub(crate) fn end(begun: Option<Instant>, kind: &'static str, what: impl FnOnce() -> String) {
+        let Some(t) = begun else { return };
+        let ms = t.elapsed().as_secs_f32() * 1000.0;
+        SUM.with(|s| {
+            let mut s = s.borrow_mut();
+            match s.iter_mut().find(|k| k.0 == kind) {
+                Some(k) => {
+                    k.1 += 1;
+                    k.2 += ms;
+                }
+                None => s.push((kind, 1, ms)),
+            }
+        });
+        if ms > 1.5 {
+            OF.with(|o| {
+                let mut o = o.borrow_mut();
+                if o.len() < 24 {
+                    o.push(format!("{kind} {} {ms:.1}", what()));
+                }
+            });
+        }
+    }
+    /// the same, up to the end of the block it is in
+    pub(crate) struct Until(pub(crate) Option<Instant>, pub(crate) &'static str);
+    impl Drop for Until {
+        fn drop(&mut self) {
+            end(self.0, self.1, String::new);
+        }
+    }
+    pub(crate) fn take() -> String {
+        let sums = SUM.with(|s| std::mem::take(&mut *s.borrow_mut()));
+        let sums: Vec<_> = sums.iter().map(|(k, n, ms)| format!("{k} {n}x {ms:.1}")).collect();
+        let of = OF.with(|o| std::mem::take(&mut *o.borrow_mut()));
+        if of.is_empty() && sums.is_empty() { String::new() } else { format!("{} ; {}", sums.join(", "), of.join(", ")) }
+    }
+}
+
+/// NOXEN OS, NOXEN_FRAME_STATS=1: big saved pictures drawn, once a second.
+/// More than a few in a motion: something in them follows the motion
+fn note_picture(area: f32) {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if area < 200_000.0 || !*ON.get_or_init(|| std::env::var_os("NOXEN_FRAME_STATS").is_some()) {
+        return;
+    }
+    thread_local! { static SEEN: std::cell::Cell<(u32, Option<std::time::Instant>)> = const { std::cell::Cell::new((0, None)) }; }
+    SEEN.with(|s| {
+        let now = std::time::Instant::now();
+        let (n, start) = s.get();
+        let start = start.unwrap_or(now);
+        if now.duration_since(start).as_secs_f32() >= 1.0 {
+            eprintln!("pictures: {n} big ones drawn");
+            s.set((1, Some(now)));
+        } else {
+            s.set((n + 1, Some(start)));
+        }
+    });
+}
+
+/// NOXEN OS: saved pictures (`cache-rendering-hint`) kept as they are while a
+/// panel or the lock screen moves over them. Each is drawn once more after the
+/// hold began, so none is older than the motion. The interface ends every
+/// motion by turning the hint off, which draws what changed meanwhile
+pub(crate) mod hold {
+    use super::ItemRc;
+    use std::cell::{Cell, RefCell};
+    use std::collections::HashSet;
+
+    thread_local! {
+        static ON: Cell<bool> = const { Cell::new(false) };
+        /// inside a picture being drawn: what is in it must be up to date
+        static DEPTH: Cell<u32> = const { Cell::new(0) };
+        static FRESH: RefCell<HashSet<(usize, u32)>> = RefCell::default();
+    }
+
+    pub(crate) fn set(on: bool) {
+        ON.with(|o| o.set(on));
+        FRESH.with(|f| f.borrow_mut().clear());
+    }
+
+    /// Whether the picture of `item_rc` can be used as it is; false the first
+    /// time it is asked for since the hold began
+    pub(crate) fn keeps(item_rc: &ItemRc) -> bool {
+        if !ON.with(|o| o.get()) || DEPTH.with(|d| d.get()) > 0 {
+            return false;
+        }
+        let tree = &(**item_rc.item_tree()) as *const _ as *const u8 as usize;
+        FRESH.with(|f| !f.borrow_mut().insert((tree, item_rc.index())))
+    }
+
+    pub(crate) fn deep() -> bool {
+        DEPTH.with(|d| d.get()) > 0
+    }
+
+    pub(crate) fn inside<R>(draw: impl FnOnce() -> R) -> R {
+        DEPTH.with(|d| d.set(d.get() + 1));
+        let result = draw();
+        DEPTH.with(|d| d.set(d.get() - 1));
+        result
+    }
+}
+
+/// NOXEN OS: the picture of the app on the screen, and whether anything is
+/// drawn over it: without that it can go on the screen by itself (the
+/// backend's over.rs). Only what is drawn in this frame is seen, which is
+/// enough: what appears over it is drawn in the frame it appears in
+pub(crate) mod view {
+    use std::cell::Cell;
+
+    #[derive(Clone, Copy, Default, Debug)]
+    pub struct Seen {
+        /// it was drawn in the last frame, all of it, as it is
+        pub whole: bool,
+        /// it was drawn at all, or something in its place was
+        pub drawn: bool,
+        pub touched: bool,
+        /// something lies over it
+        pub covered: bool,
+        /// its place in the screen's pixels: x, y, width, height
+        pub at: [i32; 4],
+        /// how far it is turned there: 0, 90 or 270
+        pub turn: i32,
+        /// what lies over it: left, top, right, bottom
+        pub by: [i32; 4],
+    }
+
+    thread_local! {
+        static TEXTURE: Cell<u32> = const { Cell::new(0) };
+        static LIVE: Cell<bool> = const { Cell::new(false) };
+        static SEEN: Cell<Seen> = const { Cell::new(Seen { whole: false, drawn: false, touched: false, covered: true, at: [0; 4], turn: 0, by: [0; 4] }) };
+    }
+
+    pub(crate) fn watch(texture: u32) {
+        TEXTURE.with(|t| t.set(texture));
+    }
+
+    pub(crate) fn seen() -> Seen {
+        SEEN.with(|s| s.get())
+    }
+
+    /// Only the frames for the screen count, not the pictures of it
+    pub(crate) fn frame(live: bool) {
+        LIVE.with(|l| l.set(live));
+        if live {
+            SEEN.with(|s| s.set(Seen { whole: false, drawn: false, touched: false, ..s.get() }));
+        }
+    }
+
+    pub(crate) fn end() {
+        LIVE.with(|l| l.set(false));
+    }
+
+    pub(crate) fn live() -> bool {
+        LIVE.with(|l| l.get()) && !super::hold::deep()
+    }
+
+    pub(crate) fn is(texture: u32) -> bool {
+        texture != 0 && LIVE.with(|l| l.get()) && TEXTURE.with(|t| t.get()) == texture
+    }
+
+    /// Something else is drawn here (left, top, right, bottom)
+    pub(crate) fn other(r: skia_safe::IRect) {
+        SEEN.with(|c| {
+            let mut s = c.get();
+            let [x, y, w, h] = s.at;
+            if r.left < x + w && r.right > x && r.top < y + h && r.bottom > y {
+                s.covered = true;
+                s.touched = true;
+                s.by = [r.left, r.top, r.right, r.bottom];
+                c.set(s);
+            }
+        });
+    }
+
+    /// The app's picture is drawn: what came before it is under it
+    pub(crate) fn it(place: Option<skia_safe::IRect>, clip: skia_safe::IRect, turn: i32) {
+        SEEN.with(|c| {
+            let mut s = c.get();
+            s.drawn = true;
+            s.turn = turn;
+            match place {
+                Some(p) => {
+                    s.at = [p.left, p.top, p.width(), p.height()];
+                    s.whole = clip.left <= p.left && clip.top <= p.top && clip.right >= p.right && clip.bottom >= p.bottom;
+                    s.covered = false;
+                }
+                None => {
+                    s.whole = false;
+                    s.covered = true;
+                    s.touched = true;
+                }
+            }
+            c.set(s);
+        });
+    }
+}
+
+/// NOXEN OS: whether all that is under `item_rc` is one group drawn from its
+/// saved picture (`cache-rendering-hint`), maybe moved, scaled or clipped
+fn only_holds_a_picture(item_rc: &ItemRc) -> bool {
+    use i_slint_core::items::{Clip, Transform};
+    let mut child = item_rc.first_child();
+    while let Some(item) = child {
+        if item.next_sibling().is_some() {
+            return false;
+        }
+        if let Some(layer) = item.downcast::<Layer>() {
+            let layer = layer.as_pin_ref();
+            if layer.cache_rendering_hint() {
+                return !layer.wraps_backdrop_blur();
+            }
+        } else if item.downcast::<Clip>().is_none() && item.downcast::<Transform>().is_none() {
+            return false;
+        }
+        child = item.first_child();
+    }
+    false
 }
 
 /// NOXEN OS: Glide.

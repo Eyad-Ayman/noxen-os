@@ -1,4 +1,5 @@
 {
+  "tube": { "version": "1.0", "about": "YouTube without the website: videos start in a few seconds, no ads, no account needed.", "new": "New: search, topics, channels you follow, watch later and history." },
   "phone": {"version": "1.6", "about": "Calls, recents and contacts. Dial pad with country codes, the in-call keypad for menus and voicemail.", "new": "In-call keypad for menus and voicemail. Ring vibration and missed call notifications can be set here."},
   "messages": {"version": "1.5", "about": "SMS conversations with your contacts, new messages from any number.", "new": "Notifications can be turned off for this app alone."},
   "browser": {"version": "2.1", "about": "NOXEN Web: a light web engine with native tabs, Lite mode that blocks ads and trackers, and a fast start.", "new": "Unlimited tabs that stay after a restart. Lite mode and Clear history in Settings, from the menu."},
@@ -20,5 +21,10 @@
   "novagram": {"version": "0.2", "about": "Telegram, the Novagram way: calm, dark, amber. Your chats, groups and channels, messages and photos, written in Rust for small phones. It talks only to Telegram.", "new": "Voice messages, photos and files, choosing messages to reply, copy, forward or delete, bots' buttons, new chats with contacts or an @name, files saved to Downloads, sharing into a chat."},
   "maps": {"version": "1.0", "about": "The map of the world from OpenStreetMap, drawn on the phone. Places and addresses, the way by car, on foot or by bike, and a voice that guides you turn by turn.", "new": "First version: the map, search, directions and guidance with voice."},
   "code": {"version": "1.0", "about": "A code editor made for the phone: the colours of more than fifteen languages, problems marked on their line as you type, find and replace, the keys a coder needs over the keyboard, an assistant that explains and fixes your code with your own AI key, and a real Linux terminal.", "new": "First version: editor, folders, problems, assistant and terminal."},
-  "remote": {"version": "1.0", "about": "The phone as a TV remote, over infrared: about a hundred TV brands, your own TVs, and a screen to test and mark each code.", "new": "First version."}
+  "remote": {"version": "1.0", "about": "The phone as a TV remote, over infrared: about a hundred TV brands, your own TVs, and a screen to test and mark each code.", "new": "First version."},
+  "terminal": {"version": "1.0", "about": "The Linux terminal of the tablet: a shell, its programs and its files.", "new": "First version."},
+  "windows": {"version": "1.0", "about": "Small Windows programs on the tablet, through Wine. Slow, and not every program runs.", "new": "First version."},
+  "cast": {"version": "1.0", "about": "The screen of another device on the tablet, or the tablet on another screen, over the same Wi-Fi.", "new": "First version."},
+  "studio": {"version": "1.0", "about": "Pictures, drawing boards, colours, a ruler, a touch test and a screen cleaner.", "new": "First version."},
+  "photos": {"version": "1.0", "about": "Your pictures by day and month, albums and favourites.", "new": "First version."}
 }

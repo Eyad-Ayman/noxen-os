@@ -3,14 +3,34 @@
 // window through Kbd.key, handled in Rust with dispatch_event.
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "components.slint";
+import { Plus } from "data.slint";
 
 export global Kbd {
     callback key(string);
     // Edit actions on the focused field: "a" select all, "x" cut, "c" copy, "v" paste
     callback edit(string);
+    // words offered above the letters
+    in property <bool> offer: true;
+    in property <[string]> sugs;
+    callback pick(int);
+    callback closed();
+    in-out property <length> kh: 300px;
+    in-out property <length> row-h: 58px;
     // Every tap: haptic tick (Rust, if enabled in Settings)
     callback click();
     in-out property <bool> shift: false;
+    // two taps on it: capitals until the next tap
+    in-out property <bool> lock: false;
+    // a password: nothing is offered, heard or slid
+    in property <bool> hush: false;
+    // Enter leaves the keyboard open: an app's field, or one of many lines
+    in property <bool> stays: false;
+    // Settings > Keyboard: what it does by itself
+    in-out property <bool> fix-self: true;
+    in-out property <bool> caps-self: true;
+    in-out property <bool> stop-self: true;
+    // where it is (left, top, width, height), and whether it just opened
+    callback placed(length, length, length, length, bool);
     in-out property <bool> symbols: false;
     // the second page of symbols ($ [ ] { } \ | ~ ^ % < >)
     in-out property <bool> sym2: false;
@@ -18,10 +38,25 @@ export global Kbd {
     in-out property <length> kw: 400px;
     // Settings > Keyboard
     in-out property <bool> preview: true;
+    // taller or lower keys, and the numbers always above the letters
+    in property <float> tall: 1;
+    in property <bool> numbers: false;
+    // the letters in two halves, for two thumbs
+    in property <bool> split: false;
+    // 0 the whole width, 1 small on the right, 2 small on the left
+    in-out property <int> small: 0;
+    // where the keyboard begins, from the left of the screen
+    in-out property <length> kx: 0px;
     // the last texts copied, newest first (at most 5)
     in property <[string]> clips;
     // after Select all: Copy and Cut show until the next key
     in-out property <bool> selecting: false;
+    // writing by voice, on the tablet itself: 0 off, 1 listening, 2 working out
+    // the words. The language is the one of the keys
+    in property <bool> can-hear: false;
+    in-out property <int> hear: 0;
+    in-out property <float> hear-level: 0;
+    callback listen();
     // the list of copied texts in place of the keys
     in-out property <bool> clip-open: false;
     // a copied text tapped in the list: typed into the field
@@ -37,20 +72,34 @@ export global Kbd {
     callback next-lang();
     // the emoji list in place of the keys
     in-out property <bool> emoji-open: false;
-    in-out property <int> emoji-page: 0;
+    // 0 the ones used last
+    in-out property <int> emoji-page: 1;
+    in property <[string]> emoji-recent;
+    callback emoji(string);
+    // looking for an emoji: the letters go to the search, not to the field
+    in-out property <bool> emoji-find: false;
+    in-out property <string> emoji-query;
+    in property <[string]> emoji-found;
+    // words by sliding over the letters: from which letter, then where the
+    // finger is from its middle, in shares of the width and in rows
+    in property <bool> swipe: true;
+    in-out property <bool> swiping: false;
+    callback swipe-begin(string);
+    callback swipe-point(float, float);
+    callback swipe-end([string], [string], [string], bool);
 }
 
 // Emoji by group: faces, gestures and people, hearts and symbols, animals
 // and nature, food, things and travel. They are typed as text: the system
 // shows them with Noto Color Emoji
 global Emoji {
-    out property <[string]> names: ["😀", "👍", "❤️", "🐱", "🍕", "⚽"];
+    out property <[string]> names: ["🕘", "😀", "👍", "❤️", "🐱", "🍕", "⚽"];
     public pure function page(i: int) -> [string] {
-        if (i == 1) { return ["👍", "👎", "👌", "✌️", "🤞", "🤟", "🤘", "👏", "🙌", "👐", "🤲", "🙏", "🤝", "💪", "👋", "🤚", "✋", "🖐️", "👊", "✊", "🤛", "🤜", "👈", "👉", "👆", "👇", "☝️", "👀", "👶", "👦", "👧", "🧑", "👨", "👩", "👴", "👵", "🧔", "👮", "👷", "💂", "🕵️", "👩‍⚕️", "👨‍🎓", "🤴", "👸", "🧕", "👰", "🤵", "🤰", "🙋", "🙅", "🙆", "🤷", "🤦", "💁", "🙇", "🚶", "🏃", "💃", "🕺"]; }
-        if (i == 2) { return ["❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "🤎", "💔", "❣️", "💕", "💞", "💓", "💗", "💖", "💘", "💝", "💯", "✅", "❌", "❓", "❗", "⭐", "🌟", "✨", "⚡", "🔥", "💥", "💫", "🎉", "🎊", "🎈", "🎁", "🏆", "🥇", "🎵", "🎶", "💤", "💬", "👁️‍🗨️", "🕌", "☪️", "🤲", "📿", "🌙", "☀️", "🌈"]; }
-        if (i == 3) { return ["🐶", "🐱", "🐭", "🐹", "🐰", "🦊", "🐻", "🐼", "🐨", "🐯", "🦁", "🐮", "🐷", "🐸", "🐵", "🙈", "🙉", "🙊", "🐔", "🐧", "🐦", "🐤", "🦆", "🦅", "🦉", "🐴", "🦄", "🐝", "🦋", "🐌", "🐞", "🐢", "🐍", "🐙", "🐠", "🐬", "🐳", "🦈", "🐊", "🐫", "🐘", "🐎", "🌵", "🌲", "🌴", "🌱", "🌿", "🍀", "🌷", "🌹", "🌻", "🌸", "🍁", "🍂", "🌍", "🌊", "❄️", "☁️", "🌧️", "⛄"]; }
-        if (i == 4) { return ["🍏", "🍎", "🍐", "🍊", "🍋", "🍌", "🍉", "🍇", "🍓", "🍒", "🍑", "🥭", "🍍", "🥥", "🥝", "🍅", "🥑", "🥦", "🥒", "🌶️", "🌽", "🥕", "🧄", "🧅", "🥔", "🍞", "🥐", "🧀", "🥚", "🍳", "🥞", "🍗", "🍖", "🍔", "🍟", "🍕", "🌭", "🥪", "🌮", "🌯", "🥙", "🍝", "🍜", "🍲", "🍛", "🍚", "🍰", "🎂", "🍩", "🍪", "🍫", "🍬", "🍭", "🍦", "☕", "🍵", "🥤", "🧃", "🥛", "🍯"]; }
-        if (i == 5) { return ["⚽", "🏀", "🏈", "⚾", "🎾", "🏐", "🎱", "🏓", "🥊", "🎮", "🎲", "🎯", "🎸", "🎹", "🎤", "🎧", "📱", "💻", "⌨️", "🖥️", "📷", "📺", "📻", "⏰", "⌛", "💡", "🔋", "🔌", "💰", "💵", "💳", "✉️", "📦", "📚", "📝", "✏️", "📌", "📎", "✂️", "🔒", "🔑", "🔨", "🛠️", "💊", "🚗", "🚕", "🚌", "🚑", "🚒", "🚲", "🛵", "✈️", "🚀", "🚢", "🏠", "🏫", "🏥", "🕋", "⛺", "🗺️"]; }
+        if (i == 2) { return ["👍", "👎", "👌", "✌️", "🤞", "🤟", "🤘", "👏", "🙌", "👐", "🤲", "🙏", "🤝", "💪", "👋", "🤚", "✋", "🖐️", "👊", "✊", "🤛", "🤜", "👈", "👉", "👆", "👇", "☝️", "👀", "👶", "👦", "👧", "🧑", "👨", "👩", "👴", "👵", "🧔", "👮", "👷", "💂", "🕵️", "👩‍⚕️", "👨‍🎓", "🤴", "👸", "🧕", "👰", "🤵", "🤰", "🙋", "🙅", "🙆", "🤷", "🤦", "💁", "🙇", "🚶", "🏃", "💃", "🕺"]; }
+        if (i == 3) { return ["❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "🤎", "💔", "❣️", "💕", "💞", "💓", "💗", "💖", "💘", "💝", "💯", "✅", "❌", "❓", "❗", "⭐", "🌟", "✨", "⚡", "🔥", "💥", "💫", "🎉", "🎊", "🎈", "🎁", "🏆", "🥇", "🎵", "🎶", "💤", "💬", "👁️‍🗨️", "🕌", "☪️", "🤲", "📿", "🌙", "☀️", "🌈"]; }
+        if (i == 4) { return ["🐶", "🐱", "🐭", "🐹", "🐰", "🦊", "🐻", "🐼", "🐨", "🐯", "🦁", "🐮", "🐷", "🐸", "🐵", "🙈", "🙉", "🙊", "🐔", "🐧", "🐦", "🐤", "🦆", "🦅", "🦉", "🐴", "🦄", "🐝", "🦋", "🐌", "🐞", "🐢", "🐍", "🐙", "🐠", "🐬", "🐳", "🦈", "🐊", "🐫", "🐘", "🐎", "🌵", "🌲", "🌴", "🌱", "🌿", "🍀", "🌷", "🌹", "🌻", "🌸", "🍁", "🍂", "🌍", "🌊", "❄️", "☁️", "🌧️", "⛄"]; }
+        if (i == 5) { return ["🍏", "🍎", "🍐", "🍊", "🍋", "🍌", "🍉", "🍇", "🍓", "🍒", "🍑", "🥭", "🍍", "🥥", "🥝", "🍅", "🥑", "🥦", "🥒", "🌶️", "🌽", "🥕", "🧄", "🧅", "🥔", "🍞", "🥐", "🧀", "🥚", "🍳", "🥞", "🍗", "🍖", "🍔", "🍟", "🍕", "🌭", "🥪", "🌮", "🌯", "🥙", "🍝", "🍜", "🍲", "🍛", "🍚", "🍰", "🎂", "🍩", "🍪", "🍫", "🍬", "🍭", "🍦", "☕", "🍵", "🥤", "🧃", "🥛", "🍯"]; }
+        if (i == 6) { return ["⚽", "🏀", "🏈", "⚾", "🎾", "🏐", "🎱", "🏓", "🥊", "🎮", "🎲", "🎯", "🎸", "🎹", "🎤", "🎧", "📱", "💻", "⌨️", "🖥️", "📷", "📺", "📻", "⏰", "⌛", "💡", "🔋", "🔌", "💰", "💵", "💳", "✉️", "📦", "📚", "📝", "✏️", "📌", "📎", "✂️", "🔒", "🔑", "🔨", "🛠️", "💊", "🚗", "🚕", "🚌", "🚑", "🚒", "🚲", "🛵", "✈️", "🚀", "🚢", "🏠", "🏫", "🏥", "🕋", "⛺", "🗺️"]; }
         return ["😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣", "😊", "😇", "🙂", "🙃", "😉", "😌", "😍", "🥰", "😘", "😗", "😙", "😚", "😋", "😛", "😝", "😜", "🤪", "🤨", "🧐", "🤓", "😎", "🥳", "😏", "😒", "😞", "😔", "😟", "😕", "🙁", "😣", "😖", "😫", "😩", "🥺", "😢", "😭", "😤", "😠", "😡", "🤬", "🤯", "😳", "🥵", "🥶", "😱", "😨", "😰", "😥", "😓", "🤗", "🤔", "🤭", "🤫", "🤥", "😶", "😐", "😑", "😬", "🙄", "😯", "😦", "😧", "😮", "😲", "🥱", "😴", "🤤", "😪", "😵", "🤐", "🥴", "🤢", "🤮", "🤧", "😷", "🤒", "🤕", "🤑", "🤠", "😈", "👻", "💀", "🤡", "💩", "🤖", "😺", "😸", "😹", "😻", "😼", "😽", "🙀"];
     }
 }
@@ -64,12 +113,12 @@ component EditKey inherits Rectangle {
     callback tap();
     width: root.label == "" ? 48px : (root.icon == "" ? 0px : 28px) + lt.preferred-width + 28px;
     border-radius: self.height / 2;
-    background: et.pressed || root.on ? Theme.primary-container : Theme.container-high;
-    if root.icon != "": Icon { x: root.label == "" ? (parent.width - 22px) / 2 : 12px; d: root.icon; size: 20px; tint: root.on ? Theme.on-primary-container : Theme.primary; }
+    background: et.pressed || root.on ? Theme.on-surface.with-alpha(0.16) : transparent;
+    if root.icon != "": Icon { x: root.label == "" ? (parent.width - 22px) / 2 : 12px; d: root.icon; size: 20px; tint: Theme.on-surface; }
     lt := Text {
         visible: root.label != "";
         x: root.icon == "" ? 14px : 38px; text: root.label;
-        color: root.on ? Theme.on-primary-container : Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; vertical-alignment: center;
+        color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 500; vertical-alignment: center;
     }
     et := TouchArea {
         pointer-event(e) => { if (e.kind == PointerEventKind.down) { Kbd.click(); } }
@@ -85,76 +134,136 @@ component KeyCap inherits Rectangle {
     in property <string> icon: "";
     // held down: these appear above the key, slide onto one and let go
     in property <[string]> alts: [];
+    // small in the corner, the first of them: the numbers on the top row
+    in property <string> hint;
+    property <int> before: root.hint == "" ? 0 : 1;
+    property <int> count: root.alts.length + root.before;
     callback tap();
     property <bool> holding: false;
     property <int> pick: 0;
     property <length> aw: 40px;
     // the variants popup: centred on the key, never past the keyboard's edges
-    property <length> pw: root.alts.length * root.aw + 8px;
-    property <length> px: max(-root.absolute-position.x + 4px, min(Kbd.kw - root.absolute-position.x - root.pw - 4px, (root.width - root.pw) / 2));
-    border-radius: 12px;
-    background: ta.pressed ? Theme.primary : (root.active ? Theme.primary-container : (root.accent ? Theme.secondary-container : Theme.container-high));
-    if root.icon != "": Icon { d: root.icon; size: 22px; tint: ta.pressed ? Theme.on-primary : Theme.on-surface; }
+    property <length> pw: root.count * root.aw + 8px;
+    property <length> px: max(Kbd.kx - root.absolute-position.x + 4px, min(Kbd.kx + Kbd.kw - root.absolute-position.x - root.pw - 4px, (root.width - root.pw) / 2));
+    border-radius: 11px;
+    // letters light, the others darker; a held key changes places
+    property <color> letter: Theme.dark ? #6b6b6e : #ffffff;
+    property <color> other: Theme.dark ? #464649 : #abb0ba;
+    background: root.active ? #ffffff : (ta.pressed != root.accent) ? root.other : root.letter;
+    if root.icon != "": Icon { d: root.icon; size: 22px; tint: root.active ? #000000 : Theme.on-surface; }
     if root.icon == "": Text {
         text: root.label;
-        color: ta.pressed ? Theme.on-primary : Theme.on-surface;
+        color: root.active ? #000000 : Theme.on-surface;
         font-family: Theme.body;
-        font-size: root.label.character-count > 1 ? 15px : 21px;
-        font-weight: 500;
+        font-size: root.label.character-count > 1 ? 16px : 23px;
+        font-weight: 400;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
+    if root.hint != "" && root.height > 40px: Text {
+        x: root.width - self.width - 7px; y: 4px;
+        text: root.hint; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 11px; font-weight: 500;
+    }
+    // slid sideways (the space bar): the cursor moves
+    in property <bool> slide: false;
+    property <bool> sliding: false;
+    // a letter: a slide over the others writes a word
+    in property <string> from;
+    in property <length> row-h: 58px;
+    property <bool> swiping: false;
+    property <length> slid-at;
     // held down (backspace): again and again, faster after a moment
     in property <bool> repeat: false;
     property <bool> armed: false;
+    property <int> gone: 0;
     // the key types the moment the finger lands (no wait for the release,
     // no lost taps when the finger slides a little), and the touch area
     // reaches into the gaps so a tap between two keys is never lost
     ta := TouchArea {
         x: -3px; y: -4px; width: root.width + 6px; height: root.height + 8px;
         pointer-event(e) => {
-            if (e.kind == PointerEventKind.down) { root.armed = false; root.holding = false; Kbd.click(); root.tap(); }
+            if (e.kind == PointerEventKind.down) { root.armed = false; root.gone = 0; root.holding = false; root.sliding = false; Kbd.click(); root.tap(); }
+            if (root.swiping && (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel)) {
+                root.swiping = false; Kbd.swiping = false;
+                if (e.kind == PointerEventKind.up) { Kbd.swipe-end(Layout.r1(Kbd.lang), Layout.r2(Kbd.lang), Layout.r3(Kbd.lang), Layout.caps(Kbd.lang)); }
+            }
             // a variant chosen: it replaces the letter typed on touch down
             if ((e.kind == PointerEventKind.up) && root.holding) {
                 root.holding = false;
                 Kbd.key(Key.Backspace);
-                Kbd.key(root.alts[root.pick]);
-                Kbd.shift = false;
+                if (!Kbd.lock) { Kbd.shift = false; }
+                Kbd.key(root.pick < root.before ? root.hint : root.alts[root.pick - root.before]);
             }
             if (e.kind == PointerEventKind.cancel) { root.holding = false; }
         }
         moved => {
+            if (root.from != "" && Kbd.swipe && !root.swiping && !root.holding && !Kbd.split && !Kbd.emoji-find && !Kbd.hush
+                && (abs(self.mouse-x - self.pressed-x) > root.width * 0.9 || abs(self.mouse-y - self.pressed-y) > root.height * 0.9)) {
+                // the letter typed on touch down goes back
+                root.swiping = true; Kbd.swiping = true;
+                Kbd.key(Key.Backspace);
+                Kbd.swipe-begin(root.from);
+            }
+            if (root.swiping) {
+                Kbd.swipe-point((self.mouse-x - 3px - root.width / 2) / Kbd.kw, (self.mouse-y - 4px - root.height / 2) / root.row-h);
+            }
+            if (root.slide && !root.sliding && abs(self.mouse-x - self.pressed-x) > 28px) {
+                // the space typed on touch down goes back
+                root.sliding = true;
+                root.slid-at = self.mouse-x;
+                Kbd.key(Key.Backspace);
+            } else if (root.sliding && self.mouse-x - root.slid-at > 14px) {
+                root.slid-at += 14px;
+                Kbd.key(Key.RightArrow);
+            } else if (root.sliding && root.slid-at - self.mouse-x > 14px) {
+                root.slid-at -= 14px;
+                Kbd.key(Key.LeftArrow);
+            }
             if (root.holding) {
-                root.pick = max(0, min(root.alts.length - 1, floor((self.mouse-x - 3px - root.px - 4px) / root.aw)));
+                root.pick = max(0, min(root.count - 1, floor((self.mouse-x - 3px - root.px - 4px) / root.aw)));
             }
         }
     }
     Timer {
         interval: 420ms;
-        running: ta.pressed && root.alts.length > 0 && !root.holding;
+        running: ta.pressed && root.count > 0 && !root.holding && !root.swiping;
         triggered => { root.holding = true; root.pick = 0; Kbd.click(); }
     }
     if root.holding: Rectangle {
         x: root.px; y: -62px; width: root.pw; height: 56px;
         border-radius: 18px; background: Theme.container-highest;
         drop-shadow-blur: Theme.flat ? 0px : (8px); drop-shadow-color: #00000055;
-        for a[i] in root.alts: Rectangle {
-            x: 4px + i * root.aw; y: 4px; width: root.aw; height: 48px; border-radius: 14px;
-            background: i == root.pick ? Theme.primary : transparent;
+        if root.before > 0: Rectangle {
+            x: 4px; y: 4px; width: root.aw; height: 48px; border-radius: 14px;
+            background: root.pick == 0 ? Theme.primary : transparent;
             Text {
-                text: a; color: i == root.pick ? Theme.on-primary : Theme.on-surface;
+                text: root.hint; color: root.pick == 0 ? Theme.on-primary : Theme.on-surface;
+                font-family: Theme.body; font-size: 22px; font-weight: 500;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+        }
+        for a[i] in root.alts: Rectangle {
+            property <bool> on: i + root.before == root.pick;
+            x: 4px + (i + root.before) * root.aw; y: 4px; width: root.aw; height: 48px; border-radius: 14px;
+            background: self.on ? Theme.primary : transparent;
+            Text {
+                text: a; color: parent.on ? Theme.on-primary : Theme.on-surface;
                 font-family: Theme.body; font-size: 22px; font-weight: 500;
                 horizontal-alignment: center; vertical-alignment: center;
             }
         }
     }
     Timer {
-        interval: root.armed ? 55ms : 420ms;
+        // letter by letter, then word by word
+        interval: !root.armed ? 420ms : root.gone > 14 ? 160ms : 55ms;
         running: root.repeat && ta.pressed;
-        triggered => { root.armed = true; root.tap(); }
+        triggered => {
+            root.armed = true; root.gone += 1;
+            if (root.gone > 14 && !Kbd.emoji-find) { Kbd.edit("back"); } else { root.tap(); }
+        }
     }
     // Letter preview above the finger while pressed
-    if Kbd.preview && ta.pressed && !root.holding && root.icon == "" && root.label.character-count == 1: Rectangle {
+    if Kbd.preview && ta.pressed && !root.holding && !root.swiping && root.icon == "" && root.label.character-count == 1: Rectangle {
         y: -62px; width: max(root.width + 8px, 46px); height: 58px;
         border-radius: 18px;
         background: Theme.primary;
@@ -169,6 +278,8 @@ component KeyCap inherits Rectangle {
 // Letters with variants (held down): Portuguese, Spanish, French, Italian,
 // German, Hungarian
 global Alts {
+    // held on the full stop, Arabic
+    out property <[string]> tashkeel: ["َ", "ً", "ُ", "ٌ", "ِ", "ٍ", "ْ", "ّ"];
     public pure function of(k: string) -> [string] {
         if (k == "a") { return ["á", "à", "â", "ã", "ä", "å", "æ"]; }
         if (k == "e") { return ["é", "è", "ê", "ë", "€"]; }
@@ -264,19 +375,42 @@ export global Layout {
     }
 }
 
+component Letter inherits KeyCap {
+    in property <string> k;
+    label: Kbd.shift && !Kbd.symbols ? root.k.to-uppercase() : root.k;
+    alts: Kbd.shift && !Kbd.symbols ? Alts.up(root.k) : Alts.of(root.k);
+    from: Kbd.symbols ? "" : root.k;
+    row-h: Kbd.row-h;
+    tap => {
+        // the shift goes first: after the key a new sentence may want it back
+        let l = self.label;
+        if (!Kbd.lock) { Kbd.shift = false; }
+        Kbd.selecting = false;
+        Kbd.key(l);
+    }
+}
+
 component Row inherits HorizontalLayout {
     in property <[string]> keys;
     in property <length> inset: 0px;
+    // the numbers behind these letters
+    in property <[string]> hints;
     padding-left: self.inset;
     padding-right: self.inset;
     spacing: 5px;
-    for k in root.keys: KeyCap {
-        label: Kbd.shift && !Kbd.symbols ? k.to-uppercase() : k;
-        alts: Kbd.shift && !Kbd.symbols ? Alts.up(k) : Alts.of(k);
-        tap => {
-            Kbd.key(self.label);
-            Kbd.shift = false;
-            Kbd.selecting = false;
+    property <int> half: ceil(root.keys.length / 2);
+    if !Kbd.split: HorizontalLayout {
+        spacing: 5px;
+        for k[i] in root.keys: Letter { k: k; hint: i < root.hints.length ? root.hints[i] : ""; }
+    }
+    // the same row twice, each half with room only for its own keys
+    if Kbd.split: HorizontalLayout {
+        spacing: 5px;
+        for k[i] in root.keys: Rectangle {
+            property <bool> gap: i == root.half;
+            min-width: self.gap ? Kbd.kw * 0.2 + 20px : 20px;
+            horizontal-stretch: 1;
+            Letter { x: parent.gap ? Kbd.kw * 0.2 : 0px; width: parent.width - self.x; height: parent.height; k: k; hint: i < root.hints.length ? root.hints[i] : ""; }
         }
     }
 }
@@ -288,12 +422,16 @@ export component Keyboard inherits Rectangle {
     // above stay in view
     in property <bool> compact: false;
     property <length> bar-h: root.compact ? 32px : 40px;
-    property <length> key-h: root.compact ? 34px : 50px;
+    property <length> key-h: root.compact ? 34px : 50px * Kbd.tall;
+    property <int> rows: Kbd.numbers && !root.compact ? 5 : 4;
+    property <length> keys-h: root.rows * root.key-h + (root.rows - 1) * root.gap;
     property <length> gap: root.compact ? 5px : 8px;
-    background: Theme.container;
-    init => { Kbd.kw = root.width; }
+    background: Theme.dark ? #2b2b2d : #d1d4db;
+    init => { Kbd.kw = root.width; Kbd.kh = root.height; Kbd.row-h = root.key-h + root.gap; }
+    changed key-h => { Kbd.row-h = root.key-h + root.gap; }
+    changed height => { Kbd.kh = root.height; }
     changed width => { Kbd.kw = root.width; }
-    height: root.bar-h + 4 * root.key-h + 4 * root.gap + (root.compact ? 14px : 26px);
+    height: root.bar-h + root.keys-h + root.gap + (root.compact ? 14px : 26px);
 
     VerticalLayout {
         padding: root.compact ? 4px : 6px;
@@ -305,21 +443,66 @@ export component Keyboard inherits Rectangle {
         HorizontalLayout {
             height: root.bar-h;
             spacing: 4px;
-            EditKey { icon: Icons.text; label: @tr("Select all"); on: Kbd.selecting; tap => { Kbd.edit("a"); Kbd.selecting = true; Kbd.clip-open = false; } }
-            if Kbd.selecting: EditKey { icon: Icons.copy; label: @tr("Copy"); tap => { Kbd.edit("c"); Kbd.selecting = false; } }
-            if Kbd.selecting: EditKey { label: @tr("Cut"); tap => { Kbd.edit("x"); Kbd.selecting = false; } }
-            if Kbd.clips.length > 0 && !Kbd.selecting: EditKey { icon: Icons.paste; label: @tr("Paste"); tap => { Kbd.paste-clip(Kbd.clips[0]); } }
-            Rectangle { }
-            if Kbd.clips.length > 0: EditKey { icon: Icons.history; label: Kbd.selecting ? "" : @tr("Clipboard"); on: Kbd.clip-open; tap => { Kbd.clip-open = !Kbd.clip-open; Kbd.selecting = false; } }
+            if Kbd.emoji-find: EditKey { label: @tr("Back"); tap => { Kbd.emoji-find = false; Kbd.emoji-open = true; } }
+            if Kbd.emoji-find: Rectangle {
+                width: 170px; border-radius: 10px; background: Theme.on-surface.with-alpha(0.10);
+                Text { x: 12px; width: parent.width - 24px; height: parent.height; vertical-alignment: center; overflow: elide; text: Kbd.emoji-query == "" ? @tr("Find an emoji") : Kbd.emoji-query; color: Kbd.emoji-query == "" ? Theme.on-surface-variant : Theme.on-surface; font-family: Theme.body; font-size: 16px; }
+            }
+            if Kbd.emoji-find: Flickable {
+                horizontal-stretch: 1; viewport-width: Kbd.emoji-found.length * 46px; viewport-height: self.height;
+                for e[i] in Kbd.emoji-found: Rectangle {
+                    x: i * 46px; width: 46px; border-radius: 10px; background: ft.pressed ? Theme.on-surface.with-alpha(0.14) : transparent;
+                    Text { width: parent.width; height: parent.height; text: e; font-size: 24px; horizontal-alignment: center; vertical-alignment: center; }
+                    ft := TouchArea { clicked => { Kbd.emoji-find = false; Kbd.emoji(e); } }
+                }
+            }
+            if !Kbd.emoji-find: EditKey { icon: Icons.text; label: @tr("Select all"); on: Kbd.selecting; tap => { Kbd.edit("a"); Kbd.selecting = true; Kbd.clip-open = false; } }
+            if Kbd.selecting && !Kbd.emoji-find: EditKey { icon: Icons.copy; label: @tr("Copy"); tap => { Kbd.edit("c"); Kbd.selecting = false; } }
+            if Kbd.selecting && !Kbd.emoji-find: EditKey { label: @tr("Cut"); tap => { Kbd.edit("x"); Kbd.selecting = false; } }
+            if Kbd.clips.length > 0 && !Kbd.selecting && !Kbd.emoji-find: EditKey { icon: Icons.paste; label: @tr("Paste"); tap => { Kbd.paste-clip(Kbd.clips[0]); } }
+            if !Kbd.selecting && Kbd.sugs.length == 0 && !Kbd.emoji-find: EditKey { label: @tr("Undo"); tap => { Kbd.edit("z"); } }
+            if !Kbd.emoji-find: Rectangle {
+                horizontal-stretch: 1; min-width: 0px; clip: true;
+                for s[i] in Kbd.sugs: Rectangle {
+                    x: i * (parent.width / max(1, Kbd.sugs.length)); width: parent.width / max(1, Kbd.sugs.length); height: parent.height;
+                    border-radius: 10px;
+                    background: wt.pressed ? Theme.on-surface.with-alpha(0.14) : transparent;
+                    Text { width: parent.width - 12px; height: parent.height; text: s; overflow: elide; horizontal-alignment: center; vertical-alignment: center; color: Theme.on-surface; font-family: Theme.body; font-size: 17px; font-weight: i == 0 ? 600 : 400; }
+                    if i > 0: Rectangle { x: 0; y: parent.height * 0.25; width: 1px; height: parent.height * 0.5; background: Theme.on-surface.with-alpha(0.2); }
+                    wt := TouchArea {
+                        pointer-event(e) => { if (e.kind == PointerEventKind.down) { Kbd.click(); } }
+                        clicked => { Kbd.pick(i); }
+                    }
+                }
+            }
+            // never in a password field
+            if Kbd.can-hear && !Kbd.hush && !Kbd.selecting && !Kbd.emoji-find: Rectangle {
+                width: 48px;
+                if Kbd.hear == 1: Rectangle {
+                    x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                    width: 34px + 10px * min(1, Kbd.hear-level * 12); height: self.width; border-radius: self.width / 2;
+                    background: Theme.primary;
+                    animate width { duration: 100ms; }
+                }
+                EditKey { icon: Icons.mic-f; on: Kbd.hear == 2; tap => { Kbd.listen(); } }
+            }
+            if Kbd.clips.length > 0 && !Kbd.emoji-find: EditKey { icon: Icons.history; label: Kbd.selecting ? "" : @tr("Clipboard"); on: Kbd.clip-open; tap => { Kbd.clip-open = !Kbd.clip-open; Kbd.selecting = false; } }
+            EditKey { icon: Icons.down; tap => { root.done(); } }
         }
 
         // The clipboard: the last copied texts, tap one to type it
         if Kbd.clip-open: Rectangle {
-            height: 4 * root.key-h + 3 * root.gap;
-            VerticalLayout {
+            property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999;
+            height: root.keys-h;
+            clip: true;
+            Flickable {
+            viewport-width: self.width;
+            viewport-height: cl.preferred-height;
+            cl := VerticalLayout {
+                width: parent.width;
                 spacing: 6px; alignment: start;
                 for c in Kbd.clips: Rectangle {
-                    height: (4 * root.key-h + 3 * root.gap - 4 * 6px) / 5; border-radius: 14px;
+                    height: (root.keys-h - 4 * 6px) / 5; border-radius: 14px;
                     background: ct.pressed ? Theme.primary-container : Theme.container-high;
                     Text {
                         x: 14px; width: parent.width - 28px; text: c; overflow: elide;
@@ -331,12 +514,14 @@ export component Keyboard inherits Rectangle {
                     }
                 }
             }
+            }
         }
 
         // The emoji in place of the keys: one group at a time, the groups
         // along the bottom
         if Kbd.emoji-open && !Kbd.clip-open: epanel := Rectangle {
-            height: 4 * root.key-h + 3 * root.gap;
+            property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999;
+            height: root.keys-h;
             property <length> cell: (self.width) / 8;
             property <[string]> list: Emoji.page(Kbd.emoji-page);
             Flickable {
@@ -349,7 +534,7 @@ export component Keyboard inherits Rectangle {
                     Text { text: e; font-size: 26px; horizontal-alignment: center; vertical-alignment: center; }
                     et := TouchArea {
                         pointer-event(ev) => { if (ev.kind == PointerEventKind.down) { Kbd.click(); } }
-                        clicked => { Kbd.key(e); }
+                        clicked => { Kbd.emoji(e); }
                     }
                 }
             }
@@ -357,23 +542,32 @@ export component Keyboard inherits Rectangle {
                 y: epanel.height - root.key-h; height: root.key-h;
                 spacing: 5px;
                 KeyCap { horizontal-stretch: 1.5; label: Layout.abc(Kbd.lang); accent: true; tap => { Kbd.emoji-open = false; } }
+                KeyCap { horizontal-stretch: 1; icon: Icons.search; accent: true; tap => { Kbd.emoji-query = ""; Kbd.emoji-find = true; Kbd.emoji-open = false; Kbd.symbols = false; } }
                 for g[i] in Emoji.names: KeyCap { horizontal-stretch: 1; label: g; active: Kbd.emoji-page == i; tap => { Kbd.emoji-page = i; } }
                 KeyCap { horizontal-stretch: 1.5; icon: Icons.backspace; accent: true; repeat: true; tap => { Kbd.key(Key.Backspace); } }
             }
         }
 
         // letters: the rows of the language shown (see Layout)
-        if !Kbd.clip-open && !Kbd.emoji-open && !Kbd.symbols: Row { keys: Layout.r1(Kbd.lang); }
+        if root.rows == 5 && !Kbd.clip-open && !Kbd.emoji-open: Row { keys: Kbd.symbols && !Kbd.sym2 ? ["~","`","|","\\","^","%","$","£","¥","°"] : Layout.rtl(Kbd.lang) ? ["١","٢","٣","٤","٥","٦","٧","٨","٩","٠"] : ["1","2","3","4","5","6","7","8","9","0"]; }
+        if !Kbd.clip-open && !Kbd.emoji-open && !Kbd.symbols: Row { keys: Layout.r1(Kbd.lang); hints: root.rows == 5 ? [] : Layout.rtl(Kbd.lang) ? ["١","٢","٣","٤","٥","٦","٧","٨","٩","٠"] : ["1","2","3","4","5","6","7","8","9","0"]; }
         if !Kbd.clip-open && !Kbd.emoji-open && !Kbd.symbols: Row { inset: Layout.r2(Kbd.lang).length < Layout.r1(Kbd.lang).length ? 16px : 0px; keys: Layout.r2(Kbd.lang); }
         if !Kbd.clip-open && !Kbd.emoji-open && !Kbd.symbols: HorizontalLayout {
             spacing: 5px;
             // no capitals in Arabic and Persian: no shift key
             if Layout.caps(Kbd.lang): KeyCap {
                 horizontal-stretch: 1.5;
+                property <duration> last: -10s;
                 icon: Kbd.shift ? Icons.up-f : Icons.up;
                 accent: true;
                 active: Kbd.shift;
-                tap => { Kbd.shift = !Kbd.shift; }
+                tap => {
+                    if (Kbd.lock) { Kbd.lock = false; Kbd.shift = false; }
+                    else if (animation-tick() - self.last < 350ms) { Kbd.lock = true; Kbd.shift = true; }
+                    else { Kbd.shift = !Kbd.shift; }
+                    self.last = animation-tick();
+                }
+                if Kbd.lock: Rectangle { y: parent.height - 9px; width: 16px; height: 3px; border-radius: 1.5px; background: #000000; }
             }
             Row { horizontal-stretch: Layout.r3(Kbd.lang).length; keys: Layout.r3(Kbd.lang); }
             KeyCap { horizontal-stretch: 1.5; icon: Icons.backspace; accent: true; repeat: true; tap => { Kbd.key(Key.Backspace); Kbd.selecting = false; } }
@@ -397,9 +591,13 @@ export component Keyboard inherits Rectangle {
             }
             KeyCap { horizontal-stretch: 1; label: "😀"; accent: true; tap => { Kbd.emoji-open = true; Kbd.shift = false; } }
             KeyCap { horizontal-stretch: 1; label: Layout.rtl(Kbd.lang) ? "،" : ","; alts: Alts.of(self.label); tap => { Kbd.key(self.label); } }
-            KeyCap { horizontal-stretch: 4; label: Layout.name(Kbd.lang); tap => { Kbd.key(" "); } }
-            KeyCap { horizontal-stretch: 1; label: "."; tap => { Kbd.key("."); } }
-            KeyCap { horizontal-stretch: 1.5; icon: Icons.check; accent: true; tap => { Kbd.key(Key.Return); root.done(); } }
+            KeyCap { horizontal-stretch: 4; slide: true; label: Layout.name(Kbd.lang); tap => { Kbd.key(" "); } }
+            KeyCap { horizontal-stretch: 1; label: "."; alts: Layout.rtl(Kbd.lang) ? Alts.tashkeel : []; tap => { Kbd.key("."); } }
+            KeyCap {
+                horizontal-stretch: 1.5; icon: Kbd.stays ? Icons.enter : Icons.check; accent: true;
+                // read first: the key may close the field
+                tap => { let stays = Kbd.stays; Kbd.key(Key.Return); if (!stays) { root.done(); } }
+            }
         }
     }
 }

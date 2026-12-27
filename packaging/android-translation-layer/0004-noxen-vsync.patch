@@ -1,0 +1,170 @@
+diff --git a/src/api-impl/android/view/Choreographer.java b/src/api-impl/android/view/Choreographer.java
+index 9c9ef82..17821ea 100644
+--- a/src/api-impl/android/view/Choreographer.java
++++ b/src/api-impl/android/view/Choreographer.java
+@@ -21,6 +21,7 @@ import android.os.Message;
+ import android.os.SystemClock;
+ //import android.os.SystemProperties;
+ import android.util.Log;
++import android.atl.annotation.Export;
+ import android.view.animation.AnimationUtils;
+ /**
+  * Coordinates the timing of animations, input and drawing.
+@@ -117,6 +118,12 @@ public final class Choreographer {
+ 	private boolean mCallbacksRunning;
+ 	private long mLastFrameTimeNanos;
+ 	private long mFrameIntervalNanos;
++	// The screen's own beat (the window's frame clock, main thread only). While
++	// it answers the timer only stands by: a timer of its own runs a little
++	// faster or slower than the screen, and one picture shows twice or never
++	private boolean mVsyncAsked;
++	private boolean mVsyncAlive = true;
++	private static final int VSYNC_LATE = 50; // ms
+ 	/**
+ 	 * Callback type: Input callback.  Runs first.
+ 	 * @hide
+@@ -404,6 +411,21 @@ public final class Choreographer {
+ 	private void scheduleFrameLocked(long now) {
+ 		if (!mFrameScheduled) {
+ 			mFrameScheduled = true;
++			if (mLooper == Looper.getMainLooper()) {
++				if (isRunningOnLooperThreadLocked()) {
++					askVsyncLocked();
++				} else {
++					Message ask = mHandler.obtainMessage(MSG_DO_SCHEDULE_VSYNC);
++					ask.setAsynchronous(true);
++					mHandler.sendMessageAtTime(ask, 0);
++				}
++				if (mVsyncAlive) {
++					Message late = mHandler.obtainMessage(MSG_DO_FRAME);
++					late.setAsynchronous(true);
++					mHandler.sendMessageAtTime(late, now + VSYNC_LATE);
++					return;
++				}
++			}
+ 			final long nowNanos = System.nanoTime();
+ 			// on the grid of the frame before; after a pause at once
+ 			long nextFrameTime = now;
+@@ -415,6 +437,29 @@ public final class Choreographer {
+ 		}
+ 	}
+ 
++	private void askVsyncLocked() {
++		if (!mVsyncAsked)
++			mVsyncAsked = nativeAskVsync();
++		if (!mVsyncAsked)
++			mVsyncAlive = false; // no window yet
++	}
++
++	/** False when there is no window on the screen to follow */
++	private native boolean nativeAskVsync();
++
++	// the window's frame clock: its frame is about to be laid out and drawn
++	@Export
++	private void onVsync(long frameTimeNanos) {
++		synchronized (mLock) {
++			mVsyncAsked = false;
++			mVsyncAlive = true;
++			if (!mFrameScheduled)
++				return;
++			mHandler.removeMessages(MSG_DO_FRAME);
++		}
++		runFrame(frameTimeNanos);
++	}
++
+ 	/** Whether the last frame is recent enough to count from it */
+ 	private boolean onGrid(long nowNanos) {
+ 		return mLastFrameTimeNanos != Long.MIN_VALUE && nowNanos - mLastFrameTimeNanos < 4 * mFrameIntervalNanos;
+@@ -430,22 +475,23 @@ public final class Choreographer {
+ 	}
+ 
+ 	void doFrame(long frameTimeNanos, int frame) {
+-		final long startNanos;
+ 		synchronized (mLock) {
+ 			if (!mFrameScheduled) {
+ 				return; // no work to do
+ 			}
+-			startNanos = System.nanoTime();
+-			frameTimeNanos = frameTime(startNanos);
++			// asked and no answer: the window is hidden
++			if (mVsyncAsked)
++				mVsyncAlive = false;
++			frameTimeNanos = frameTime(System.nanoTime());
++		}
++		runFrame(frameTimeNanos);
++	}
+ 
+-			if (frameTimeNanos < mLastFrameTimeNanos) {
+-				if (DEBUG) {
+-					Log.d(TAG, "Frame time appears to be going backwards.  May be due to a "
+-					           + "previously skipped frame.  Waiting for next vsync.");
+-				}
+-				//scheduleVsyncLocked();
+-				return;
+-			}
++	private void runFrame(long frameTimeNanos) {
++		final long startNanos = System.nanoTime();
++		synchronized (mLock) {
++			// never backwards, when the beat comes back after the timer
++			frameTimeNanos = Math.max(frameTimeNanos, mLastFrameTimeNanos);
+ 			mFrameScheduled = false;
+ 			mLastFrameTimeNanos = frameTimeNanos;
+ 		}
+@@ -459,7 +505,7 @@ public final class Choreographer {
+ 		}
+ 		if (DEBUG) {
+ 			final long endNanos = System.nanoTime();
+-			Log.d(TAG, "Frame " + frame + ": Finished, took " + (endNanos - startNanos) * 0.000001f + " ms, latency " + (startNanos - frameTimeNanos) * 0.000001f + " ms.");
++			Log.d(TAG, "Frame finished, took " + (endNanos - startNanos) * 0.000001f + " ms, latency " + (startNanos - frameTimeNanos) * 0.000001f + " ms.");
+ 		}
+ 	}
+ 	void doCallbacks(int callbackType, long frameTimeNanos) {
+@@ -566,8 +612,10 @@ public final class Choreographer {
+ 					doFrame(System.nanoTime(), 0);
+ 					break;
+ 				case MSG_DO_SCHEDULE_VSYNC:
+-					Log.d(TAG, "VSYNC not supported!");
+-					//doScheduleVsync();
++					synchronized (mLock) {
++						if (mFrameScheduled)
++							askVsyncLocked();
++					}
+ 					break;
+ 				case MSG_DO_SCHEDULE_CALLBACK:
+ 					doScheduleCallback(msg.arg1);
+diff --git a/src/api-impl-jni/views/android_view_ViewTreeObserver.c b/src/api-impl-jni/views/android_view_ViewTreeObserver.c
+index 199fbf4..ea4ea11 100644
+--- a/src/api-impl-jni/views/android_view_ViewTreeObserver.c
++++ b/src/api-impl-jni/views/android_view_ViewTreeObserver.c
+@@ -79,3 +79,31 @@ JNIEXPORT void JNICALL Java_android_view_ViewTreeObserver_native_1set_1have_1pre
+ 		exit(1);
+ 	}
+ }
++
++/* The Choreographer of the main thread follows the frame clock of the window.
++ * Its callbacks run in the update phase: what they move is laid out and drawn
++ * in the same frame */
++static gboolean on_vsync(GtkWidget *widget, GdkFrameClock *clock, gpointer choreographer)
++{
++	JNIEnv *env = get_jni_env();
++	J__Choreographer__onVsync(env, choreographer, gdk_frame_clock_get_frame_time(clock) * 1000);
++	if ((*env)->ExceptionCheck(env)) {
++		(*env)->ExceptionDescribe(env);
++		(*env)->ExceptionClear(env);
++	}
++	return G_SOURCE_REMOVE;
++}
++
++static void vsync_done(gpointer choreographer)
++{
++	JNIEnv *env = get_jni_env();
++	_UNREF(choreographer);
++}
++
++JNIEXPORT jboolean JNICALL Java_android_view_Choreographer_nativeAskVsync(JNIEnv *env, jobject this)
++{
++	if (!window || !gtk_widget_get_mapped(window))
++		return false;
++	gtk_widget_add_tick_callback(window, on_vsync, _REF(this), vsync_done);
++	return true;
++}

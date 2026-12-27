@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Facebook
+Comment=Friends and groups
+Exec=/usr/bin/noxen-app facebook
+Icon=/usr/share/noxen/apps/facebook.png
+StartupWMClass=app.noxen.facebook
+Categories=Network;
+Terminal=false

@@ -30,7 +30,7 @@ pub fn store() -> Store {
                 g
             },
             n(2, "OS ideas", "Edge gestures, weather widget on home", true, 9),
-            n(3, "To do", "Boot shim, touch test, Waydroid", false, 8),
+            n(3, "To do", "Boot shim, touch test, Android apps", false, 8),
             n(4, "Wi-Fi code", "Ask at home", false, 7),
         ],
         events: vec![
@@ -52,7 +52,7 @@ pub fn store() -> Store {
             call("+393401122334", ts(22, 16, 30), "out", 600),
         ],
         messages: vec![
-            m("+393331234567", "Trying NOXEN OS on the Lumia tomorrow?", ts(25, 22, 30), false, true),
+            m("+393331234567", "Trying NOXEN OS on the tablet tomorrow?", ts(25, 22, 30), false, true),
             m("+393331234567", "Yes, 0.3 has phone, browser and a media player", ts(25, 22, 33), true, true),
             m("+393331234567", "Great. I'll bring the 640 so we can test that too", ts(25, 22, 47), false, false),
             m("+393475567788", "Called you, call me back when you can", ts(25, 18, 41), false, false),
@@ -101,9 +101,9 @@ pub fn apply(ui: &AppWindow, st: &Shared) {
     s.set_mem_total(1024);
     s.set_mem_android(212);
     s.set_android_running(true);
-    s.set_android_state("Running, suspends after 2 minutes with no apps".into());
-    s.set_model("Nokia Lumia 735".into());
-    s.set_kernel("6.12.9-msm8x26".into());
+    s.set_android_state("Each app runs on its own. Nothing runs behind them".into());
+    s.set_model("Samsung Galaxy Tab A 10.1".into());
+    s.set_kernel("7.3.11-noxen".into());
     s.set_update_available(true);
     s.set_update_version("0.3.1".into());
     s.set_update_state("Faster browser, SMS fixes".into());

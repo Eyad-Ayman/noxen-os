@@ -93,6 +93,25 @@ pub fn partitions() -> Vec<(String, u64, String)> {
 
 // ---- hardware ----
 
+/// What kept the tablet awake or woke it, from the kernel's own counters:
+/// (name, times, seconds held), the most often first
+pub fn wakeups() -> Vec<(String, u64, u64)> {
+    let Ok(rd) = std::fs::read_dir("/sys/class/wakeup") else { return vec![] };
+    let mut by: std::collections::BTreeMap<String, (u64, u64)> = Default::default();
+    for d in rd.flatten().map(|e| e.path()) {
+        let num = |f: &str| read(d.join(f)).trim().parse::<u64>().unwrap_or(0);
+        let n = num("active_count");
+        if n > 0 {
+            let e = by.entry(read(d.join("name")).trim().to_string()).or_default();
+            e.0 += n;
+            e.1 += num("total_time_ms") / 1000;
+        }
+    }
+    let mut v: Vec<_> = by.into_iter().map(|(k, (n, s))| (k, n, s)).collect();
+    v.sort_by(|a, b| b.1.cmp(&a.1));
+    v
+}
+
 /// Each sensor and what it reads now
 pub fn sensors() -> Vec<(String, String)> {
     let mut v = Vec::new();
@@ -371,8 +390,27 @@ pub fn note_boot() {
             // an interface started long after power on (an update in place)
             // says nothing about the start: "0", measured at the next one
             let _ = std::fs::write(f, if up < 600 { up.to_string() } else { "0".into() });
+            if up < 600 {
+                let mut l = boot_history();
+                l.push(up);
+                let l: Vec<String> = l.iter().rev().take(10).rev().map(|s| s.to_string()).collect();
+                if let Some(p) = boot_file() {
+                    let _ = std::fs::write(p, l.join("\n"));
+                }
+            }
         }
     }
+}
+
+fn boot_file() -> Option<std::path::PathBuf> {
+    let d = Path::new(&std::env::var_os("HOME")?).join(".local/share/noxen");
+    std::fs::create_dir_all(&d).ok()?;
+    Some(d.join("boot-times"))
+}
+
+/// The last ten starts, in seconds, the newest last
+pub fn boot_history() -> Vec<u64> {
+    boot_file().map(|p| read(p).lines().filter_map(|l| l.trim().parse().ok()).collect()).unwrap_or_default()
 }
 
 /// Seconds from power on to the interface, this boot

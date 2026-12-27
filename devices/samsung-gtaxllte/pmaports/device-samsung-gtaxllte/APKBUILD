@@ -3,7 +3,7 @@
 pkgname=device-samsung-gtaxllte
 pkgdesc="Samsung Galaxy Tab A 10.1 (2016) LTE (SM-T585)"
 pkgver=1
-pkgrel=37
+pkgrel=40
 url="https://github.com/Eyad-Ayman/noxen-os"
 license="MIT"
 arch="aarch64"
@@ -35,6 +35,7 @@ source="
 	gtaxl-cpufreq.initd
 	gtaxl-speed.initd
 	gtaxl-memory.initd
+	noxen-coldmem
 	gtaxl-zram-min
 	gtaxl-audio-defaults
 	90-gtaxl-audio.rules
@@ -42,10 +43,10 @@ source="
 	gtaxl-macs.initd
 	gtaxl-wifi-mac.conf
 	gtaxl-dns.conf
-	60_gtaxl-waydroid.nft
 	gtaxl-dns-cache.conf
 	60-gtaxl-audio.conf
-	gtaxl-offcharge
+	noxen-offcharge.c
+	offcharge-letters.bin
 	gtaxl-offcharge.initd
 	noxen-sleep
 	libcamera-s5k4h5yc.yaml
@@ -54,12 +55,15 @@ source="
 
 build() {
 	devicepkg_build $startdir $pkgname
+	# the charging screen: one program, no libraries
+	od -An -v -tu1 "$srcdir"/offcharge-letters.bin | sed 's/  */,/g;s/^,//;s/$/,/' > "$srcdir"/offcharge-letters.inc
+	${CC:-gcc} -O3 -mcpu=cortex-a53 -static -s "$srcdir"/noxen-offcharge.c -lm -o "$srcdir"/noxen-offcharge
 }
 
 package() {
 	devicepkg_package $startdir $pkgname
 
-	# NOXEN OS: keep its renderer choice away from the Lumia display code
+	# NOXEN OS: keep its renderer choice away from a wrong display path
 	install -Dm644 "$srcdir"/noxen-shell.env "$pkgdir"/var/lib/noxen/shell.env
 	touch "$pkgdir"/var/lib/noxen/gpu-ui-off
 	# the CPU governor NOXEN OS's shell service sets (see gtaxl-speed)
@@ -71,6 +75,7 @@ package() {
 	install -Dm755 "$srcdir"/gtaxl-cpufreq.initd "$pkgdir"/etc/init.d/gtaxl-cpufreq
 	install -Dm755 "$srcdir"/gtaxl-speed.initd "$pkgdir"/etc/init.d/gtaxl-speed
 	install -Dm755 "$srcdir"/gtaxl-memory.initd "$pkgdir"/etc/init.d/gtaxl-memory
+	install -Dm755 "$srcdir"/noxen-coldmem "$pkgdir"/usr/libexec/noxen/noxen-coldmem
 	install -Dm644 "$srcdir"/gtaxl-zram-min "$pkgdir"/var/lib/noxen/zram-min
 	install -Dm755 "$srcdir"/gtaxl-audio-defaults 		"$pkgdir"/usr/libexec/gtaxl-audio-defaults
 	install -Dm644 "$srcdir"/90-gtaxl-mfc.rules "$pkgdir"/usr/lib/udev/rules.d/90-gtaxl-mfc.rules
@@ -78,12 +83,11 @@ package() {
 	install -Dm755 "$srcdir"/gtaxl-macs.initd 		"$pkgdir"/etc/init.d/gtaxl-macs
 	install -Dm644 "$srcdir"/gtaxl-wifi-mac.conf 		"$pkgdir"/etc/NetworkManager/conf.d/gtaxl-wifi-mac.conf
 	install -Dm644 "$srcdir"/gtaxl-dns.conf "$pkgdir"/etc/NetworkManager/conf.d/gtaxl-dns.conf
-	install -Dm644 "$srcdir"/60_gtaxl-waydroid.nft "$pkgdir"/etc/nftables.d/60_gtaxl-waydroid.nft
 	install -Dm644 "$srcdir"/gtaxl-dns-cache.conf "$pkgdir"/etc/dnsmasq.d/noxen-cache.conf
 	# 16-bit sound: the I2S does not start in 24-bit (videos froze on their first frame)
 	install -Dm644 "$srcdir"/60-gtaxl-audio.conf "$pkgdir"/etc/alsa/conf.d/60-gtaxl-audio.conf
-	# plugged in while off: the battery on screen, nothing else starts
-	install -Dm755 "$srcdir"/gtaxl-offcharge "$pkgdir"/usr/libexec/gtaxl-offcharge
+	# plugged in while off: the N fills with light, nothing else starts
+	install -Dm755 "$srcdir"/noxen-offcharge "$pkgdir"/usr/libexec/gtaxl-offcharge
 	install -Dm755 "$srcdir"/gtaxl-offcharge.initd "$pkgdir"/etc/init.d/gtaxl-offcharge
 	# sleep with the screen off (shell/src/ctl_sleep.rs), s2idle
 	install -Dm755 "$srcdir"/noxen-sleep "$pkgdir"/usr/libexec/noxen/noxen-sleep
@@ -94,25 +98,26 @@ package() {
 
 sha512sums="
 9e896b3a37d934694f9b1d28a15ddcf7c30d2c6f01e52cb99ddd92c3364930dbb4e632dda5e945771acfecf84751d1e5bdbc0ed700626986dccf06d6980942b1  deviceinfo
-7573f6ac8c00745035fcc053178ba608a979ddfc0cee5cd51a4a2ba4e7b6a99d24c6b340b0ca4306f7c580132cd00cba5792f82e4b09f3295f447d862dfcc08f  kernel-cmdline.conf
-b633b2dfcfcb5a07718b8c04c7dc1056171005cc0a41f6671569a66999de8e8a6c0b106c9c598106a340e43b6865ee4126cbe03171655e028a0f616548b6ba9d  noxen-shell.env
+a7b2aac7502cef4d09062b9a7ca7af46f9f77841a4f23de720f13d2155542c3ad1051817b0dc036eea8c15bad121bcf7166bb4f44c2ac06ca087bd35ad8488c9  kernel-cmdline.conf
+3ca81d1f1365c1f6ab0ce241912d06407868f1ccc1af58569af1cb0391f267be2468e1bc08030a977f805a8a4d704b7b92eb374bb46a16fe71f90198e640f3d2  noxen-shell.env
 1b1435ce589a53afa18062b619666375979a82b68995fe5b57453f96bebdfe11b8fed4e52079c48868f04b74c3fd176e62885edfa68c0a627b7adf9862e6d2e7  gtaxl-display-modules.conf
-28406f8bb38713f08ff0c171f1b33b85379ee102ce60917358b8abd1eb245c16a37dd7da58c7e2ee0ad9e303cef490bae243332ceecc988e2965cfaf0b6fff68  gtaxl-cpufreq.initd
-4eb4c5a395f7413fed69a27bb12e507929e591b8ab316796e8ea8478f289ac23a4607660f47a79b26fd916f1a2ed621a7b35edd7ef7ff445a1af2e6887643b19  gtaxl-speed.initd
-fa69bd51adde94f57d476a19cd543a793d6310824c9a82b7ffb1bfdcdba78d615729b8628546e2f316432490e269b6c33e3c3816785d81ef286a43a58c4ae9b2  gtaxl-memory.initd
+537b0ba664f01fbb666478254a3431c2482cba2298df48cff49c96e8b4bfc64fc661fefc7d215369ee1b3918d5f680872a8a5f1ebe491f3b6722a400c3620c05  gtaxl-cpufreq.initd
+75c6c3e3c6dd752cb263290c677a39fd836c681ba6e969786428f1bde5728a7c939adc0dede76564c83ca3bfb392f59b083b7b7bdeafc9785107f61c9b90d57a  gtaxl-speed.initd
+24b17690a900f6519696b86ed761f70cd0dfffc28d6bb8d400276bfd8c21f7dd30e3b13f18da8b9c39bdbd3e87b8418b0cede792351b7988f658097ad3aa2875  gtaxl-memory.initd
+b971b6e828c3ed2713a221aa25f5a838b23e9780a6279819bec65a36411fa5ca636bdde6ac55e485aca6e01d1de28ed8e480501177603b9ee3bb24420dd1cb10  noxen-coldmem
 9bd8821497c8c5fef664ce541904b2ce54d1223821bdfd821cbef898302cef652201b041f8f5b8f476dd0716295a34702e3a9d626b0536a902d725bd5458d457  gtaxl-zram-min
 2daa8615947480737777361c48c729450fdb928083bf569da8e3e0967b1ed799c81b2066533babfdd2458b9d18fededcf2674a2a45fd4e338bd733aea3f79daa  gtaxl-audio-defaults
 85dc5348020f3703fdb0205109b126a5a688b39e1d1b24d828ecf6270ef7350551179d1db5477b2821615189eab6fdf1d2c82a9daedad201f6639ae07fd93b0f  90-gtaxl-audio.rules
 f8cca578df18573c1c55389b9cb4d46cf635430eaa5e7042c5b438a6c4083d6a95ca1016f69fc6f515502ece2592e2f8b4b371e25e893c19b2677cbbba242944  90-gtaxl-mfc.rules
-df81d6384d8281959fd9243004432501e311e4b93a9542e3930347220dc067195626b028c8e3c6371a08ae824f27a0fa33989cb9a8b23b034d55ea9f69b44fd5  gtaxl-macs.initd
-31cd084061fd9192bf8d004e5d3063b3d9087fdb874cc334d5bccdcd1c57b685a09927cb5c6a958bbc03856ce555cf0f9abdcdd2d122a5e5ca0a662211e29984  gtaxl-wifi-mac.conf
-f407a4f463f915aec8292f39886191598cf2be99b1905a8a3d486e7739e3409d4ce7c954e8f81f71a00771694812f4b811b40e9f0d9362bae4d34f7e929ce83d  gtaxl-dns.conf
-b0fc856775d9224a33517ac8b1a5b8552f2ef98a9a65e9b1f8618e3d51bc9c9bb6d52e9b7c2d5fde21f3d78687499194cda9faf9446a9016c2200ff2cb367450  60_gtaxl-waydroid.nft
-4e782b3db760b4d669b5c1cf09abbceeba850b13a609197fe68ee939462ec99b2ef8f96ebf82c7d83e0267563205bbaf1c70a504ccb56c33fd3f51967c1ae5c0  gtaxl-dns-cache.conf
+8127ec5c690349ea3e288884adc24a7c6c69c2d2ba8da1cea9d382bf6aba10c6b40b8375d99b09d2f68ee211683aab03e5f958297ca61eca30965f4d7820129b  gtaxl-macs.initd
+be2093cb6d4b23527265ab35b5c1f690e7fdf841c085d38c7e63357c0dbd5c99a799d6310aa9dadc814388166cad4ee090dbae94ee7d99e7b920a8cf927f0e91  gtaxl-wifi-mac.conf
+6519522b057b2ce1e5058a58d2a67479f2936b5116b3e27add2839a43b85d7c6b9c83df714a6a97eac7714056f2ee0f4fcd63e05b3d2b7e2c7b8236404ad18f0  gtaxl-dns.conf
+e3376a6864ec9a3a79f9ac2e0b041ffdbcb53a9f042b4c522e828a80b6a955786dc817b5fb5cc7624e0ab7f0dd530d73d029c8c51f7104b2c823afeac5e03196  gtaxl-dns-cache.conf
 0220ec673fcffd74559a10232d53e3be83666c81614145b131a9ef752e9df44a626418e854b578f4b8b5e8c484ddc4207d4790b6221a69f8cff1c5ceabd9a392  60-gtaxl-audio.conf
-79fb6ee42e8d9df1091ee78061be006472cd52f57d9a02e59422d673d4873ce36ac5b5c2f753cab1beda1dae03e9d08d8eab1b75ac9f97f31eb73c15db95d942  gtaxl-offcharge
+65a83d13c739225b20542d2a15fe97a56a9a53d203f471be2edf4e34aaaf0d938318a34490bf09bbb8de4079360913c585a636d1b5894f7b4b382a7b963d1fe2  noxen-offcharge.c
+cb41560059dd90eb5d8e1829fbbe067fe84743311cc291825b3463a1a7f1460fabadd7a2b47b12fbbc4ac3c0df1aeb5dee89660311bdac724750cfe2f9129fd7  offcharge-letters.bin
 885010cb3874f3106a83401e02dff2518ebe1d2af16a96938910ec2f01f491adb051a5b10b8064533eacc3d6d9f68989ee62b77aa07c12c5f48f1a3b5ccfeb09  gtaxl-offcharge.initd
-31f07d45b78952a5eef0220c6198f71d9cff42ed274f56fc394adb14208a494d452825d665e8034d7510a9f7970e447a0c4263970fa98050eda2dfc9d215b4ed  noxen-sleep
-a3625fb2bb59eb718772c1b49565c5b7851e52d7e7d73a02701ec8f08cbf83cfed09fb3d7a6d5b9e565bf6f12f780d910aaca2cdb439390061c2ce158dfbc4a5  libcamera-s5k4h5yc.yaml
-70423c3b36da03bc48074620787311d8ffc6909420ac90d9e5fe5c27d6d504a7b6688199c9e007fd27c8bc7c00579f7a4c51bc33818931f13854044f0484dedb  libcamera-sr259.yaml
+0a62005b0de1a925e5440024ea176df3f60be439b94f967aa173f1dbf87813514d66d696d1643ed856a032f3a510cf3237233c97707a90523de7164aa671410d  noxen-sleep
+5029aea38229cd55fb263a87d9e44ad9a3c493f79b800ddffe57e02e94914f625048364108e0947d331bb29f4863aea01a1825fabadd2c0b340f720236c91ad6  libcamera-s5k4h5yc.yaml
+c86a0cf16e650a47380f48aef68947d3e396bf6217e50954ba8f0f8c5d42484a0bcd6f13b4ce05c0ad2006bf2eef7ea492cd9a61a7f8d50842cab522f7898920  libcamera-sr259.yaml
 "

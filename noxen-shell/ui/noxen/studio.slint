@@ -1,0 +1,570 @@
+// NOXEN Studio: small creative and measuring tools in one app, so none of
+// them costs anything until it is opened. src/apps/studio.rs
+// "" the tools, "pics" choosing a picture, "edit" the picture editor,
+// "boards" and "board" mind maps and mood boards, "color", "ruler",
+// "touch", "clean"
+
+import { Theme } from "../theme.slint";
+import { Sys, Shell } from "../data.slint";
+import { Icon, Icons, PillButton, StatusBar, Field, Slider, RoundButton } from "../components.slint";
+import { NoxIcons } from "wm.slint";
+
+export struct StuPic { path: string, name: string, info: string, thumb: image, ready: bool }
+// a stroke over the picture, in thousandths of the picture's width.
+// kind: 0 pen, 1 marker, 2 box, 3 hidden, 4 crop
+export struct StuStroke { path: string, tint: color, w: float, kind: int }
+export struct StuBoard { file: string, name: string, info: string }
+// link: the node it hangs from (-1 none), with that node's middle in lx, ly
+export struct StuNode { id: int, x: length, y: length, text: string, tint: color, shape: int, link: int, lx: length, ly: length, pic: image, has-pic: bool }
+// a line of the pen on a board, in its own box
+export struct StuInk { x: float, y: float, w: float, h: float, path: string, tint: color, thick: float }
+export struct StuClean { key: string, title: string, sub: string, armed: bool, can: bool }
+
+export global StudioG {
+    in-out property <string> page: "";
+    in property <bool> busy: false;
+    // the pictures of the tablet, newest first
+    in property <[StuPic]> pics;
+    callback load-pics();
+    // 0 for the editor, 1 for the board
+    in-out property <int> purpose: 0;
+    callback pick(string);
+    // the editor
+    in property <image> pic;
+    in property <float> pic-w: 1;
+    in property <float> pic-h: 1;
+    in property <string> pic-name;
+    in property <[StuStroke]> strokes;
+    in-out property <int> tool: 0;
+    in-out property <int> ink: 0;
+    in-out property <float> thick: 0.3;
+    in property <[color]> inks;
+    // positions as parts of the picture, 0 to 1
+    callback stroke(int, float, float);
+    callback undo();
+    // a shape drawn by hand becomes the one that was meant
+    in-out property <bool> straight: false;
+    // an empty page: 0 white, 1 lines, 2 squares
+    callback new-page(int);
+    // "gray", "paper", "left", "right"
+    callback effect(string);
+    // format and size in percent
+    callback save(string, int);
+    // over the picture: 0 nothing, 1 thirds, 2 twelve columns, 3 a square grid
+    in-out property <int> guides: 0;
+    // tool 5: two touched points, how far their colours are
+    callback probe(float, float);
+    in property <string> probed;
+    // the picture's own colours, in the Colours page
+    callback pic-colours();
+    // boards
+    in property <[StuBoard]> boards;
+    in property <[StuNode]> nodes;
+    in-out property <int> sel: -1;
+    in-out property <string> sel-text;
+    in property <string> board-name;
+    callback load-boards();
+    callback open-board(string);
+    callback new-board(string);
+    // tapped twice: gone
+    callback remove-board(string);
+    in property <string> board-armed;
+    // where to put it; linked to the chosen one or alone
+    callback add-node(length, length, bool);
+    callback move-node(int, length, length);
+    callback node-down(int);
+    callback node-text(string);
+    callback node-tint(int);
+    callback node-shape();
+    callback node-remove();
+    callback save-board();
+    // on the board: 0 the hand, 1 the pen, 2 the rubber
+    in-out property <int> board-pen: 0;
+    in property <[StuInk]> board-ink;
+    callback ink-at(int, float, float);
+    callback ink-undo();
+    // colours: hue 0 to 360, the others 0 to 1
+    in-out property <float> hue: 0.65;
+    in-out property <float> sat: 0.6;
+    in-out property <float> val: 0.95;
+    callback color-set(float, float, float);
+    in property <color> color;
+    in property <string> hex;
+    in property <string> rgb;
+    in property <string> on-white;
+    in property <string> on-black;
+    in property <[color]> kept;
+    callback color-keep();
+    callback color-take(int);
+    callback color-copy();
+    // the ruler: dots of the glass in one millimetre (224 to the inch)
+    in property <float> dots-mm: 8.827;
+    // the touch test
+    in property <[bool]> cells;
+    in property <int> touched: 0;
+    callback cells-start(int);
+    callback cell-hit(int);
+    // the cleaner
+    in property <[StuClean]> clean;
+    callback clean-load();
+    callback clean-run(string);
+}
+
+component Tool inherits Rectangle {
+    transform-scale: ta.pressed ? 0.96 : 1;
+    animate transform-scale { duration: ta.pressed ? 90ms : 300ms; easing: Theme.spring; }
+    in property <string> glyph;
+    in property <string> name;
+    in property <string> hint;
+    in property <color> a;
+    in property <color> b;
+    callback tap();
+    border-radius: 28px;
+    background: ta.pressed ? Theme.container-highest : Theme.container-high; animate background { duration: ta.pressed ? 0ms : 240ms; easing: ease-out; }
+    Rectangle {
+        x: 18px; y: 18px; width: 50px; height: 50px; border-radius: 16px;
+        background: @linear-gradient(170deg, root.a 0%, root.b 100%);
+        Icon { d: root.glyph; size: 26px; tint: #ffffff; }
+    }
+    Text { x: 18px; y: 82px; width: parent.width - 36px; text: root.name; color: Theme.on-surface; font-family: Theme.body; font-size: 17px; font-weight: 600; overflow: elide; }
+    Text { x: 18px; y: 106px; width: parent.width - 36px; height: 36px; text: root.hint; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; wrap: word-wrap; overflow: elide; vertical-alignment: top; }
+    ta := TouchArea { x: self.pressed ? -root.width * 0.06 : 0px; y: self.pressed ? -root.height * 0.06 : 0px; width: root.width * (self.pressed ? 1.12 : 1); height: root.height * (self.pressed ? 1.12 : 1); clicked => { root.tap(); } }
+}
+
+component Head inherits Rectangle {
+    in property <string> title;
+    in property <string> back: "";
+    // a Rectangle alone sits in the middle
+    y: 0;
+    height: 56px;
+    RoundButton { x: 8px; y: 6px; icon: Icons.back; clicked => { StudioG.page = root.back; } }
+    Text { x: 64px; width: parent.width - 80px; height: parent.height; vertical-alignment: center; text: root.title; color: Theme.on-surface; font-family: Theme.display; font-size: 24px; font-weight: 600; overflow: elide; }
+    @children
+}
+
+component Note inherits Text {
+    color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; wrap: word-wrap;
+}
+
+component ToolBtn inherits Rectangle {
+    transform-scale: ta.pressed ? 0.88 : 1;
+    animate transform-scale { duration: ta.pressed ? 90ms : 300ms; easing: Theme.spring; }
+    in property <string> glyph;
+    in property <string> name;
+    in property <bool> on;
+    callback tap();
+    width: 48px; height: 48px; border-radius: 16px;
+    background: root.on ? Theme.primary : (ta.pressed ? Theme.state-pressed : transparent); animate background { duration: ta.pressed ? 0ms : 240ms; easing: ease-out; }
+    Icon { d: root.glyph; size: 24px; tint: root.on ? Theme.on-primary : Theme.on-surface; }
+    accessible-role: button;
+    accessible-label: root.name;
+    ta := TouchArea { x: self.pressed ? -root.width * 0.06 : 0px; y: self.pressed ? -root.height * 0.06 : 0px; width: root.width * (self.pressed ? 1.12 : 1); height: root.height * (self.pressed ? 1.12 : 1); clicked => { root.tap(); } }
+}
+
+component PicsPage inherits Rectangle {
+    property <int> cols: max(3, floor(root.width / 170px));
+    property <length> pitch: (root.width - 24px) / root.cols;
+    init => { StudioG.load-pics(); }
+    Head { title: @tr("Choose a picture"); back: StudioG.purpose == 1 ? "board" : ""; width: parent.width; }
+    if StudioG.pics.length == 0: Note { y: 120px; width: parent.width; horizontal-alignment: center; text: @tr("No pictures yet. Take a screenshot or a photo first"); }
+    Flickable {
+        y: 60px; height: root.height - 60px;
+        viewport-height: ceil(StudioG.pics.length / root.cols) * root.pitch + 24px;
+        for p[i] in StudioG.pics: Rectangle {
+            x: 12px + mod(i, root.cols) * root.pitch + 4px; y: floor(i / root.cols) * root.pitch + 4px;
+            width: root.pitch - 8px; height: root.pitch - 8px; border-radius: 18px; clip: true;
+            background: Theme.container-high;
+            if p.ready: Image { width: parent.width; height: parent.height; source: p.thumb; image-fit: cover; }
+            if !p.ready: Icon { d: Icons.picture-f; size: 32px; tint: Theme.on-surface-variant; }
+            Rectangle {
+                y: parent.height - 30px; height: 30px; background: #00000080;
+                Text { x: 10px; width: parent.width - 20px; text: p.name; vertical-alignment: center; color: #ffffff; font-family: Theme.body; font-size: 12px; overflow: elide; }
+            }
+            TouchArea { clicked => { StudioG.pick(p.path); } }
+        }
+    }
+}
+
+component EditPage inherits Rectangle {
+    property <bool> saving: false;
+    property <int> size: 100;
+    // the picture as large as it fits, the tools under it
+    property <length> aw: root.width - 24px;
+    property <length> ah: root.height - 56px - 132px;
+    property <float> k: min(root.aw / 1px / StudioG.pic-w, root.ah / 1px / StudioG.pic-h);
+    Head {
+        title: StudioG.pic-name; back: "pics"; width: parent.width - 200px;
+    }
+    PillButton { x: parent.width - self.width - 12px; y: 8px; label: @tr("Save"); solid: true; clicked => { root.saving = true; } }
+    RoundButton { x: parent.width - 150px; y: 6px; icon: Icons.replay; clicked => { StudioG.undo(); } }
+    frame := Rectangle {
+        width: StudioG.pic-w * root.k * 1px; height: StudioG.pic-h * root.k * 1px;
+        x: (root.width - self.width) / 2; y: 56px + (root.ah - self.height) / 2;
+        clip: true;
+        Image { width: parent.width; height: parent.height; source: StudioG.pic; image-fit: fill; }
+        for s in StudioG.strokes: Path {
+            x: 0; y: 0; width: parent.width; height: parent.height;
+            viewbox-width: 1000; viewbox-height: 1000 * StudioG.pic-h / StudioG.pic-w;
+            commands: s.path;
+            fill: s.kind == 3 ? #808080 : transparent;
+            stroke: s.kind == 3 ? transparent : s.kind == 4 ? #ffffff : s.tint;
+            stroke-width: s.kind == 4 ? 3px : s.w * frame.width;
+            stroke-line-cap: round;
+        }
+        property <int> cols: StudioG.guides == 1 ? 3 : StudioG.guides == 2 ? 12 : 16;
+        if StudioG.guides > 0: Rectangle {
+            for i in frame.cols - 1: Rectangle { x: (i + 1) * parent.width / frame.cols; width: 1px; background: #ff2d55b0; }
+            for i in StudioG.guides == 2 ? 0 : StudioG.guides == 1 ? 2 : floor(parent.height / (parent.width / 16)): Rectangle {
+                y: (i + 1) * (StudioG.guides == 1 ? parent.height / 3 : parent.width / 16); height: 1px; background: #ff2d55b0;
+            }
+        }
+        if StudioG.tool == 5: Rectangle {
+            y: 12px; height: 40px; width: min(parent.width - 16px, pt.preferred-width + 32px); border-radius: 20px; background: #000000c0;
+            pt := Text { text: StudioG.probed == "" ? @tr("Touch the text, then what is behind it") : StudioG.probed; color: #ffffff; font-family: Theme.body; font-size: 14px; font-weight: 600; overflow: elide; }
+        }
+        TouchArea {
+            pointer-event(e) => {
+                if (StudioG.tool == 5) { if (e.kind == PointerEventKind.down) { StudioG.probe(self.mouse-x / self.width, self.mouse-y / self.height); } return; }
+                if (e.kind == PointerEventKind.down) { StudioG.stroke(0, self.mouse-x / self.width, self.mouse-y / self.height); }
+                if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { StudioG.stroke(2, self.mouse-x / self.width, self.mouse-y / self.height); }
+            }
+            moved => { if (StudioG.tool == 5) { return; } StudioG.stroke(1, self.mouse-x / self.width, self.mouse-y / self.height); }
+        }
+    }
+    if StudioG.busy: Rectangle {
+        y: 56px; height: root.ah; background: Theme.surface.with-alpha(0.6);
+        Text { text: @tr("One moment…"); color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 600; }
+        TouchArea { }
+    }
+    Rectangle {
+        y: root.height - 128px; height: 116px; x: 12px; width: root.width - 24px; border-radius: 28px; background: Theme.container-high;
+        HorizontalLayout {
+            y: 6px; height: 48px; alignment: center; spacing: 4px;
+            for t[i] in [
+                { g: Icons.edit-f, n: @tr("Pen") }, { g: Icons.brightness-f, n: @tr("Marker") }, { g: NoxIcons.window, n: @tr("Box") },
+                { g: Icons.privacy-f, n: @tr("Hide a part") }, { g: NoxIcons.shot, n: @tr("Crop") }, { g: Icons.search, n: @tr("Can it be read") },
+            ]: ToolBtn { glyph: t.g; name: t.n; on: StudioG.tool == i; tap => { StudioG.tool = i; } }
+            Rectangle { width: 1px; background: Theme.outline-variant; }
+            ToolBtn { glyph: Icons.shapes-f; name: @tr("Straight shapes"); on: StudioG.straight; tap => { StudioG.straight = !StudioG.straight; } }
+            ToolBtn { glyph: Icons.contrast-f; name: @tr("Black and white"); tap => { StudioG.effect("gray"); } }
+            ToolBtn { glyph: Icons.doc-f; name: @tr("Clean page"); tap => { StudioG.effect("paper"); } }
+            ToolBtn { glyph: Icons.dashboard-f; name: @tr("Guides"); on: StudioG.guides > 0; tap => { StudioG.guides = mod(StudioG.guides + 1, 4); } }
+            ToolBtn { glyph: Icons.palette-f; name: @tr("Its colours"); tap => { StudioG.pic-colours(); } }
+            ToolBtn { glyph: Icons.rotate; name: @tr("Turn"); tap => { StudioG.effect("right"); } }
+        }
+        HorizontalLayout {
+            y: 60px; height: 48px; alignment: center; spacing: 8px;
+            for c[i] in StudioG.inks: Rectangle {
+                width: 36px;
+                Rectangle {
+                    width: 32px; height: 32px; border-radius: 16px; background: c;
+                    border-width: StudioG.ink == i ? 3px : 1px; border-color: StudioG.ink == i ? Theme.primary : Theme.outline-variant;
+                }
+                TouchArea { clicked => { StudioG.ink = i; } }
+            }
+            Slider { width: min(220px, root.width * 0.28); value <=> StudioG.thick; }
+        }
+    }
+    if root.saving: Rectangle {
+        background: #00000066;
+        TouchArea { clicked => { root.saving = false; } }
+        Rectangle {
+            width: min(root.width - 32px, 440px); height: 290px; border-radius: 32px; background: Theme.container-high;
+            TouchArea { }
+            Text { x: 24px; y: 22px; text: @tr("Save a copy"); color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 600; }
+            Note { x: 24px; y: 54px; width: parent.width - 48px; text: @tr("In Pictures, Studio. The picture you started from stays, and the copy carries no place or camera details"); }
+            Text { x: 24px; y: 116px; text: @tr("Size"); color: Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+            HorizontalLayout {
+                x: 24px; y: 140px; height: 40px; spacing: 8px;
+                for z in [100, 75, 50, 25]: PillButton { label: z + "%"; active: root.size == z; clicked => { root.size = z; } }
+            }
+            HorizontalLayout {
+                x: 24px; y: 216px; width: parent.width - 48px; height: 44px; spacing: 8px;
+                for f in ["PNG", "JPEG", "WebP", "PDF"]: PillButton { label: f; solid: true; clicked => { root.saving = false; StudioG.save(f, root.size); } }
+            }
+        }
+    }
+}
+
+component BoardsPage inherits Rectangle {
+    init => { StudioG.load-boards(); }
+    Head { title: @tr("Boards"); width: parent.width; }
+    Note { x: 24px; y: 60px; width: parent.width - 48px; text: @tr("Mind maps, flowcharts and mood boards. Kept in Documents, NOXEN Boards"); }
+    HorizontalLayout {
+        x: 20px; y: 92px; width: min(root.width - 40px, 560px); height: 52px; spacing: 10px;
+        nf := Field { placeholder: @tr("Name of a new board"); accepted(t) => { if (t != "") { StudioG.new-board(t); } } }
+        PillButton { y: 6px; label: @tr("Create"); solid: true; clicked => { if (nf.text != "") { StudioG.new-board(nf.text); } } }
+    }
+    Flickable {
+        y: 160px; height: root.height - 160px;
+        viewport-height: StudioG.boards.length * 76px + 20px;
+        for b[i] in StudioG.boards: Rectangle {
+            x: 20px; y: i * 76px; width: root.width - 40px; height: 68px; border-radius: 22px;
+            background: ba.pressed ? Theme.container-highest : Theme.container-high; animate background { duration: ba.pressed ? 0ms : 240ms; easing: ease-out; }
+            Text { x: 20px; y: 12px; width: parent.width - 90px; text: b.name; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 600; overflow: elide; }
+            Text { x: 20px; y: 36px; width: parent.width - 90px; text: StudioG.board-armed == b.file ? @tr("Tap the bin again to delete it") : b.info; color: StudioG.board-armed == b.file ? Theme.error : Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
+            ba := TouchArea { clicked => { StudioG.open-board(b.file); } }
+            RoundButton { x: parent.width - 56px; icon: Icons.trash; tint: StudioG.board-armed == b.file ? Theme.error : Theme.on-surface-variant; clicked => { StudioG.remove-board(b.file); } }
+        }
+    }
+}
+
+component BoardPage inherits Rectangle {
+    // the sheet moves under the window
+    property <length> ox: 0px;
+    property <length> oy: 0px;
+    property <length> sx;
+    property <length> sy;
+    background: Theme.surface;
+    TouchArea {
+        y: 56px; height: root.height - 56px;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { root.sx = root.ox; root.sy = root.oy; }
+        }
+        moved => { root.ox = root.sx + self.mouse-x - self.pressed-x; root.oy = root.sy + self.mouse-y - self.pressed-y; }
+        clicked => { if (abs(self.mouse-x - self.pressed-x) < 8px && abs(self.mouse-y - self.pressed-y) < 8px) { StudioG.sel = -1; } }
+    }
+    Rectangle {
+        y: 56px; height: root.height - 56px; clip: true;
+        for n in StudioG.nodes: Path {
+            visible: n.link >= 0;
+            x: 0; y: 0; width: parent.width; height: parent.height;
+            viewbox-width: self.width / 1px; viewbox-height: self.height / 1px;
+            stroke: Theme.outline; stroke-width: 2px;
+            commands: n.link < 0 ? "" : "M " + (root.ox + n.lx) / 1px + " " + (root.oy + n.ly) / 1px + " L " + (root.ox + n.x + 80px) / 1px + " " + (root.oy + n.y + (n.has-pic ? 70px : 28px)) / 1px;
+        }
+        for n in StudioG.nodes: Rectangle {
+            x: root.ox + n.x; y: root.oy + n.y; width: 160px; height: n.has-pic ? 140px : 56px;
+            // 0 rounded, 1 a square step, 2 a capsule
+            border-radius: n.shape == 1 ? 4px : n.shape == 2 ? 28px : 16px;
+            background: n.has-pic ? Theme.container-high : n.tint;
+            border-width: StudioG.sel == n.id ? 3px : 0px; border-color: Theme.primary;
+            clip: true;
+            if n.has-pic: Image { x: 3px; y: 3px; width: 154px; height: 134px; source: n.pic; image-fit: cover; }
+            Text {
+                x: 10px; width: parent.width - 20px; height: parent.height;
+                text: n.text; color: n.has-pic ? #ffffff : #101014;
+                horizontal-alignment: center; vertical-alignment: n.has-pic ? bottom : center;
+                font-family: Theme.body; font-size: 14px; font-weight: 600; wrap: word-wrap; overflow: elide;
+            }
+            TouchArea {
+                pointer-event(e) => { if (e.kind == PointerEventKind.down) { StudioG.node-down(n.id); } if (e.kind == PointerEventKind.up) { StudioG.save-board(); } }
+                moved => {
+                    if (abs(self.mouse-x - self.pressed-x) > 1px || abs(self.mouse-y - self.pressed-y) > 1px) {
+                        StudioG.move-node(n.id, n.x + self.mouse-x - self.pressed-x, n.y + self.mouse-y - self.pressed-y);
+                    }
+                }
+            }
+        }
+        for s in StudioG.board-ink: Path {
+            x: root.ox + s.x * 1px; y: root.oy + s.y * 1px; width: s.w * 1px; height: s.h * 1px;
+            visible: self.x < root.width && self.y < root.height && self.x + self.width > 0px && self.y + self.height > 0px;
+            viewbox-width: s.w; viewbox-height: s.h; commands: s.path;
+            stroke: s.tint; stroke-width: s.thick * 1px; stroke-line-cap: round; stroke-line-join: round;
+        }
+        if StudioG.board-pen > 0: TouchArea {
+            function at(phase: int) { StudioG.ink-at(phase, (self.mouse-x - root.ox) / 1px, (self.mouse-y - root.oy) / 1px); }
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down) { self.at(0); }
+                if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { self.at(2); }
+            }
+            moved => { self.at(1); }
+        }
+    }
+    Rectangle { height: 56px; y: 0; background: Theme.surface; Head { title: StudioG.board-name; back: "boards"; width: parent.width; } }
+    // the tools, and the chosen note under the finger
+    Rectangle {
+        property <length> tall: StudioG.sel >= 0 ? 132px : 60px;
+        x: 12px; y: root.height - self.tall - 12px; width: root.width - 24px; height: self.tall; border-radius: 28px;
+        background: Theme.container-high;
+        TouchArea { }
+        HorizontalLayout {
+            y: 6px; height: 48px; alignment: center; spacing: 6px;
+            ToolBtn { glyph: Icons.edit-f; name: @tr("Pen"); on: StudioG.board-pen == 1; tap => { StudioG.sel = -1; StudioG.board-pen = StudioG.board-pen == 1 ? 0 : 1; } }
+            ToolBtn { glyph: Icons.close; name: @tr("Rubber"); on: StudioG.board-pen == 2; tap => { StudioG.sel = -1; StudioG.board-pen = StudioG.board-pen == 2 ? 0 : 2; } }
+            if StudioG.board-pen > 0: ToolBtn { glyph: Icons.back; name: @tr("Undo"); tap => { StudioG.ink-undo(); } }
+            if StudioG.board-pen > 0: Slider { width: 140px; value <=> StudioG.thick; }
+            if StudioG.board-pen == 0: ToolBtn { glyph: Icons.plus-f; name: @tr("Add"); tap => { StudioG.add-node(root.width / 2 - 80px - root.ox, root.height / 3 - root.oy, false); } }
+            if StudioG.board-pen == 0: ToolBtn { glyph: Icons.link; name: @tr("Add a linked one"); tap => { StudioG.add-node(root.width / 2 - 80px - root.ox, root.height / 3 - root.oy, true); } }
+            if StudioG.board-pen == 0: ToolBtn { glyph: Icons.picture-f; name: @tr("Add a picture"); tap => { StudioG.purpose = 1; StudioG.page = "pics"; } }
+            if StudioG.sel >= 0: ToolBtn { glyph: Icons.shapes-f; name: @tr("Shape"); tap => { StudioG.node-shape(); } }
+            if StudioG.sel >= 0: ToolBtn { glyph: Icons.trash; name: @tr("Delete"); tap => { StudioG.node-remove(); } }
+            for c[i] in StudioG.inks: Rectangle {
+                property <bool> pen: StudioG.board-pen == 1;
+                visible: StudioG.sel >= 0 || self.pen; width: self.visible ? 34px : 0px;
+                Rectangle { width: 28px; height: 28px; border-radius: 14px; background: c; border-width: parent.pen && StudioG.ink == i ? 3px : 1px; border-color: parent.pen && StudioG.ink == i ? Theme.primary : Theme.outline-variant; }
+                TouchArea { clicked => { if (parent.pen) { StudioG.ink = i; } else { StudioG.node-tint(i); } } }
+            }
+        }
+        if StudioG.sel >= 0: Field {
+            x: 14px; y: 66px; width: parent.width - 28px;
+            text <=> StudioG.sel-text; placeholder: @tr("Write on it");
+            edited(t) => { StudioG.node-text(t); }
+            accepted => { StudioG.save-board(); }
+        }
+    }
+}
+
+component ColorPage inherits Rectangle {
+    function send() { StudioG.color-set(StudioG.hue * 360, StudioG.sat, StudioG.val); }
+    init => { root.send(); }
+    Head { title: @tr("Colours"); width: parent.width; }
+    property <length> w: min(root.width - 48px, 640px);
+    VerticalLayout {
+        x: (root.width - root.w) / 2; y: 68px; width: root.w; spacing: 14px; alignment: start;
+        Rectangle {
+            height: 130px; border-radius: 28px; background: StudioG.color;
+            Text { x: 22px; y: 20px; text: @tr("White on it {}", StudioG.on-white); color: #ffffff; font-family: Theme.body; font-size: 16px; font-weight: 600; }
+            Text { x: 22px; y: 48px; text: @tr("Black on it {}", StudioG.on-black); color: #000000; font-family: Theme.body; font-size: 16px; font-weight: 600; }
+        }
+        HorizontalLayout {
+            height: 44px; spacing: 10px;
+            Text { text: StudioG.hex + "   " + StudioG.rgb; vertical-alignment: center; color: Theme.on-surface; font-family: "JetBrains Mono"; font-size: 16px; horizontal-stretch: 1; overflow: elide; }
+            PillButton { label: @tr("Copy"); active: true; clicked => { StudioG.color-copy(); } }
+            PillButton { label: @tr("Keep"); solid: true; clicked => { StudioG.color-keep(); } }
+        }
+        Note { text: @tr("Hue"); }
+        Slider { value <=> StudioG.hue; changed(x) => { root.send(); } }
+        Note { text: @tr("Strength"); }
+        Slider { value <=> StudioG.sat; changed(x) => { root.send(); } }
+        Note { text: @tr("Light"); }
+        Slider { value <=> StudioG.val; changed(x) => { root.send(); } }
+        Note { text: @tr("A text is easy to read from 4.5 up"); }
+        Rectangle {
+            height: 52px;
+            for c[i] in StudioG.kept: Rectangle {
+                x: i * 52px; width: 44px; height: 44px; border-radius: 14px; background: c;
+                TouchArea { clicked => { StudioG.color-take(i); } }
+            }
+        }
+    }
+}
+
+component RulerPage inherits Rectangle {
+    // one dot of the glass, and a millimetre in the units of the layout
+    property <length> dot: 1phx;
+    property <float> mm: StudioG.dots-mm * (root.dot / 1px);
+    // the box: drag it, or its corner
+    property <length> bx: 60px;
+    property <length> by: 140px;
+    property <length> bw: 240px;
+    property <length> bh: 160px;
+    // the millimetres along the top edge
+    for i in floor(root.width / 1px / root.mm): Rectangle {
+        x: i * root.mm * 1px; y: 0; width: 1px; height: mod(i, 10) == 0 ? 26px : mod(i, 5) == 0 ? 18px : 10px;
+        background: Theme.on-surface;
+    }
+    Head { y: 34px; title: @tr("Ruler"); width: parent.width; }
+    Rectangle {
+        x: root.bx; y: root.by; width: root.bw; height: root.bh;
+        background: Theme.primary.with-alpha(0.16); border-width: 1px; border-color: Theme.primary;
+        Text {
+            text: round(root.bw / 1px / root.mm * 10) / 10 + " × " + round(root.bh / 1px / root.mm * 10) / 10 + " mm\n"
+                + round(root.bw / root.dot) + " × " + round(root.bh / root.dot) + " px";
+            horizontal-alignment: center; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600;
+        }
+        TouchArea {
+            moved => {
+                root.bx = max(0px, min(root.width - root.bw, root.bx + self.mouse-x - self.pressed-x));
+                root.by = max(90px, min(root.height - root.bh, root.by + self.mouse-y - self.pressed-y));
+            }
+        }
+        Rectangle {
+            x: parent.width - 22px; y: parent.height - 22px; width: 44px; height: 44px; border-radius: 22px; background: Theme.primary;
+            Icon { d: NoxIcons.full; size: 20px; tint: Theme.on-primary; }
+            TouchArea {
+                moved => {
+                    root.bw = max(12px, min(root.width - root.bx, root.bw + self.mouse-x - self.pressed-x));
+                    root.bh = max(12px, min(root.height - root.by, root.bh + self.mouse-y - self.pressed-y));
+                }
+            }
+        }
+    }
+}
+
+component TouchPage inherits Rectangle {
+    property <int> cols: floor(root.width / 48px);
+    property <int> rows: floor(root.height / 48px);
+    property <length> cw: root.width / root.cols;
+    property <length> ch: root.height / root.rows;
+    init => { StudioG.cells-start(root.cols * root.rows); }
+    for on[i] in StudioG.cells: Rectangle {
+        x: mod(i, root.cols) * root.cw; y: floor(i / root.cols) * root.ch;
+        width: root.cw - 1px; height: root.ch - 1px;
+        background: on ? #30d158 : Theme.container-high;
+    }
+    TouchArea {
+        function hit() {
+            let c = floor(self.mouse-x / root.cw);
+            let r = floor(self.mouse-y / root.ch);
+            if (c >= 0 && c < root.cols && r >= 0 && r < root.rows) { StudioG.cell-hit(r * root.cols + c); }
+        }
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.hit(); } }
+        moved => { self.hit(); }
+    }
+    Rectangle {
+        width: 300px; height: 104px; border-radius: 28px; background: Theme.surface.with-alpha(0.92);
+        Text { y: 14px; width: parent.width; horizontal-alignment: center; text: @tr("{}% answered", floor(100 * StudioG.touched / max(1, root.cols * root.rows))); color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 600; }
+        PillButton { x: (parent.width - self.width) / 2; y: 50px; label: @tr("Done"); active: true; clicked => { StudioG.page = ""; } }
+    }
+}
+
+component CleanPage inherits Rectangle {
+    init => { StudioG.clean-load(); }
+    Head { title: @tr("Storage cleaner"); width: parent.width; }
+    Note { x: 24px; y: 60px; width: parent.width - 48px; text: @tr("Nothing is deleted before the second tap"); }
+    Flickable {
+        y: 92px; height: root.height - 92px;
+        viewport-height: StudioG.clean.length * 76px + 20px;
+        for c[i] in StudioG.clean: Rectangle {
+            x: 20px; y: i * 76px; width: root.width - 40px; height: 68px; border-radius: 22px;
+            background: c.armed ? Theme.error-container : Theme.container-high;
+            Text { x: 20px; y: 12px; width: parent.width - 150px; text: c.title; color: c.armed ? Theme.on-error-container : Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 600; overflow: elide; }
+            Text { x: 20px; y: 36px; width: parent.width - 150px; text: c.sub; color: c.armed ? Theme.on-error-container : Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
+            if c.can: PillButton { x: parent.width - self.width - 16px; label: c.armed ? @tr("Delete now") : @tr("Clear"); danger: c.armed; active: !c.armed; clicked => { StudioG.clean-run(c.key); } }
+        }
+    }
+    if StudioG.busy: Note { y: root.height / 2; width: parent.width; horizontal-alignment: center; text: @tr("Looking…"); }
+}
+
+export component StudioApp inherits Rectangle {
+    background: Theme.surface;
+    StatusBar { y: 0; width: root.width; }
+    Rectangle {
+        y: 28px; height: root.height - 28px; clip: true;
+        if StudioG.page == "": tl := Flickable {
+            property <int> cols: max(2, floor(root.width / 250px));
+            property <length> pitch: (root.width - 32px) / self.cols;
+            viewport-height: 72px + ceil(9 / self.cols) * 164px + 20px;
+            Text { x: 24px; y: 14px; text: "Studio"; color: Theme.on-surface; font-family: Theme.display; font-size: 32px; font-weight: 600; }
+            for t[i] in [
+                { p: "pics", g: Icons.picture-f, n: @tr("Picture editor"), h: @tr("Draw, hide, crop, scan a page, change the format"), a: #ff6a8a, b: #d4146b },
+                { p: "write", g: Icons.edit-f, n: @tr("Write by hand"), h: @tr("A page with lines, for the finger or a pen"), a: #6ad0ff, b: #2a7de0 },
+                { p: "squares", g: Icons.dashboard-f, n: @tr("Draw shapes"), h: @tr("Squared paper, shapes made straight"), a: #8ee06a, b: #2f9a3a },
+                { p: "boards", g: Icons.shapes-f, n: @tr("Boards"), h: @tr("Mind maps, flowcharts and mood boards"), a: #a07bff, b: #5a2fe0 },
+                { p: "color", g: Icons.palette-f, n: @tr("Colours"), h: @tr("Codes, contrast, your palette"), a: #ffb347, b: #e8651a },
+                { p: "ruler", g: NoxIcons.full, n: @tr("Ruler"), h: @tr("Millimetres and pixels on the glass"), a: #4fb0ff, b: #1f62e0 },
+                { p: "touch", g: Icons.gesture-f, n: @tr("Touch test"), h: @tr("Find a spot that does not answer"), a: #5ee08a, b: #168a52 },
+                { p: "clean", g: NoxIcons.broom, n: @tr("Storage cleaner"), h: @tr("Caches, old screenshots, installers"), a: #3fd8c5, b: #0b8c80 },
+            ]: Tool {
+                x: 16px + mod(i, tl.cols) * tl.pitch + 6px; y: 72px + floor(i / tl.cols) * 164px;
+                width: tl.pitch - 12px; height: 152px;
+                glyph: t.g; name: t.n; hint: t.h; a: t.a; b: t.b;
+                tap => {
+                    StudioG.purpose = 0;
+                    if (t.p == "write") { StudioG.straight = false; StudioG.new-page(1); }
+                    else if (t.p == "squares") { StudioG.straight = true; StudioG.new-page(2); }
+                    else { StudioG.page = t.p; }
+                }
+            }
+        }
+        if StudioG.page == "pics": PicsPage { property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999; }
+        if StudioG.page == "edit": EditPage { property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999; }
+        if StudioG.page == "boards": BoardsPage { property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999; }
+        if StudioG.page == "board": BoardPage { property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999; }
+        if StudioG.page == "color": ColorPage { property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999; }
+        if StudioG.page == "ruler": RulerPage { property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999; }
+        if StudioG.page == "touch": TouchPage { property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999; }
+        if StudioG.page == "clean": CleanPage { property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999; }
+    }
+}

@@ -33,6 +33,8 @@ device = [
     "slint/backend-linuxkms-libinput",
     "slint/backend-linuxkms-noseat",
     "dep:i-slint-backend-linuxkms",
+    # the screen reader walks the drawn items (already in the build)
+    "dep:i-slint-core",
     "slint/renderer-femtovg",
     "slint/renderer-software",
     "slint/software-renderer-path",
@@ -52,7 +54,7 @@ screens = ["native", "dep:i-slint-core", "slint/renderer-software", "slint/softw
 sha2 = { version = "0.10", optional = true }
 # The vault (saved passwords under the screen lock): the same ring rustls uses
 ring = { version = "0.17", optional = true }
-# Wayland compositor for outside apps (browser, Android via Waydroid): protocol side only, the shell draws
+# Wayland compositor for outside apps (browser, Android on ART): protocol side only, the shell draws
 smithay = { version = "0.7", default-features = false, features = ["wayland_frontend"], optional = true }
 web-time = "1"
 # The tablet: musl's malloc took ~44% of the CPU of a drawn frame (perf,
@@ -74,7 +76,7 @@ percent-encoding = "2"
 i-slint-core = { version = "=1.19.1", features = ["image-decoders"], optional = true }
 # NOXEN OS patch (vendor/): turn the screen at runtime for auto-rotate
 i-slint-backend-linuxkms = { version = "=1.19.1", default-features = false, optional = true }
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "ico"] }
 gstreamer = { version = "0.25", optional = true }
 gstreamer-app = { version = "0.25", optional = true }
 gstreamer-video = { version = "0.25", optional = true }
@@ -94,6 +96,8 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 webpki-roots = { version = "0.26", optional = true }
 mailparse = { version = "0.16", optional = true }
 zip = { version = "9", default-features = false, features = ["deflate"] }
+# Android icons made of shapes: the one Slint already has in it
+resvg = { version = "0.49", default-features = false }
 once_cell = "1"
 material-colors = { version = "0.5.0", features = ["quantize"] }
 

@@ -1,5 +1,5 @@
 //! Tasti fisici del telefono (volume e accensione) letti da evdev,
-//! in un thread: i Lumia li espongono come gpio-keys o pm8941-pwrkey.
+//! in un thread: the kernel gives them as gpio-keys.
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Key {
@@ -16,7 +16,37 @@ pub enum Key {
     /// Hardware Menu / recent apps key (KEY_MENU, KEY_APPSELECT): the app
     /// switcher, as the recents button
     Recents,
+    /// The buttons of a headset
+    Play,
+    Next,
+    Prev,
+    /// Two taps on the glass: only wakes a dark screen
+    Wake,
 }
+
+/// Settings > Display: two taps wake the screen
+pub static TAP_WAKE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The second of two taps, `now` in ms: near enough to the first, not a bounce
+#[cfg(any(feature = "native", test))]
+fn second_tap(last: &mut u64, now: u64) -> bool {
+    let gap = now.saturating_sub(*last);
+    let yes = *last != 0 && (70..=420).contains(&gap);
+    *last = if yes { 0 } else { now };
+    yes
+}
+
+#[cfg(feature = "native")]
+const BTN_TOUCH: u16 = 0x14a;
+
+#[cfg(feature = "native")]
+const KEY_NEXTSONG: u16 = 163;
+#[cfg(feature = "native")]
+const KEY_PLAYPAUSE: u16 = 164;
+#[cfg(feature = "native")]
+const KEY_PREVIOUSSONG: u16 = 165;
+#[cfg(feature = "native")]
+const KEY_MEDIA: u16 = 226;
 
 /// Power held right now (the keys sit on two input devices: the combo for a
 /// screenshot needs both)
@@ -68,11 +98,14 @@ pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
             if dev.has_key(KEY_HOME) || dev.has_key(KEY_HOMEPAGE) || dev.has_key(KEY_MENU) || dev.has_key(KEY_APPSELECT) { k |= 2; }
             NAV_KEYS.store(k, Relaxed);
         }
-        if !(dev.has_key(KEY_VOLUMEUP) || dev.has_key(KEY_VOLUMEDOWN) || dev.has_key(KEY_POWER) || dev.has_key(KEY_HOME) || dev.has_key(KEY_HOMEPAGE) || dev.has_key(KEY_BACK) || dev.has_key(KEY_MENU) || dev.has_key(KEY_APPSELECT)) {
+        if !(dev.has_key(KEY_VOLUMEUP) || dev.has_key(KEY_VOLUMEDOWN) || dev.has_key(KEY_POWER) || dev.has_key(KEY_HOME) || dev.has_key(KEY_HOMEPAGE) || dev.has_key(KEY_BACK) || dev.has_key(KEY_MENU) || dev.has_key(KEY_APPSELECT) || dev.has_key(KEY_MEDIA) || dev.has_key(KEY_PLAYPAUSE)) {
             // Touchscreen and the rest: only note that the user is there
+            let on_key = on_key.clone();
+            let mut tap = 0;
             let _ = std::thread::Builder::new().name("touch-watch".into()).spawn(move || loop {
-                if dev.read_events().is_err() {
-                    return;
+                let Ok(events) = dev.read_events() else { return };
+                if TAP_WAKE.load(std::sync::atomic::Ordering::Relaxed) && events.iter().any(|e| e.kind == EV_KEY && e.code == BTN_TOUCH && e.value == 1) && second_tap(&mut tap, mono_ms()) {
+                    on_key(Key::Wake);
                 }
                 touch_activity();
             });
@@ -81,6 +114,7 @@ pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
         let on_key = on_key.clone();
         // Power: short press on release, long press after 600 ms held
         let held = &POWER_HELD;
+        let mut tap = 0;
         let _ = std::thread::Builder::new().name("keys".into()).spawn(move || loop {
             let Ok(events) = dev.read_events() else { return };
             for ev in events {
@@ -88,6 +122,13 @@ pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
                     continue;
                 }
                 touch_activity();
+                // the tablet's glass has its touch keys on the same device
+                if ev.code == BTN_TOUCH {
+                    if ev.value == 1 && TAP_WAKE.load(std::sync::atomic::Ordering::Relaxed) && second_tap(&mut tap, mono_ms()) {
+                        on_key(Key::Wake);
+                    }
+                    continue;
+                }
                 if ev.code == KEY_POWER {
                     use std::sync::atomic::Ordering::SeqCst;
                     if ev.value == 1 {
@@ -143,6 +184,9 @@ pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
                     KEY_HOME | KEY_HOMEPAGE if ev.value == 1 => on_key(Key::Home),
                     KEY_BACK if ev.value == 1 => on_key(Key::Back),
                     KEY_MENU | KEY_APPSELECT if ev.value == 1 => on_key(Key::Recents),
+                    KEY_MEDIA | KEY_PLAYPAUSE if ev.value == 1 => on_key(Key::Play),
+                    KEY_NEXTSONG if ev.value == 1 => on_key(Key::Next),
+                    KEY_PREVIOUSSONG if ev.value == 1 => on_key(Key::Prev),
                     _ => {}
                 }
             }
@@ -152,3 +196,18 @@ pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(on_key: F) {
 
 #[cfg(not(feature = "native"))]
 pub fn listen<F: Fn(Key) + Send + Sync + Clone + 'static>(_on_key: F) {}
+
+#[cfg(test)]
+mod tap_tests {
+    #[test]
+    fn two_taps_wake() {
+        let mut l = 0;
+        assert!(!super::second_tap(&mut l, 1000));
+        assert!(super::second_tap(&mut l, 1200));
+        // a third is a first again
+        assert!(!super::second_tap(&mut l, 1400));
+        // too late, too near
+        assert!(!super::second_tap(&mut l, 3000));
+        assert!(!super::second_tap(&mut l, 3030));
+    }
+}

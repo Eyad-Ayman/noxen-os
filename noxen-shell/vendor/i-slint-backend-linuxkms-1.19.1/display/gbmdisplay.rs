@@ -18,6 +18,12 @@ pub struct GbmDisplay {
     /// (triple buffering); it goes on the screen at the next flip
     queued: std::cell::RefCell<Option<(gbm::BufferObject<OwnedFramebufferHandle>, drm::control::framebuffer::Handle)>>,
     queue: bool,
+    courier: Option<crate::drmoutput::Courier>,
+    /// an app's picture is with the courier (over.rs)
+    over_out: std::cell::Cell<bool>,
+    /// it was refused once: the interface draws the apps from then on
+    over_bad: std::cell::Cell<bool>,
+    over_buffers: crate::over::Buffers,
 }
 
 /// Frames queued behind a flip in flight (NOXEN_KMS_QUEUE=0: wait for
@@ -46,7 +52,13 @@ impl GbmDisplay {
 
         let display_takes_modifiers = drm_output.takes_modifiers();
 
+        let courier = if queue_frames() { drm_output.courier() } else { None };
+        eprintln!("Frames handed over by their own thread: {}", courier.is_some());
         Ok(GbmDisplay {
+            courier,
+            over_out: Default::default(),
+            over_bad: std::cell::Cell::new(std::env::var("NOXEN_OVER").is_ok_and(|v| v == "0")),
+            over_buffers: Default::default(),
             drm_output,
             gbm_surface,
             gbm_device,
@@ -106,6 +118,9 @@ impl super::Presenter for GbmDisplay {
             self.flush_queued()?;
             if !self.drm_output.page_flip_done() {
                 *self.queued.borrow_mut() = Some((front_buffer, fb));
+                if let Some(c) = &self.courier {
+                    self.drm_output.hand(c, self.drm_output.page(fb), None);
+                }
                 return Ok(());
             }
         }
@@ -113,11 +128,86 @@ impl super::Presenter for GbmDisplay {
     }
 
     fn flush_queued(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        self.flush_over();
         let Some((front_buffer, fb)) = self.queued.borrow_mut().take() else {
             return Ok(());
         };
-        self.drm_output.wait_for_page_flip();
+        match self.courier.as_ref().and_then(|c| self.drm_output.handed(c)) {
+            Some(true) => {
+                self.drm_output.in_flight(front_buffer);
+                return Ok(());
+            }
+            Some(false) => {}
+            None => self.drm_output.wait_for_page_flip(),
+        }
         self.drm_output.present(front_buffer, fb)
+    }
+
+    fn settle(&self) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
+        if !self.queue || (self.queued.borrow().is_none() && !self.over_out.get() && self.drm_output.page_flip_done()) {
+            return Ok(false);
+        }
+        self.flush_queued()?;
+        self.drm_output.wait_for_page_flip();
+        Ok(true)
+    }
+}
+
+/// NOXEN OS: an app's picture over the interface's (see over.rs)
+impl GbmDisplay {
+    pub(crate) fn over_ready(&self) -> bool {
+        !self.over_bad.get() && self.queue && self.courier.is_some() && self.drm_output.planes().is_some()
+    }
+
+    /// The app's picture given to the courier is on its way
+    fn flush_over(&self) {
+        if !self.over_out.replace(false) {
+            return;
+        }
+        match self.courier.as_ref().and_then(|c| self.drm_output.handed(c)) {
+            Some(true) => self.drm_output.over_in_flight(),
+            _ => {
+                eprintln!("over: the screen refused the picture, the interface draws the apps");
+                self.over_bad.set(true);
+            }
+        }
+    }
+
+    pub(crate) fn over_show(&self, p: &crate::over::Picture, sent: crate::over::Sent) -> Option<usize> {
+        if !self.over_ready() || !self.drm_output.shown() {
+            return None;
+        }
+        // (ends with the older ones on their way)
+        super::Presenter::flush_queued(self).ok()?;
+        if self.over_bad.get() {
+            return None;
+        }
+        let planes = self.drm_output.planes()?;
+        let fb = self.over_buffers.get(&self.drm_output.drm_device, p)?;
+        let flip = crate::over::Flip::Over { fb, planes, at: p.at, size: (p.w, p.h) };
+        self.drm_output.over_off(false);
+        if self.drm_output.page_flip_done() {
+            if let Err(e) = self.drm_output.post_over(&flip) {
+                eprintln!("over: the screen refused the picture ({e}), the interface draws the apps");
+                self.over_bad.set(true);
+                return None;
+            }
+            sent();
+            return Some(1);
+        }
+        self.drm_output.hand(self.courier.as_ref()?, flip, Some(sent));
+        self.over_out.set(true);
+        Some(2)
+    }
+
+    pub(crate) fn over_blank(&self, w: u32, h: u32) -> Option<(std::os::fd::OwnedFd, u32, u32)> {
+        let flags = gbm::BufferObjectFlags::SCANOUT | gbm::BufferObjectFlags::RENDERING | gbm::BufferObjectFlags::LINEAR;
+        let bo = self.gbm_device.create_buffer_object::<()>(w, h, self.surface_format, flags).ok()?;
+        Some((bo.fd().ok()?, bo.stride(), bo.offset(0)))
+    }
+
+    pub(crate) fn over_forget(&self) {
+        self.over_buffers.clear(&self.drm_output.drm_device);
     }
 }
 

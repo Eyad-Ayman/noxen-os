@@ -1,0 +1,18 @@
+NOXEN Recovery
+Copyright 2026 the NOXEN OS project
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, version 3. It comes with no warranty.
+https://www.gnu.org/licenses/gpl-3.0
+
+It is made from OrangeFox Recovery R11.1 for the SM-T585, which is made from
+the Team Win Recovery Project (TWRP). Changed in 2026: the pages, pictures,
+words and colours, the folder on the storage, the texts the program writes,
+the engine /sbin/nx and its tools. The source of the base:
+https://gitlab.com/OrangeFox
+https://github.com/TeamWin/android_bootable_recovery
+The changes: https://github.com/eyad-ayman/noxen-os, system/recovery
+
+With it come e2fsprogs (GPL 2), musl (MIT), toybox (0BSD), GNU bash (GPL 3),
+pigz (zlib) and the DejaVu fonts (free licence of Bitstream Vera).

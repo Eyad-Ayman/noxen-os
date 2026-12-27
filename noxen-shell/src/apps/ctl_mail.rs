@@ -1,6 +1,6 @@
 //! The Mail app: the list, reading, writing, the first sign-in. Network work
 //! runs in threads, one mail server connection at a time, kept open while
-//! the app is used (a new login for every tap cost 1-2 s on the Lumia).
+//! the app is used (a new login for every tap cost 1-2 s).
 //! The last list of every folder is kept on disk: the app opens at once
 use std::cell::RefCell;
 use std::sync::Mutex;
@@ -975,11 +975,11 @@ fn check_new() {
         static LAST: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
     }
     let every = match pref("mail_check").and_then(|v| v.parse::<u32>().ok()).unwrap_or(0) {
-        1 => 15 * 60,
+        1 => 15 * 60u64,
         2 => 60 * 60,
         _ => return,
     };
-    if LAST.with(|l| l.get()).is_some_and(|t| t.elapsed().as_secs() < every) {
+    if !crate::hand::turn_now(LAST.with(|l| l.get()), every) {
         return;
     }
     let Some(acc) = V.with(|v| v.borrow().acc.clone()).or_else(mail::load_account) else { return };
@@ -1031,7 +1031,7 @@ pub fn preview(ui: &AppWindow) {
         Summary { uid: 9, from: "Kickstarter".into(), addr: "no-reply@kickstarter.com".into(), subject: "Your project is ready for review".into(), snippet: "Great news! Our team took a look at NOXEN Phone and it is ready to launch".into(), date: now - 600, seen: false, attach: false, flag: false },
         Summary { uid: 8, from: "Tom".into(), addr: "g@example.com".into(), subject: "Cena stasera?".into(), snippet: "Porto io il pane, tu pensa al dolce".into(), date: now - 3600 * 3, seen: false, attach: false, flag: false },
         Summary { uid: 7, from: "GitHub".into(), addr: "noreply@github.com".into(), subject: "[noxen-os] Release 0.6.34 published".into(), snippet: "The release workflow finished. 3 assets uploaded".into(), date: now - 3600 * 26, seen: true, attach: false, flag: false },
-        Summary { uid: 6, from: "Reddit".into(), addr: "noreply@reddit.com".into(), subject: "Your post in r/windowsphone is trending".into(), snippet: "NOXEN OS: I put a new OS on my old Lumia 735 and it runs Android apps".into(), date: now - 3600 * 50, seen: true, attach: false, flag: false },
+        Summary { uid: 6, from: "Reddit".into(), addr: "noreply@reddit.com".into(), subject: "Your post in r/postmarketOS is trending".into(), snippet: "NOXEN OS: I put a new OS on my old tablet and it runs mobile apps".into(), date: now - 3600 * 50, seen: true, attach: false, flag: false },
         Summary { uid: 5, from: "Fred".into(), addr: "fred@example.com".into(), subject: "Map component screenshots".into(), snippet: "Here are the screenshots from the client app, the pins look right now".into(), date: now - 3600 * 24 * 4, seen: true, attach: true, flag: true },
         Summary { uid: 4, from: "Aruba".into(), addr: "comunicazioni@aruba.it".into(), subject: "Fattura disponibile".into(), snippet: "La fattura del tuo dominio eyad-ayman.github.io/noxen-os è disponibile nell'area clienti".into(), date: now - 3600 * 24 * 9, seen: true, attach: true, flag: false },
     ];

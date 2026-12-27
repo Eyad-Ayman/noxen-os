@@ -8,7 +8,6 @@ rc-update add modemmanager default >/dev/null 2>&1 || true
 rc-update add bluetooth default >/dev/null 2>&1 || true
 rc-update add noxen-shell default >/dev/null 2>&1 || true
 rc-update add noxen-bootcheck default >/dev/null 2>&1 || true
-rc-update add noxen-firmware default >/dev/null 2>&1 || true
 rc-update add noxen-usb default >/dev/null 2>&1 || true
 # no text login on the screen: the shell uses it
 sed -i "s/^tty1::/#tty1::/" /etc/inittab 2>/dev/null || true

@@ -10,6 +10,9 @@ description="Interfaccia di sistema di NOXEN OS"
 : ${noxen_user:=$(getent group wheel | cut -d: -f4 | cut -d, -f1)}
 # its memory stays in RAM (mlockall), which a normal user may not ask for
 rc_ulimit="-l unlimited"
+# its drawing goes before the apps' on the GPU, which the kernel only gives to
+# CAP_SYS_NICE. The interface takes it out of what it hands on to its apps
+capabilities="^cap_sys_nice"
 
 supervisor=supervise-daemon
 command="/usr/libexec/noxen/noxen-session"
@@ -21,27 +24,13 @@ respawn_max=0
 
 depend() {
 	need localmount
-	after udev networkmanager
+	# not after the network: on the SM-T585 its Wi-Fi chip may take 40 s to
+	# answer, and the screen waited for it (26/12)
+	after udev
 }
-
-# Lumia 735 (msm8226/msm8926): its GPU, display pipe and charger need the
-# steps marked below; other phones skip them
-lumia() { grep -qaE 'qcom,msm8(2|9)26' /proc/device-tree/compatible 2>/dev/null; }
 
 start_pre() {
 	sysctl -q -p /etc/sysctl.d/90-noxen.conf 2>/dev/null || true
-	# Boot files: if an update put back the stock device tree, this boot came up
-	# without the Lumia setup (one core, no GPU). Restore it and restart once
-	if [ ! -e /run/noxen-bootfix-done ]; then
-		touch /run/noxen-bootfix-done
-		out=$(/usr/libexec/noxen/noxen-bootfix 2>&1)
-		if echo "$out" | grep -q "put back" && [ ! -e /var/lib/noxen/bootfix-rebooted ]; then
-			touch /var/lib/noxen/bootfix-rebooted; sync
-			echo "$out" > /var/log/noxen-bootfix.txt
-			reboot; return 1
-		fi
-		rm -f /var/lib/noxen/bootfix-rebooted
-	fi
 	if [ -n "$noxen_user" ] && [ "$noxen_user" != root ]; then
 		# what the interface kept in /root goes to the user's home, once
 		/usr/libexec/noxen/noxen-user-migrate "$noxen_user" >/dev/null 2>&1
@@ -63,6 +52,8 @@ start_pre() {
 		[ -e "$f" ] && chown "$noxen_user" "$f" 2>/dev/null
 	done
 	chmod 666 /dev/dri/card* /dev/input/event* /dev/tty0 /dev/tty1 2>/dev/null
+	# what a sudden stop left in memory, and the black box for this time
+	/usr/libexec/noxen/noxen-blackbox "$noxen_user"
 	# Il login testuale su tty1 non deve contendere lo schermo alla shell
 	if grep -q '^tty1::' /etc/inittab 2>/dev/null; then
 		sed -i 's/^tty1::/#tty1::/' /etc/inittab
@@ -73,55 +64,33 @@ start_pre() {
 	# Boot logo: Plymouth lets go of the screen but leaves the logo on it; the
 	# shell's first frame replaces it (its own splash starts from the same logo)
 	command -v plymouth >/dev/null && plymouth quit --retain-splash 2>/dev/null
-	# Charger, battery ADC and power key drivers (no-op if built in or missing)
-	for m in qcom_smbb qcom_spmi_vadc pm8941_pwrkey; do modprobe "$m" 2>/dev/null; done
-	# Charging: the charger may start with the 100 mA USB default, less than the
-	# phone uses. Allow 1 A from USB/wall and 1 A into the 2220 mAh battery (0.45 C)
-	# The PMIC goes back to its low default limit every time the cable is plugged
-	# in, so the limits are applied again every 10 s, not only at boot
-	# (these two loops once per boot: a restart of the service started a new
-	# copy of each every time, 09/12: three of each after two restarts)
-	if [ ! -e /run/noxen-loops-started ]; then
-	touch /run/noxen-loops-started
-	( sleep 8
-	  # Lumia charger (pm8226 smbb) only: other devices run their own
-	  ls -d /sys/class/power_supply/smbb-* >/dev/null 2>&1 || exit 0
-	  while :; do
-		for p in smbb-usbin smbb-dcin; do
-			f=/sys/class/power_supply/$p/charge_control_limit
-			[ -w "$f" ] && [ "$(cat "$f" 2>/dev/null)" != 1000000 ] && echo 1000000 > "$f"
-		done
-		f=/sys/class/power_supply/smbb-bif/current_max
-		[ -w "$f" ] && [ "$(cat "$f" 2>/dev/null)" != 1000000 ] && echo 1000000 > "$f"
-		for p in /sys/class/power_supply/smbb-*; do
-			echo "$(basename "$p"): limit $(cat "$p"/charge_control_limit 2>/dev/null) max $(cat "$p"/current_max 2>/dev/null) status $(cat "$p"/status 2>/dev/null) health $(cat "$p"/health 2>/dev/null) type $(cat "$p"/charge_type 2>/dev/null) online $(cat "$p"/online 2>/dev/null)"
-		done > /var/log/noxen-charger.txt
-		# Stop voltage really in use (the PMIC clamps it to its safe limit) and
-		# the charger driver's own messages
-		echo "stop voltage $(cat /sys/class/power_supply/smbb-bif/voltage_max 2>/dev/null) uV, present $(cat /sys/class/power_supply/smbb-bif/present 2>/dev/null)" >> /var/log/noxen-charger.txt
-		dmesg 2>/dev/null | grep -i smbb | tail -n 3 | cut -c1-110 >> /var/log/noxen-charger.txt
-		# (No register dump here: reading the regmap "registers" file reads every
-		# PMIC address over SPMI, floods the kernel log and stalls the phone)
-		# screen off: once a minute (fewer wakeups, the CPU can rest)
-		if [ -e /run/noxen-screen-off ]; then sleep 60; else sleep 10; fi
-	  done ) >/dev/null 2>&1 &
-	# Clock. The Lumia keeps no time for Linux (its RTC can't be written), so
+	# Clock. Without the network's time
 	# every boot started in 2024 and HTTPS refused every site. The last known
 	# time is restored at boot, set from the network as soon as there is one,
-	# and saved every 5 minutes
+	# and saved every 5 minutes. A restart of the service ends this loop with
+	# it: looked for by its process, not by a mark, or the clock is never set
+	# again until the next boot (25/12: 3.5 days behind)
+	if ! kill -0 "$(cat /run/noxen-clock.pid 2>/dev/null)" 2>/dev/null; then
 	( f=/var/lib/noxen/last-time
 	  [ -s "$f" ] && [ "$(date +%s)" -lt "$(cat "$f")" ] && date -s "@$(cat "$f")"
-	  n=0
+	  n=0; next=0
 	  while :; do
 		# set by hand in Settings > Date & time: the network clock waits
-		if [ ! -e /var/lib/noxen/manual-time ] && { [ "$(date +%Y)" -lt 2026 ] || [ $((n % 360)) -eq 0 ]; }; then
-			ip route 2>/dev/null | grep -q "^default" && timeout 20 busybox ntpd -n -q -p pool.ntp.org && date +%s > "$f"
+		if [ ! -e /var/lib/noxen/manual-time ] && [ "$n" -ge "$next" ] && ip route 2>/dev/null | grep -q "^default"; then
+			if timeout 20 busybox ntpd -n -q -p pool.ntp.org; then
+				date +%s > "$f"; hwclock -w 2>/dev/null
+				next=$((n + 360))
+			else
+				# no answer: again soon, not in an hour
+				next=$((n + 6))
+			fi
 		fi
 		[ $((n % 30)) -eq 0 ] && [ "$(date +%Y)" -ge 2026 ] && date +%s > "$f"
 		# screen off: once a minute (the saved time is then up to half an
 		# hour old, fine for a phone that is asleep)
 		n=$((n + 1)); if [ -e /run/noxen-screen-off ]; then sleep 60; else sleep 10; fi
 	  done ) >/dev/null 2>&1 &
+	echo $! > /run/noxen-clock.pid
 	fi
 	# Fastest CPU clock available: the UI renders on the CPU. cpufreq-dt may load
 	# late, so try again in the background for a minute
@@ -143,20 +112,23 @@ start_pre() {
 		# Top speed from Settings > System > Performance, Battery Saver
 		# (cores and caps), screen-on floor: all in one place
 		/usr/libexec/noxen/noxen-helper cpu-apply
-		# the shell is the last thing the kernel kills when memory runs out
-		for p in $(pidof noxen-shell); do echo -800 > /proc/$p/oom_score_adj 2>/dev/null; done
+		# when memory runs out the kernel closes the apps first (300, set as
+		# they start), then the interface (-800), and last what keeps the
+		# tablet online. The interface's comes from its supervisor: written
+		# to it alone, it was lost when the interface started again
+		for p in $(pidof noxen-shell) $(pgrep -f '^supervise-daemon noxen-shell'); do echo -800 > /proc/$p/oom_score_adj 2>/dev/null; done
+		for p in $(pidof NetworkManager wpa_supplicant supervise-daemon) $(pgrep -f 'dbus-daemon.*--system'); do
+			grep -qa noxen-shell /proc/$p/cmdline || echo -900 > /proc/$p/oom_score_adj 2>/dev/null
+		done
 		# and the first for the CPU: touch and frames stay smooth while
 		# Android starts (all its threads, not only the main one)
 		for p in $(pidof noxen-shell); do
-			for t in /proc/$p/task/*; do renice -n -6 -p "${t##*/}" >/dev/null 2>&1; done
+			for t in /proc/$p/task/*; do renice -n -10 -p "${t##*/}" >/dev/null 2>&1; done
 		done
 		sleep 10
 	done ) >/dev/null 2>&1 &
 	# Firefox from older versions goes away (NOXEN Web is the browser)
 	/usr/libexec/noxen/noxen-helper browser cleanup >/dev/null 2>&1
-	# Why only one core: kernel lines about the secondary CPUs, shown in the diagnostics
-	dmesg 2>/dev/null | grep -iE "smp|secondary|cpu[123]|scm|boot address" | tail -n 3 | cut -c1-90 | tr '\n' ' ' > /var/log/noxen-smp.txt
-	chmod 644 /var/log/noxen-smp.txt
 	# First boot: the root partition is as big as the image (about 600 MB).
 	# Grow it to the whole microSD or the whole internal partition, once
 	if [ ! -e /var/lib/noxen/grown ]; then
@@ -165,13 +137,6 @@ start_pre() {
 		  part=$(cat /sys/class/block/$(basename "$root")/partition)
 		  growpart "$disk" "$part" && resize2fs "$root" && mkdir -p /var/lib/noxen && touch /var/lib/noxen/grown
 		) > /var/log/noxen-grow.txt 2>&1 &
-	fi
-	# GPU (render only, the screen stays on simpledrm): once per boot, after the
-	# shell has had time to start
-	if lumia && [ ! -e /run/noxen-gpu-started ]; then
-		touch /run/noxen-gpu-started
-		# Adreno (msm) only: on other GPUs it only failed to load msm
-		modinfo msm >/dev/null 2>&1 && ( sleep 15; /usr/libexec/noxen/noxen-gpu ) >/dev/null 2>&1 &
 	fi
 	# Kernel log kept on disk (the previous boot too), synced every 5 s: after a
 	# freeze the last lines say what hung (GPU, Wi-Fi core, memory)
@@ -187,21 +152,6 @@ start_pre() {
 			[ "$n" != "$last" ] && { sync -d $f 2>/dev/null; last=$n; }
 		  done ) >/dev/null 2>&1 &
 	fi
-	# Touchscreen missing (its first probe got no answer): try it again
-	( sleep 8
-	  for i in 1 2 3 4 5; do
-		grep -q "Synaptics" /proc/bus/input/devices && break
-		for d in /sys/bus/i2c/devices/*-004b; do
-			[ -e "$d" ] && echo "$(basename "$d")" > /sys/bus/i2c/drivers/rmi4_i2c/bind 2>/dev/null
-		done
-		sleep 3
-	  done ) >/dev/null 2>&1 &
-	# Charger watchdog: in Linux the pm8226 charger never starts charging on
-	# its own (see the script). Once per boot, in the background
-	if [ ! -e /run/noxen-charge-started ]; then
-		touch /run/noxen-charge-started
-		( sleep 20; ls -d /sys/class/power_supply/smbb-* >/dev/null 2>&1 && exec /usr/libexec/noxen/noxen-charge ) >/dev/null 2>&1 &
-	fi
 	# Compressed swap in RAM (zram): with 1 GB a big web page or app could
 	# otherwise freeze the whole phone. Once per boot
 	if [ ! -e /run/noxen-zram ]; then
@@ -211,7 +161,7 @@ start_pre() {
 		  modprobe zram num_devices=1
 		  # zram0 set up by someone else at another size: ours instead
 		  # never chosen in Settings: half of this device's memory, 1 GB at
-		  # least and 4 GB at most (1 GB on the Lumia, 3 GB on a 6 GB phone)
+		  # least and 4 GB at most 
 		  ZDEF=$(awk '/MemTotal/ {m = int(($2 / 1024 + 1023) / 1024) * 512; if (m < 1024) m = 1024; if (m > 4096) m = 4096; print m}' /proc/meminfo 2>/dev/null)
 		  ZDEF=${ZDEF:-1024}
 		  ZW=$(cat /var/lib/noxen/zram 2>/dev/null); ZW=${ZW:-$ZDEF}
@@ -229,6 +179,7 @@ start_pre() {
 			ZMB=$(cat /var/lib/noxen/zram 2>/dev/null); ZMB=${ZMB:-$ZDEF}
 			[ "$ZMB" -gt 0 ] 2>/dev/null || ZMB=0
 			[ "$ZMB" -gt 0 ] && [ "${ZMIN:-0}" -gt "$ZMB" ] && ZMB=$ZMIN
+			[ -x /usr/libexec/noxen/noxen-coldmem ] && /usr/libexec/noxen/noxen-coldmem attach
 			[ "$ZMB" -gt 0 ] && echo "${ZMB}M" > /sys/block/zram0/disksize
 			[ "$ZMB" -gt 0 ] && mkswap /dev/zram0 && swapon -p 100 /dev/zram0
 			echo "zram: $(cat /sys/block/zram0/comp_algorithm)"
@@ -250,6 +201,10 @@ start_pre() {
 		  # background instead of stalling the app that asks for it
 		  echo 180 > /proc/sys/vm/swappiness
 		  echo 125 > /proc/sys/vm/watermark_scale_factor
+		  # no extra bursts of memory cleaning after a fragmented allocation:
+		  # with zram each burst is pages packed for nothing (Pop!_OS and
+		  # the Arch wiki's zram page set the same)
+		  echo 0 > /proc/sys/vm/watermark_boost_factor
 		  cat /proc/swaps ) > /var/log/noxen-zram.txt 2>&1
 	fi
 	# Log page for the PC over the USB network: http://172.16.42.1
@@ -270,22 +225,8 @@ start_pre() {
 		# listening on the USB address only
 		/usr/libexec/noxen/noxen-remote ) >/dev/null 2>&1 &
 	fi
-	# GPU interface (after the GPU-to-screen test passed once): driver loaded
-	# before the shell, and the shell may write the display pipe registers
-	if ! lumia; then
-		# the kernel drives the panel: render node for the shell, no /dev/mem
-		chmod 666 /dev/dri/renderD* 2>/dev/null
-	elif [ ! -e /var/lib/noxen/gpu-ui-off ]; then
-		modprobe msm 2>/dev/null
-		for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
-			[ -e /dev/dri/renderD128 ] && break
-			sleep 0.5
-		done
-		chmod 666 /dev/dri/renderD128 2>/dev/null
-		chgrp kmem /dev/mem 2>/dev/null && chmod 660 /dev/mem
-		addgroup "$noxen_user" kmem 2>/dev/null
-		setcap cap_sys_rawio+ep /usr/bin/noxen-shell 2>/dev/null
-	fi
+	# the shell draws on the GPU itself
+	chmod 666 /dev/dri/renderD* 2>/dev/null
 	uid=$(id -u "$noxen_user")
 	mkdir -p "/run/user/$uid"
 	chown "$noxen_user" "/run/user/$uid"
@@ -295,12 +236,9 @@ start_pre() {
 	return 0
 }
 
-# Reboot and power off stop this service: put the Lumia boot files back
-# first, whatever changed /boot since boot. A kernel and an initramfs from
-# the same update could leave the stock extlinux.conf (fdtdir) behind when
-# the update stopped early (0.4.96 on Eugenio's phone)
 stop_post() {
-	/usr/libexec/noxen/noxen-bootfix >/dev/null 2>&1 || true
+	# a proper end: the next start has nothing to explain
+	[ -e /dev/pmsg0 ] && echo "noxen goodbye $(date '+%F %T')" > /dev/pmsg0 2>/dev/null
 	# The watch loops start_pre left in the background (governor, screen,
 	# charge...) stop with the shell: each restart added six more, 71 on
 	# the SM-T585 after an afternoon of restarts (12/12)

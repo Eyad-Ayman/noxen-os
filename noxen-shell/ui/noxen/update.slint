@@ -1,0 +1,176 @@
+// System update: one big picture that says where it stands, what is new in
+// parts, and the page shown once after the update (src/system/updates.rs)
+
+import { Theme } from "../theme.slint";
+import { Sys, Shell } from "../data.slint";
+import { Icon, Icons, Shapes, NoxenMark } from "../components.slint";
+
+export struct UpdPart { glyph: string, title: string, body: string, hue: int }
+
+export global Upd {
+    // 0 up to date, 1 looking, 2 found, 3 downloading, 4 installing,
+    // 5 restart to finish, 6 it did not work
+    in property <int> stage: 0;
+    in property <string> word;
+    in property <string> version;
+    in property <string> size;
+    in property <string> date;
+    in property <string> checked;
+    in property <string> left;
+    in property <float> part: 0;
+    in property <[UpdPart]> parts;
+    in property <[UpdPart]> history;
+    in property <bool> auto-look: true;
+    in property <bool> night: false;
+    in property <bool> test: false;
+    in property <bool> tonight: false;
+    in-out property <bool> news: false;
+    in property <[UpdPart]> news-parts;
+    callback set(string, bool);
+    callback at-night();
+}
+
+component HeroButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> solid: true;
+    callback clicked();
+    height: 54px; border-radius: 27px;
+    background: root.solid ? #ffffff : #ffffff2e;
+    opacity: hta.pressed ? 0.6 : 1;
+    transform-scale: hta.pressed ? 0.97 : 1;
+    animate transform-scale { duration: hta.pressed ? 90ms : 300ms; easing: Theme.spring; }
+    Text { width: parent.width - 20px; horizontal-alignment: center; vertical-alignment: center; text: root.label; color: root.solid ? #1c1046 : #ffffff; font-family: Theme.body; font-size: 17px; font-weight: 600; overflow: elide; }
+    accessible-role: button; accessible-label: root.label;
+    hta := TouchArea {
+        pointer-event(ev) => { if (ev.kind == PointerEventKind.down) { Shell.haptic(); } }
+        clicked => { root.clicked(); }
+    }
+}
+
+export component UpdateHero inherits Rectangle {
+    property <bool> busy: Upd.stage == 3 || Upd.stage == 4;
+    property <float> frac: Upd.part;
+    animate frac { duration: 500ms; easing: ease-out; }
+    property <string> big: Upd.stage == 0 || Upd.stage == 1 ? Sys.version : Upd.version == "" ? Sys.version : Upd.version;
+    height: 408px;
+    // the picture behind never changes while the ring moves
+    Rectangle {
+        border-radius: 34px;
+        background: @linear-gradient(150deg, #0d0626 0%, #28167a 42%, #6b35dc 78%, #e0609a 100%);
+        cache-rendering-hint: true;
+        Rectangle { x: parent.width - 330px; y: 0px; width: 330px; height: 330px; background: @radial-gradient(circle, #9d6bff66 0%, #9d6bff00 70%); }
+        Text {
+            y: 8px; width: parent.width; horizontal-alignment: center;
+            text: root.big; color: #ffffff12; font-family: Theme.display; font-weight: 700;
+            font-size: min(240px, parent.width / max(2, root.big.character-count) * 1.6);
+        }
+    }
+    emblem := Rectangle {
+        x: (parent.width - 150px) / 2; y: 34px; width: 150px; height: 150px;
+        Rectangle { width: 122px; height: 122px; border-radius: 61px; background: #ffffff1f; border-width: 1px; border-color: #ffffff40; }
+        if Upd.stage != 5 && Upd.stage != 6: NoxenMark { width: 66px; height: 66px; ink: #ffffff; }
+        if Upd.stage == 5: Icon { d: Icons.check; size: 72px; tint: #ffffff; }
+        if Upd.stage == 6: Icon { d: Icons.info-f; size: 64px; tint: #ffffff; }
+        Path {
+            visible: root.busy;
+            width: 150px; height: 150px; viewbox-width: 100; viewbox-height: 100;
+            commands: "M50 4 A46 46 0 1 1 49.9 4"; stroke: #ffffff33; stroke-width: 6px; fill: transparent;
+        }
+        if root.busy && root.frac > 0.005: Path {
+            width: 150px; height: 150px; viewbox-width: 100; viewbox-height: 100;
+            stroke: #ffffff; stroke-width: 6px; stroke-line-cap: round; fill: transparent;
+            MoveTo { x: 50; y: 4; }
+            ArcTo { x: 50 + 46 * sin(360deg * min(0.999, root.frac)); y: 50 - 46 * cos(360deg * min(0.999, root.frac)); radius-x: 46; radius-y: 46; large-arc: root.frac > 0.5; sweep: true; }
+        }
+        // turning only while it waits for the server
+        if Upd.stage == 1 || (root.busy && root.frac <= 0.005): Path {
+            width: 150px; height: 150px; viewbox-width: 100; viewbox-height: 100;
+            commands: "M50 4 A46 46 0 0 1 96 50"; stroke: #ffffff; stroke-width: 6px; stroke-line-cap: round; fill: transparent;
+            transform-rotation: mod(animation-tick() / 1ms, 1100) / 1100 * 360deg;
+        }
+    }
+    Text { y: 202px; width: parent.width; height: 42px; horizontal-alignment: center; vertical-alignment: center; text: "NOXEN OS " + root.big; color: #ffffff; font-family: Theme.display; font-size: 34px; font-weight: 700; }
+    Text {
+        x: 24px; y: 246px; width: parent.width - 48px; height: 48px; horizontal-alignment: center; vertical-alignment: top; wrap: word-wrap; overflow: elide;
+        color: #ffffffcc; font-family: Theme.body; font-size: 16px;
+        text: Upd.stage == 6 ? Upd.word
+            : Upd.stage == 1 ? @tr("Checking…")
+            : Upd.stage == 5 ? @tr("Installed. One restart and it is yours")
+            : root.busy ? (Upd.part > 0.005 ? round(Upd.part * 100) + "%  ·  " : "") + (Upd.stage == 3 ? @tr("Downloading") : @tr("Installing")) + (Upd.left != "" ? "  ·  " + Upd.left : "")
+            : Upd.stage == 2 ? (Upd.word != "" ? Upd.word : @tr("Ready for you") + (Upd.size != "" ? "  ·  " + Upd.size : "") + (Upd.date != "" ? "  ·  " + Upd.date : ""))
+            : @tr("You're up to date") + (Upd.checked != "" ? "\n" + @tr("Last check: ") + Upd.checked : "");
+    }
+    if root.busy: Text { x: 24px; y: 322px; width: parent.width - 48px; height: 44px; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; text: @tr("You can keep using the tablet. Don't switch it off"); color: #ffffffa0; font-family: Theme.body; font-size: 14px; }
+    if Upd.stage == 2: HeroButton { x: 24px; y: 324px; width: (root.width - 60px) / 2; solid: false; label: Upd.tonight ? @tr("Tonight: on") : @tr("Update tonight"); clicked => { Upd.at-night(); } }
+    if Upd.stage == 2: HeroButton { x: root.width / 2 + 6px; y: 324px; width: (root.width - 60px) / 2; label: @tr("Update now"); clicked => { Sys.install-update(); } }
+    if Upd.stage == 0 || Upd.stage == 5 || Upd.stage == 6: HeroButton {
+        width: min(360px, root.width - 48px); x: (root.width - self.width) / 2; y: 324px;
+        solid: Upd.stage != 0;
+        label: Upd.stage == 0 ? @tr("Check for update") : Upd.stage == 5 ? @tr("Restart now") : @tr("Try again");
+        clicked => {
+            if (Upd.stage == 5) { Sys.reboot-now(); }
+            else if (Upd.stage == 6 && Sys.update-available) { Sys.install-update(); }
+            else { Sys.check-update(); }
+        }
+    }
+}
+
+component PartRow inherits Rectangle {
+    in property <UpdPart> item;
+    in property <bool> large: false;
+    property <length> tile: root.large ? 54px : 42px;
+    property <[color]> from: [#ff9f2f, #3ed07a, #ff5c86, #3d8bff, #9a63ff, #ff6fae, #20c3d0, #7b5cff];
+    property <[color]> to: [#f0641e, #1c9c55, #d92e5c, #1f56d9, #6430d8, #c93a86, #0f8b9c, #4d2fe0];
+    height: max(root.tile + 28px, tx.preferred-height + 28px);
+    Rectangle {
+        x: Sys.rtl ? parent.width - 18px - root.tile : 18px; y: 14px; width: root.tile; height: root.tile; border-radius: root.tile * 0.29;
+        background: @linear-gradient(160deg, root.from[mod(root.item.hue, 8)] 0%, root.to[mod(root.item.hue, 8)] 100%);
+        Icon { d: root.item.glyph; size: root.tile * 0.6; tint: #ffffff; }
+    }
+    tx := VerticalLayout {
+        x: Sys.rtl ? 20px : root.tile + 36px; y: 14px; width: parent.width - root.tile - 56px; spacing: 3px; alignment: start;
+        Text { text: root.item.title; horizontal-alignment: Sys.rtl ? right : left; color: Theme.on-surface; font-family: Theme.body; font-size: root.large ? 19px : 17px; font-weight: 600; wrap: word-wrap; }
+        Text { text: root.item.body; horizontal-alignment: Sys.rtl ? right : left; color: Theme.on-surface-variant; font-family: Theme.body; font-size: root.large ? 16px : 15px; wrap: word-wrap; }
+    }
+}
+
+export component UpdateParts inherits Rectangle {
+    property <bool> all: false;
+    border-radius: 26px * Theme.round; background: Theme.container-high;
+    height: pl.preferred-height;
+    pl := VerticalLayout {
+        alignment: start;
+        for p[i] in Upd.parts: VerticalLayout { if root.all || i < 3: PartRow { item: p; } }
+        if Upd.parts.length > 3 && !root.all: Rectangle {
+            height: 52px;
+            Rectangle { y: 0; height: 1px; background: Theme.on-surface.with-alpha(0.09); }
+            Text { text: @tr("Show everything"); color: Theme.primary; font-family: Theme.body; font-size: 16px; font-weight: 600; }
+            TouchArea { clicked => { root.all = true; } }
+        }
+    }
+}
+
+// Once, after the update
+export component NewsPage inherits Rectangle {
+    background: Theme.surface;
+    TouchArea { }
+    property <length> w: min(620px, root.width - 48px);
+    Rectangle {
+        x: (parent.width - 92px) / 2; y: 74px; width: 92px; height: 92px; border-radius: 27px;
+        background: @linear-gradient(150deg, #28167a 0%, #6b35dc 60%, #e0609a 100%);
+        NoxenMark { width: 56px; height: 56px; ink: #ffffff; }
+    }
+    Text { x: 24px; y: 186px; width: parent.width - 48px; horizontal-alignment: center; wrap: word-wrap; text: @tr("What's new in NOXEN OS ") + Sys.version; color: Theme.on-surface; font-family: Theme.display; font-size: 34px; font-weight: 700; }
+    Flickable {
+        x: (parent.width - root.w) / 2; y: 270px; width: root.w; height: parent.height - 270px - 130px;
+        content-height: nl.preferred-height;
+        nl := VerticalLayout { width: parent.width; alignment: start; for p in Upd.news-parts: PartRow { item: p; large: true; } }
+    }
+    Rectangle {
+        x: (parent.width - self.width) / 2; y: parent.height - 104px; width: min(420px, root.w); height: 56px; border-radius: 28px;
+        background: Theme.primary; opacity: nta.pressed ? 0.6 : 1;
+        Text { text: @tr("Continue"); color: Theme.on-primary; font-family: Theme.body; font-size: 18px; font-weight: 600; }
+        accessible-role: button; accessible-label: @tr("Continue");
+        nta := TouchArea { clicked => { Upd.news = false; } }
+    }
+}

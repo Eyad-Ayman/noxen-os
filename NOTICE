@@ -14,3 +14,31 @@ care tools and the OTA system are NOXEN OS's own.
 
 Bundled third-party code keeps its own license, found next to it
 (for example noxen-shell/vendor/*/LICENSES).
+
+Fixes taken over from Cheip OS on 2026-12-25 (GPL-3.0-or-later), changed to
+fit: windows drawn bottom first, the first press of the power key, no picture
+of an app that has not drawn, the level of the lock's sound, apps closed
+before the interface when memory runs out, the recording turned after the
+change to I420.
+
+apps/ears (noxen-ears, Lily's hearing) is built with whisper.cpp and ggml,
+Copyright (c) 2023-2026 The ggml authors, MIT License. Its model is OpenAI
+Whisper "base", MIT License.
+
+NOXEN Recovery (system/recovery) is made from OrangeFox Recovery, which is made
+from the Team Win Recovery Project (TWRP), both GPLv3. Details and sources:
+system/recovery/LICENCES.txt
+
+The offline dictionary (/usr/share/noxen/words.tsv, made by apps/words/pack.py)
+comes from the FreeDict English-Arabic and Arabic-English dictionaries
+(https://freedict.org), built on the word list of the Arabeyes Project,
+GPL-2.0-or-later.
+
+apps/look (noxen-look, photos found by what is in them) runs the model
+TinyCLIP ViT-8M/16 (Microsoft, MIT License), stored by apps/look/pack.py in
+/usr/share/noxen/look.bin with 8-bit weights.
+
+The keyboard's English word list (noxen-shell/src/core/typing-en.txt, made by
+apps/words/typing.py) keeps the words that the vocabularies of OpenAI Whisper
+(MIT License) and TinyCLIP (Microsoft, MIT License) and the FreeDict dictionary
+above (GPL-2.0-or-later) have in common.

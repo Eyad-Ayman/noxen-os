@@ -1,77 +1,115 @@
 import { Shell } from "data.slint";
-// Boot animation, NOXEN brand: the silver N draws itself in from the left
-// out of the dark, a soft indigo glow wakes behind it, the wordmark and
-// "Beyond Ordinary" rise, then everything lifts away onto the lock screen.
-// Light on the tablet: a few static shapes, one clip that widens, opacity
-// and position only; the progress line moves only while the splash shows.
+// Boot animation, NOXEN brand: its first picture is the bootloader's own
+// (tools/boot-art.py), the silver N over a horizon just before its first
+// light. Then the light comes: motes rise from the horizon to the N like on
+// the charging screen, its glow wakes, a gleam runs over it, and the whole
+// scene comes nearer and lifts away onto the lock screen.
+// Light on the tablet: one picture, a few dots, opacity and position only.
 import { Theme } from "theme.slint";
 import { NoxenMark } from "components.slint";
 
+component Mote inherits Rectangle {
+    in property <float> t;          // seconds
+    in property <int> n;
+    in property <length> w;
+    in property <length> h;
+    in property <length> top;
+    property <float> side: mod(root.n, 2) == 0 ? -1 : 1;
+    property <float> p: mod(root.t * (0.24 + 0.03 * mod(root.n * 5, 7)) + root.n * 0.618, 1);
+    property <float> k: root.p * root.p * (3 - 2 * root.p);
+    property <float> from: 0.13 + 0.29 * mod(root.n * 37, 100) / 100;
+    property <float> x-at: root.side * (root.from + (0.215 - root.from) * root.k);
+    width: 3px + 1px * mod(root.n, 3); height: self.width; border-radius: self.width / 2;
+    x: root.w * (0.5 + root.x-at) - self.width / 2;
+    y: root.h * 0.8125 + root.w * root.x-at * root.x-at * 0.26 + (root.top - root.h * 0.8125) * root.p * (0.35 + 0.65 * root.p);
+    background: #7fdcff;
+    opacity: min(1, root.p / 0.15) * min(1, (1 - root.p) / 0.2) * 0.85;
+}
+
 export component BootSplash inherits Rectangle {
-    // 0 dark, 1 the N draws in, 2 wordmark, 3 leaving, 4 gone
+    // 0 the bootloader's picture, 1 the light comes, 2 all awake, 3 leaving, 4 gone
     property <int> phase: 0;
     background: #08090d;
     visible: self.phase < 4;
+    // Its first frame draws what is under it too, so its pictures and letters
+    // are ready when the splash leaves; the frames after that don't (the home
+    // and the lock screen under it took 40 ms of the GPU each, 22/12)
+    changed phase => { Shell.splash-covers = self.phase == 1 || self.phase == 2; }
     opacity: self.phase >= 3 ? 0 : 1;
     animate opacity { duration: 420ms; easing: ease-in-out; }
+    transform-scale: self.phase >= 3 ? 1.10 : 1;
+    animate transform-scale { duration: 460ms; easing: ease-in; }
+    // leaving: one picture that fades, nothing in it moves any more
+    cache-rendering-hint: self.phase == 3;
 
     Timer { interval: 60ms; running: root.phase == 0; triggered => { root.phase = 1; } }
     Timer { interval: 820ms; running: root.phase == 1; triggered => { root.phase = 2; } }
     Timer { interval: 1300ms; running: root.phase == 2; triggered => { root.phase = 3; } }
     Timer { interval: 460ms; running: root.phase == 3; triggered => { root.phase = 4; } }
 
-    property <length> logo: min(root.width, root.height) * 0.24;
-    property <length> cy: root.height * 0.42;
+    property <length> logo: min(root.width, root.height) * 0.30;
+    property <length> cy: root.height * 0.36;
+    property <float> t: root.phase == 1 || root.phase == 2 ? animation-tick() / 1s : 0;
 
-    // the indigo glow behind the mark
+    // the horizon: 1200 x 1260, its light 900 down
+    Image {
+        x: 0; y: root.height * 0.8125 - self.width * 0.75;
+        width: root.width; height: self.width * 1.05;
+        source: @image-url("splash-horizon.jpg");
+        image-fit: fill;
+    }
+    // the glow behind the mark
     Rectangle {
         x: (root.width - self.width) / 2; y: root.cy - self.height / 2;
         width: root.logo * 3.2; height: self.width;
-        background: @radial-gradient(circle, #6366f140 0%, #6366f114 38%, #08090d00 70%);
-        opacity: root.phase >= 1 ? 1 : 0;
-        transform-scale: root.phase >= 3 ? 1.25 : (root.phase >= 1 ? 1 : 0.7);
+        background: @radial-gradient(circle, #6366f150 0%, #6366f11c 38%, #6366f100 70%);
+        opacity: root.phase >= 1 ? 1 : 0.7;
         animate opacity { duration: 900ms; easing: ease-out; }
-        animate transform-scale { duration: 900ms; easing: ease-out; }
     }
-    // the N, revealed left to right as if drawn
+    if root.phase == 1 || root.phase == 2: Rectangle {
+        opacity: root.phase >= 2 ? 1 : 0.6;
+        animate opacity { duration: 500ms; }
+        for i in 12: Mote { n: i; t: root.t; w: root.width; h: root.height; top: root.cy + root.logo * 0.35; }
+    }
+    // the N, and the gleam that runs over it once
+    NoxenMark { x: (root.width - root.logo) / 2; y: root.cy - root.logo / 2; width: root.logo; height: root.logo; }
     Rectangle {
-        x: (root.width - root.logo) / 2; y: root.cy - root.logo / 2;
-        width: root.phase >= 1 ? root.logo : 0px; height: root.logo;
+        property <float> at: root.phase >= 1 ? 1.1 : -0.35;
+        animate at { duration: 1100ms; delay: 180ms; easing: ease-in-out; }
+        x: (root.width - root.logo) / 2 + root.logo * self.at; y: root.cy - root.logo / 2;
+        width: root.logo * 0.25; height: root.logo;
         clip: true;
-        animate width { duration: 760ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
-        NoxenMark { x: 0; y: 0; width: root.logo; height: root.logo; }
+        visible: root.phase < 3;
+        NoxenMark { x: -root.logo * parent.at; y: 0; width: root.logo; height: root.logo; ink: #ffffff; opacity: 0.55; }
     }
     // the wordmark, spaced like the brand board
     Text {
         x: 0; width: root.width;
-        y: root.cy + root.logo * 0.72 + (root.phase >= 2 ? 0px : 16px);
+        y: root.cy + root.logo * 0.72;
         text: "N O X E N";
         horizontal-alignment: center;
-        font-family: Theme.body; font-weight: 400; font-size: max(26px, root.logo * 0.24);
+        font-family: Theme.body; font-weight: 400; font-size: max(26px, root.logo * 0.20);
         color: #e5e7eb;
-        opacity: root.phase >= 2 ? 1 : 0;
-        animate y { duration: Shell.rotating ? 0ms : 520ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
-        animate opacity { duration: 420ms; }
     }
     Text {
         x: 0; width: root.width;
-        y: root.cy + root.logo * 0.72 + max(26px, root.logo * 0.24) * 1.7 + (root.phase >= 2 ? 0px : 16px);
+        y: root.cy + root.logo * 0.72 + max(26px, root.logo * 0.20) * 1.7;
         text: "Beyond Ordinary";
         horizontal-alignment: center;
-        font-family: Theme.body; font-size: 15px; letter-spacing: 1.5px;
+        font-family: Theme.body; font-size: 16px; letter-spacing: 1.6px;
         color: #9298a8;
-        opacity: root.phase >= 2 ? 1 : 0;
-        animate y { duration: Shell.rotating ? 0ms : 620ms; delay: 80ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
-        animate opacity { duration: 500ms; delay: 80ms; }
     }
-    // a thin line at the bottom, light running along it while it starts
-    Rectangle {
-        x: (root.width - 140px) / 2; y: root.height - 90px; width: 140px; height: 2px; border-radius: 1px;
-        background: #ffffff14; clip: true;
-        property <float> t: root.phase >= 1 && root.phase < 3 ? mod(animation-tick() / 1ms, 1400) / 1400 : 0;
-        Rectangle {
-            x: (parent.width + 60px) * parent.t - 60px; width: 60px; height: 2px;
-            background: @linear-gradient(90deg, #6366f100 0%, #818cf8 50%, #6366f100 100%);
-        }
+    // the tablet itself, on the dark side of the horizon
+    if Shell.device-mark.width > 0: Image {
+        width: root.logo * 0.944; height: self.width * Shell.device-mark.height / Shell.device-mark.width;
+        x: (root.width - self.width) / 2; y: root.height * 0.8896 - self.height / 2;
+        source: Shell.device-mark;
+    }
+    if Shell.device-mark.width == 0: Text {
+        x: 0; width: root.width; y: root.height * 0.8896 - self.height / 2;
+        text: Shell.device-line;
+        horizontal-alignment: center;
+        font-family: Theme.body; font-weight: 500; font-size: 22px;
+        color: #bec4d4;
     }
 }

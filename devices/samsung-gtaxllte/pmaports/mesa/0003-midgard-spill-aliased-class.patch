@@ -1,0 +1,40 @@
+pan/mdg: spill the aliased class when register allocation is stuck
+
+T720, T820 and T830 read texture inputs and load/store inputs from the same
+two registers, r26 and r27. When both are held by texture coordinates and a
+store to TLS needs one, the allocator looked for a node to spill among the
+load/store nodes only, found none ("Failed to choose spill node") and returned
+without installing any registers. The unallocated shader then went to the GPU:
+INSTR_INVALID_ENC. Seen with two GTK 4.24 border shaders on a T830.
+
+--- a/src/panfrost/compiler/midgard/midgard_ra.c
++++ b/src/panfrost/compiler/midgard/midgard_ra.c
+@@ -1491,6 +1491,28 @@
+          signed spill_node = mir_choose_spill_node(ctx, l);
+          unsigned uniforms = ctx->info->fau.count / 4;
+ 
++         /* On T720/T820/T830 texture inputs share r26-r27 with the
++          * load/store inputs. The register that is missing may be held by a
++          * long lived node of the other class, for instance two texture
++          * coordinates around a store to TLS that spilling just added. With
++          * nothing left to spill in this class, spill one of those: moves
++          * from a work register right before each use break its live range.
++          */
++         if (spill_node == -1 &&
++             (ctx->quirks & MIDGARD_INTERPIPE_REG_ALIASING) &&
++             (l->spill_class == REG_CLASS_LDST ||
++              l->spill_class == REG_CLASS_TEXR)) {
++            unsigned own_class = l->spill_class;
++
++            l->spill_class =
++               own_class == REG_CLASS_LDST ? REG_CLASS_TEXR : REG_CLASS_LDST;
++            memset(l->spill_cost, 0, sizeof(l->spill_cost[0]) * l->node_count);
++            spill_node = mir_choose_spill_node(ctx, l);
++
++            if (spill_node == -1)
++               l->spill_class = own_class;
++         }
++
+          /* It's a lot cheaper to demote uniforms to get more
+           * work registers than to spill to TLS. */
+          if (l->spill_class == REG_CLASS_WORK && uniforms > 8) {

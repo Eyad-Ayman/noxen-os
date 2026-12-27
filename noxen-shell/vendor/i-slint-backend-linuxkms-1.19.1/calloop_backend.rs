@@ -29,7 +29,14 @@ mod input;
     feature = "libinput",
     not(any(target_family = "windows", target_vendor = "apple", target_arch = "wasm32"))
 ))]
-pub use input::set_touch_hook;
+pub use input::{set_touch_gate, set_touch_hook, set_typing_area};
+/// NOXEN OS: what was copied is forgotten until the next copy
+static CLIP_FORGOTTEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn forget_clipboard() {
+    CLIP_FORGOTTEN.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// NOXEN OS: every text copied in the shell, for the keyboard's clipboard
 static CLIP_HOOK: std::sync::OnceLock<fn(&str)> = std::sync::OnceLock::new();
 
@@ -43,6 +50,18 @@ pub fn set_clipboard_hook(f: fn(&str)) {
     not(any(target_family = "windows", target_vendor = "apple", target_arch = "wasm32"))
 )))]
 pub fn set_touch_hook(_f: fn(i32, i32, f32, f32)) {}
+
+#[cfg(not(all(
+    feature = "libinput",
+    not(any(target_family = "windows", target_vendor = "apple", target_arch = "wasm32"))
+)))]
+pub fn set_touch_gate(_f: fn(i32, i32, f32, f32) -> Option<(f32, f32)>) {}
+
+#[cfg(not(all(
+    feature = "libinput",
+    not(any(target_family = "windows", target_vendor = "apple", target_arch = "wasm32"))
+)))]
+pub fn set_typing_area(_l: f32, _t: f32, _r: f32, _b: f32) {}
 
 #[cfg(not(feature = "libseat"))]
 pub(crate) mod console;
@@ -216,10 +235,6 @@ impl Backend {
             Some("skia-software") => crate::renderer::skia::SkiaRendererAdapter::new_software,
             #[cfg(feature = "renderer-femtovg")]
             Some("femtovg") => crate::renderer::femtovg::FemtoVGRendererAdapter::new,
-            #[cfg(all(feature = "renderer-femtovg", feature = "renderer-software"))]
-            Some("femtovg-mdp") => crate::renderer::femtovg_mdp::FemtoVGMdpRendererAdapter::new,
-            #[cfg(all(feature = "renderer-femtovg", feature = "renderer-software", feature = "renderer-skia-opengl"))]
-            Some("skia-mdp") => crate::renderer::skia_mdp::SkiaMdpRendererAdapter::new,
             #[cfg(feature = "renderer-femtovg-wgpu")]
             Some("femtovg-wgpu") => crate::renderer::femtovg_wgpu::FemtoVGWgpuRendererAdapter::new,
             #[cfg(feature = "renderer-software")]
@@ -304,6 +319,11 @@ impl Backend {
 impl i_slint_core::platform::Platform for Backend {
     fn bind_context(&self, ctx: i_slint_core::SlintContextWeak, _: i_slint_core::InternalToken) {
         let _ = self.context.set(ctx);
+    }
+
+    /// NOXEN OS: see motion_clock.rs
+    fn duration_since_start(&self) -> std::time::Duration {
+        crate::motion_clock::now()
     }
 
     fn create_window_adapter(
@@ -418,6 +438,7 @@ impl i_slint_core::platform::Platform for Backend {
 
         let mut run = || -> Result<(), PlatformError> {
             while !quit_loop.load(std::sync::atomic::Ordering::Acquire) {
+                crate::motion_clock::turn();
                 ctx.update_timers_and_animations();
 
                 // Only after updating the animation tick, invoke callbacks from invoke_from_event_loop(). They
@@ -438,6 +459,17 @@ impl i_slint_core::platform::Platform for Backend {
                 event_loop
                     .dispatch(next_timeout, &mut loop_data)
                     .map_err(|e| format!("Error dispatch events: {e}"))?;
+
+                // NOXEN OS: the touches that came during the wait go into this frame
+                let waited = match self.window.borrow().as_ref() {
+                    Some(adapter) => adapter.wait_before_frame()?,
+                    None => false,
+                };
+                if waited {
+                    event_loop
+                        .dispatch(Some(std::time::Duration::ZERO), &mut loop_data)
+                        .map_err(|e| format!("Error dispatch events: {e}"))?;
+                }
             }
             Ok(())
         };
@@ -456,7 +488,12 @@ impl i_slint_core::platform::Platform for Backend {
 
     fn clipboard_text(&self, clipboard: i_slint_core::platform::Clipboard) -> Option<String> {
         match clipboard {
-            i_slint_core::platform::Clipboard::DefaultClipboard => self.clipboard.borrow().clone(),
+            i_slint_core::platform::Clipboard::DefaultClipboard => {
+                if CLIP_FORGOTTEN.load(std::sync::atomic::Ordering::Relaxed) {
+                    self.clipboard.borrow_mut().take();
+                }
+                self.clipboard.borrow().clone()
+            }
             i_slint_core::platform::Clipboard::SelectionClipboard => {
                 self.sel_clipboard.borrow().clone()
             }
@@ -466,6 +503,7 @@ impl i_slint_core::platform::Platform for Backend {
     fn set_clipboard_text(&self, text: &str, clipboard: i_slint_core::platform::Clipboard) {
         match clipboard {
             i_slint_core::platform::Clipboard::DefaultClipboard => {
+                CLIP_FORGOTTEN.store(false, std::sync::atomic::Ordering::Relaxed);
                 *self.clipboard.borrow_mut() = Some(text.into());
                 if let Some(f) = CLIP_HOOK.get() {
                     f(text);

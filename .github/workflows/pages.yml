@@ -32,7 +32,7 @@ jobs:
           if [ -n "$TAG" ]; then
             gh release download "$TAG" --dir site/ota/stable/aarch64 --pattern '*.apk' --pattern 'APKINDEX.tar.gz'
             NOTES=$(gh release view "$TAG" --json body -q .body)
-            jq -n --arg v "${TAG#v}" --arg n "$NOTES" '{version:$v, notes:$n, devices:[]}' > site/ota/stable/manifest.json
+            jq -n --arg v "${TAG#v}" --arg n "$NOTES" --argjson s "$(du -bc site/ota/stable/aarch64/*.apk | tail -1 | cut -f1)" --arg d "$(gh release view "$TAG" --json publishedAt -q .publishedAt)" '{version:$v, notes:$n, size:$s, date:$d, devices:[]}' > site/ota/stable/manifest.json
             echo "{\"version\":\"${TAG#v}\"}" > site/latest.json
           else
             echo '{"version":"0.0.0","notes":"","devices":[]}' > site/ota/stable/manifest.json

@@ -54,13 +54,21 @@ enum PageFlipState {
 pub struct DrmOutput {
     pub drm_device: SharedFd,
     pub connector: drm::control::connector::Info,
-    mode: drm::control::Mode,
+    /// the panel's own mode, and the one it runs with (see faster.rs)
+    own: drm::control::Mode,
+    mode: Cell<drm::control::Mode>,
+    faster: Cell<u32>,
     crtc: drm::control::crtc::Handle,
     last_buffer: Cell<Option<Box<dyn Buffer>>>,
     page_flip_state: Rc<RefCell<PageFlipState>>,
     /// NOXEN: a flip never landed (the display controller stopped across a
     /// deep sleep): the next frame turns the screen off and on again
     reset: Cell<bool>,
+    /// NOXEN: the next frame takes the app's picture off the screen (over.rs)
+    off: Cell<bool>,
+    /// ... and that frame is with the courier
+    off_out: Cell<bool>,
+    planes: std::cell::OnceCell<Option<crate::over::Planes>>,
     /// See [`Self::present_framebuffer_after`].
     #[cfg(skia_wgpu_30)]
     fenced_flips: Cell<FencedFlips>,
@@ -93,7 +101,152 @@ struct FencedFlip {
     in_fence: drm::control::property::Handle,
 }
 
+/// NOXEN OS: puts the frame that waits on the screen at the very refresh the
+/// one before it lands, also while the next one is still being drawn. Before,
+/// the thread that draws did it too: during a slow frame the ready one behind
+/// it stayed in its place, and the queue could not hide what it was there for.
+///
+/// It only sends the flip: the buffers stay with the thread that draws. While
+/// a frame is with it, nobody else may read the display's events.
+pub(crate) struct Courier {
+    jobs: std::sync::mpsc::Sender<(crate::over::Flip, Option<crate::over::Sent>)>,
+    done: std::sync::mpsc::Receiver<Delivery>,
+    out: Cell<bool>,
+}
+
+struct Delivery {
+    /// when the flip before it landed; none: it never did
+    landed: Vec<std::time::Duration>,
+    sent: bool,
+}
+
+struct CourierFd(OwnedFd);
+impl AsFd for CourierFd {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}
+impl DrmDevice for CourierFd {}
+impl drm::control::Device for CourierFd {}
+
+fn deliver(fd: &CourierFd, crtc: drm::control::crtc::Handle, flip: crate::over::Flip) -> Delivery {
+    use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+    let mut landed = Vec::new();
+    while landed.is_empty() {
+        let mut fds = [PollFd::new(fd.as_fd(), PollFlags::POLLIN)];
+        match poll(&mut fds, PollTimeout::from(500u16)) {
+            Ok(n) if n > 0 => {}
+            Err(nix::errno::Errno::EINTR) => continue,
+            // lost across a deep sleep: see wait_for_page_flip
+            _ => return Delivery { landed, sent: false },
+        }
+        let Ok(events) = fd.receive_events() else {
+            return Delivery { landed, sent: false };
+        };
+        landed.extend(events.filter_map(|e| match e {
+            drm::control::Event::PageFlip(e) => Some(e.duration),
+            _ => None,
+        }));
+    }
+    let sent = flip.send(fd, crtc).is_ok();
+    Delivery { landed, sent }
+}
+
 impl DrmOutput {
+    /// None: the thread that draws sends the flips itself, as before
+    /// (NOXEN_KMS_COURIER=0, or no thread to be had)
+    pub(crate) fn courier(&self) -> Option<Courier> {
+        if std::env::var("NOXEN_KMS_COURIER").is_ok_and(|v| v == "0") {
+            return None;
+        }
+        let fd = CourierFd(self.drm_device.as_fd().try_clone_to_owned().ok()?);
+        let crtc = self.crtc;
+        let (jobs, take) = std::sync::mpsc::channel::<(crate::over::Flip, Option<crate::over::Sent>)>();
+        let (give, done) = std::sync::mpsc::channel();
+        std::thread::Builder::new()
+            .name("noxen-flip".into())
+            .stack_size(128 * 1024)
+            .spawn(move || {
+                while let Ok((flip, told)) = take.recv() {
+                    let d = deliver(&fd, crtc, flip);
+                    let gone = give.send(d).is_err();
+                    if let Some(told) = told {
+                        told();
+                    }
+                    if gone {
+                        break;
+                    }
+                }
+            })
+            .ok()?;
+        Some(Courier { jobs, done, out: Cell::new(false) })
+    }
+
+    /// Gives a frame to the courier: only while a flip is in flight
+    pub(crate) fn hand(&self, c: &Courier, flip: crate::over::Flip, told: Option<crate::over::Sent>) {
+        self.off_out.set(matches!(flip, crate::over::Flip::Page { off: Some(_), .. }));
+        c.out.set(c.jobs.send((flip, told)).is_ok());
+    }
+
+    /// The flip that shows `fb`, with the app's picture gone if that is due
+    pub(crate) fn page(&self, fb: drm::control::framebuffer::Handle) -> crate::over::Flip {
+        crate::over::Flip::Page { fb, off: if self.off.get() { self.planes() } else { None } }
+    }
+
+    pub(crate) fn over_off(&self, off: bool) {
+        self.off.set(off);
+    }
+
+    pub(crate) fn planes(&self) -> Option<crate::over::Planes> {
+        *self.planes.get_or_init(|| crate::over::planes(&self.drm_device, self.crtc))
+    }
+
+    /// Whether a frame of the interface has been shown (the first one sets
+    /// the screen up)
+    pub(crate) fn shown(&self) -> bool {
+        !matches!(*self.page_flip_state.borrow(), PageFlipState::NoFrameBufferPosted) && !self.reset.get()
+    }
+
+    /// An app's picture goes on its way here; only with no flip in flight
+    pub(crate) fn post_over(&self, flip: &crate::over::Flip) -> std::io::Result<()> {
+        flip.send(&self.drm_device, self.crtc)?;
+        self.over_in_flight();
+        Ok(())
+    }
+
+    pub(crate) fn over_in_flight(&self) {
+        self.page_flip_state
+            .replace(PageFlipState::WaitingForPageFlip { _buffer_to_keep_alive_until_flip: None });
+    }
+
+    /// Waits until the frame given to the courier is on its way. None: there
+    /// was none with it. Some(false): it could not send it, post it here
+    pub(crate) fn handed(&self, c: &Courier) -> Option<bool> {
+        if !c.out.replace(false) {
+            return None;
+        }
+        let d = c.done.recv().unwrap_or(Delivery { landed: Vec::new(), sent: false });
+        if d.landed.is_empty() {
+            self.reset.set(true);
+        }
+        for at in d.landed {
+            crate::pace::flip(at);
+            crate::frame_stats::flip(at);
+        }
+        self.page_flip_state.replace(PageFlipState::ReadyForNextBuffer);
+        if self.off_out.replace(false) && d.sent {
+            self.off.set(false);
+        }
+        Some(d.sent)
+    }
+
+    /// The courier sent the flip of this buffer
+    pub(crate) fn in_flight(&self, front_buffer: impl Buffer + 'static) {
+        let last = self.last_buffer.replace(Some(Box::new(front_buffer)));
+        self.page_flip_state
+            .replace(PageFlipState::WaitingForPageFlip { _buffer_to_keep_alive_until_flip: last });
+    }
+
     pub fn new(device_opener: &DeviceOpener) -> Result<Self, PlatformError> {
         // A lease only holds its own connector, so skip the /dev/dri scan and SLINT_DRM_OUTPUT.
         if let Some(lease_fd) = device_opener.lease_fd() {
@@ -244,11 +397,16 @@ impl DrmOutput {
         Ok(Self {
             drm_device,
             connector,
-            mode,
+            own: mode,
+            mode: Cell::new(mode),
+            faster: Cell::new(0),
             crtc,
             last_buffer: Cell::default(),
             page_flip_state: Default::default(),
             reset: Cell::new(false),
+            off: Cell::new(false),
+            off_out: Cell::new(false),
+            planes: Default::default(),
             #[cfg(skia_wgpu_30)]
             fenced_flips: Default::default(),
         })
@@ -391,6 +549,25 @@ impl DrmOutput {
         framebuffer_handle: drm::control::framebuffer::Handle,
         buffer_to_keep_alive: Option<Box<dyn Buffer>>,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let hz = crate::faster::wanted();
+        if hz != self.faster.replace(hz) {
+            let to = crate::faster::mode(self.own, hz);
+            self.mode.set(to.unwrap_or(self.own));
+            crate::display::set_panel_refresh_hz(self.mode.get().vrefresh());
+            if !matches!(*self.page_flip_state.borrow(), PageFlipState::NoFrameBufferPosted) {
+                self.wait_for_page_flip();
+                eprintln!("display: {} Hz from now on", self.mode.get().vrefresh());
+                let set = |m| self.drm_device.set_crtc(self.crtc, Some(framebuffer_handle), (0, 0), &[self.connector.handle()], Some(m));
+                if let Err(e) = set(self.mode.get()) {
+                    eprintln!("display: refused ({e}), the panel's own rate again");
+                    self.mode.set(self.own);
+                    crate::display::set_panel_refresh_hz(self.own.vrefresh());
+                    set(self.own).map_err(|e| format!("Error presenting framebuffer on screen: {e}"))?;
+                }
+                *self.page_flip_state.borrow_mut() = PageFlipState::InitialBufferPosted;
+                return Ok(());
+            }
+        }
         if self.reset.replace(false) {
             // the whole display path once more: off, then on with this frame
             // (a plain flip on a stopped controller never lands, the screen
@@ -398,7 +575,7 @@ impl DrmOutput {
             eprintln!("display: a flip never landed, setting the screen up again");
             let _ = self.drm_device.set_crtc(self.crtc, None, (0, 0), &[], None);
             self.drm_device
-                .set_crtc(self.crtc, Some(framebuffer_handle), (0, 0), &[self.connector.handle()], Some(self.mode))
+                .set_crtc(self.crtc, Some(framebuffer_handle), (0, 0), &[self.connector.handle()], Some(self.mode.get()))
                 .map_err(|e| format!("Error presenting framebuffer on screen: {e}"))?;
             *self.page_flip_state.borrow_mut() = PageFlipState::InitialBufferPosted;
             return Ok(());
@@ -406,13 +583,12 @@ impl DrmOutput {
         if !matches!(*self.page_flip_state.borrow(), PageFlipState::NoFrameBufferPosted) {
             // NOXEN: a flip refused (one lost across a deep sleep still counts
             // as busy) sets the screen up again in full instead of failing
-            if self
-                .drm_device
-                .page_flip(self.crtc, framebuffer_handle, drm::control::PageFlipFlags::EVENT, None)
-                .is_err()
-            {
+            let flip = self.page(framebuffer_handle);
+            if flip.send(&self.drm_device, self.crtc).is_ok() {
+                self.off.set(false);
+            } else {
                 self.drm_device
-                    .set_crtc(self.crtc, Some(framebuffer_handle), (0, 0), &[self.connector.handle()], Some(self.mode))
+                    .set_crtc(self.crtc, Some(framebuffer_handle), (0, 0), &[self.connector.handle()], Some(self.mode.get()))
                     .map_err(|e| format!("Error presenting framebuffer on screen: {e}"))?;
                 *self.page_flip_state.borrow_mut() = PageFlipState::InitialBufferPosted;
                 return Ok(());
@@ -428,7 +604,7 @@ impl DrmOutput {
                     Some(framebuffer_handle),
                     (0, 0),
                     &[self.connector.handle()],
-                    Some(self.mode),
+                    Some(self.mode.get()),
                 )
                 .map_err(|e| format!("Error presenting framebuffer on screen: {e}"))?;
             *self.page_flip_state.borrow_mut() = PageFlipState::InitialBufferPosted;
@@ -552,14 +728,14 @@ impl DrmOutput {
     }
 
     pub fn size(&self) -> (u32, u32) {
-        let (width, height) = self.mode.size();
+        let (width, height) = self.mode.get().size();
         (width as u32, height as u32)
     }
 
     /// Returns the refresh rate in millihertz, see [`refresh_rate_millihertz`].
     #[cfg(wgpu_surface)]
     pub fn refresh_rate_millihertz(&self) -> u32 {
-        refresh_rate_millihertz(&self.mode)
+        refresh_rate_millihertz(&self.mode.get())
     }
 
     #[cfg(skia_wgpu_29)]
@@ -741,6 +917,7 @@ mod mode_tests;
 fn flip_event(event: drm::control::Event) -> bool {
     match event {
         drm::control::Event::PageFlip(e) => {
+            crate::pace::flip(e.duration);
             crate::frame_stats::flip(e.duration);
             true
         }

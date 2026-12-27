@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=TikTok
+Comment=Short videos
+Exec=/usr/bin/noxen-app tiktok
+Icon=/usr/share/noxen/apps/tiktok.png
+StartupWMClass=app.noxen.tiktok
+Categories=Network;
+Terminal=false

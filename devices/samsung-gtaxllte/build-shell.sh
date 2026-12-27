@@ -1,7 +1,7 @@
 #!/bin/sh
 # Cross-compile the NOXEN OS shell for the Galaxy Tab A 10.1 LTE (aarch64
 # musl, Cortex-A53) on an x86 Linux PC or CI runner, the way
-# scripts/cross-shell.sh does it for the Lumia (armv7). With the Skia renderer
+# With the Skia renderer
 # (Ganesh GLES on panfrost, built from source by skia-bindings) unless
 # NOXEN_SHELL_FEATURES says otherwise (device: FemtoVG and software only).
 #
@@ -56,17 +56,34 @@ for d in "$S"/usr/include/c++/*/; do
 done
 
 # clang wrappers with our triple and sysroot (cc-rs adds its own --target)
+# C++: the sysroot's libstdc++ headers, named outright. Without them clang can
+# take the build machine's own (/usr/include/c++/13 on GitHub: chrono.h errors)
+# A smaller program that does the same: functions with the same code are kept
+# once (the interface's generated code has many), and the table of addresses to
+# set at the start is packed (musl reads that since 1.2.4)
+LD_SMALL="-Wl,--icf=safe -Wl,--pack-dyn-relocs=relr"
+CXXV=$(ls -d "$S"/usr/include/c++/*/ | head -1); CXXV=${CXXV%/}
+CXXI="-nostdinc++ -isystem $CXXV -isystem $CXXV/$T -isystem $CXXV/backward"
 for c in clang clang++; do
-	o=/tmp/cc-aarch64; [ $c = clang++ ] && o=/tmp/cxx-aarch64
+	r=$(command -v $c)
+	o=/tmp/cc-aarch64; X=""
+	[ $c = clang++ ] && o=/tmp/cxx-aarch64 && X="$CXXI"
 	cat > $o <<EOF
 #!/bin/sh
 for a do shift; case "\$a" in --target=*|-march=*|-mcpu=*) ;; *) set -- "\$@" "\$a" ;; esac; done
-exec $c --target=$T --sysroot=$S -mcpu=cortex-a53 -fuse-ld=lld "\$@"
+exec $r --target=$T --sysroot=$S -mcpu=cortex-a53 -fuse-ld=lld -Wno-unused-command-line-argument $LD_SMALL $X "\$@"
 EOF
 	chmod +x $o
 done
 export CC_aarch64_unknown_linux_musl=/tmp/cc-aarch64
 export CXX_aarch64_unknown_linux_musl=/tmp/cxx-aarch64
+# skia-bindings compiles Skia with $CLANGCC / $CLANGCXX: the same wrappers,
+# under the bare names clang and clang++ (Skia's gn takes the compiler for
+# clang only when it is called exactly that)
+mkdir -p /tmp/noxen-cc
+ln -sf /tmp/cc-aarch64 /tmp/noxen-cc/clang
+ln -sf /tmp/cxx-aarch64 /tmp/noxen-cc/clang++
+export PATH="/tmp/noxen-cc:$PATH" CLANGCC=clang CLANGCXX=clang++
 export AR_aarch64_unknown_linux_musl=llvm-ar
 export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=/tmp/cc-aarch64
 export RUSTFLAGS="-C target-feature=-crt-static -C target-cpu=cortex-a53"

@@ -880,6 +880,14 @@ pub fn wire(ui: &Win) {
         }
         refresh(&ui, true);
     });
+    let w = ui.as_weak();
+    m.on_peek(move || {
+        let Some(ui) = w.upgrade() else { return };
+        if ui.global::<Maps>().get_tiles().row_count() == 0 {
+            apply_prefs(&ui);
+            refresh(&ui, true);
+        }
+    });
     m.on_alive(|| {
         ALIVE.store(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
     });

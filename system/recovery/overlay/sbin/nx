@@ -1,0 +1,805 @@
+#!/sbin/sh
+# NOXEN Recovery: what its pages do. Copyright 2026 the NOXEN OS project, GPLv3.
+#
+# The recovery's kernel (3.18) cannot mount the system: its ext4 is newer than
+# that kernel. So the system is checked and read with the system's own disk
+# tools (/sbin/nxd), and what NOXEN is asked to do at its next start is left as
+# an "order" on USERDATA, which that kernel can mount.
+#
+# Only SYSTEM, BOOT and NOXEN's own folders on USERDATA are ever written.
+# NX_BY, NX_DATA, NX_W, NX_D, NX_SD: other places, for the tests.
+BY=${NX_BY:-/dev/block/platform/13540000.dwmmc0/by-name}
+DATA=${NX_DATA:-/data}
+W=${NX_W:-/tmp/nx}
+D=${NX_D:-/sbin/nxd}
+SD=${NX_SD:-/external_sd}
+OURS=$DATA/noxen-recovery
+HOME_DIR=$DATA/noxen-root/home/user
+KEEP=2
+# the system's own version: both are made by one build (/build.sh)
+VERSION=$(head -n 1 "$D/version" 2>/dev/null); VERSION=${VERSION:-1.0}
+PATH=/sbin:/system/bin:$PATH
+mkdir -p "$W" 2>/dev/null
+
+say() { echo "$*"; }
+bad() { echo "! $*"; exit 1; }
+
+# a tool of the system, with its own libraries
+tool() {
+	t=$1; shift
+	if [ -x "$D/ld-musl-aarch64.so.1" ]; then
+		LD_LIBRARY_PATH='' LD_PRELOAD='' "$D/ld-musl-aarch64.so.1" --library-path "$D" "$D/$t" "$@"
+	else
+		"$t" "$@"
+	fi
+}
+
+num() { od -An -tu4 | tr -s ' \n' ' ' | sed 's/^ //' | cut -d' ' -f1; }
+
+# where part $1 of the disk image inside SYSTEM begins, in bytes
+begins() {
+	[ "$(dd if="$BY/SYSTEM" bs=1 skip=512 count=8 2>/dev/null)" = "EFI PART" ] || return 1
+	n=$(dd if="$BY/SYSTEM" bs=1 skip=$((1024 + ($1 - 1) * 128 + 32)) count=4 2>/dev/null | num)
+	[ "${n:-0}" -gt 0 ] && echo $((n * 512))
+}
+
+# e2fsprogs take "file?offset=bytes": no loop device needed
+part() { o=$(begins "$1") && echo "$BY/SYSTEM?offset=$o"; }
+
+# the small files the first page needs, all in one go: each tool started costs
+read_once() {
+	S2=$(part 2); mkdir -p "$W/sys"; rm -f "$W"/sys/*
+	for f in /etc/os-release /usr/share/noxen/version /usr/share/noxen/build /etc/localtime /usr/share/kernel/postmarketos-exynos7870/kernel.release; do echo "dump $f $W/sys/${f##*/}"; done > "$W/sys.cmd"
+	{ echo 'stat /usr/bin/noxen-shell'; } >> "$W/sys.cmd"
+	tool debugfs -f "$W/sys.cmd" "$S2" > "$W/sys/out" 2>/dev/null
+}
+
+read_file() { tool debugfs -R "cat $2" "$(part "$1")" 2>/dev/null; }
+
+has_data() {
+	grep -q " $DATA " /proc/mounts 2>/dev/null || mount "$DATA" 2>/dev/null
+	[ -d "$DATA/noxen-root" ]
+}
+
+ours() { has_data || bad "NOXEN's data was not found on USERDATA"; mkdir -p "$OURS" && chmod 755 "$OURS"; }
+
+room() { df -k "$DATA" | tail -n 1 | awk '{ print $(NF-2) }'; }
+
+battery() { cat /sys/class/power_supply/battery/capacity 2>/dev/null || echo 100; }
+
+power() { [ "$(battery)" -ge "$1" ] || bad "The battery is at $(battery)%. Charge it to $1% first"; }
+
+# The same bytes in the partition as in the file, for the file's length
+same() { head -c "$(stat -c %s "$1")" "$2" | cmp -s "$1" - 2>/dev/null; }
+
+bytes() { blockdev --getsize64 "$1" 2>/dev/null || stat -c %s "$1"; }
+
+# the dd of this recovery refuses "notrunc" and writes nothing: take one that writes
+DD=dd
+for x in dd "toybox dd" "busybox dd"; do $x if=/dev/null of=/dev/null conv=notrunc >/dev/null 2>&1 && { DD=$x; break; }; done
+
+write_boot() {
+	[ "$(head -c 8 "$1")" = "ANDROID!" ] || bad "This is not a start image, nothing was written"
+	[ "$(stat -c %s "$1")" -le "$(bytes "$BY/BOOT")" ] || bad "It is larger than BOOT, nothing was written"
+	$DD if="$1" of="$BY/BOOT" bs=1048576 conv=notrunc 2>/dev/null; sync
+	same "$1" "$BY/BOOT" || bad "BOOT does not read back the same. Do not restart: try again"
+}
+
+# ---------- What the pages show ----------
+gb() { awk -v k="${1:-0}" 'BEGIN { if (k < 1048576) printf "%d MB", k / 1024; else printf "%.1f GB", k / 1048576 }'; }
+
+# only what cannot break the page's file
+plain() { tr -cd 'A-Za-z0-9 .:_%/+-' | cut -c1-"${1:-40}"; }
+
+bat() { cat "/sys/class/power_supply/battery/$1" 2>/dev/null; }
+
+card() { [ -n "$NX_SD" ] && return 0; grep -q " $SD " /proc/mounts 2>/dev/null || mount "$SD" 2>/dev/null; grep -q " $SD " /proc/mounts 2>/dev/null; }
+
+value() { echo "<variable name=\"nx_v_$1\" value=\"$(echo "$2" | plain)\"/>"; }
+
+status() {
+	# at the start two ask for it at once: the second waits for the first
+	i=0
+	until mkdir "$W/busy" 2>/dev/null; do
+		# whoever held it may be gone (killed, or the interface started again)
+		h=$(cat "$W/busy/pid" 2>/dev/null)
+		if [ -n "$h" ] && ! kill -0 "$h" 2>/dev/null; then rm -f "$W/busy/pid"; rmdir "$W/busy" 2>/dev/null; continue; fi
+		i=$((i + 1)); [ $i -gt 40 ] && break
+		sleep 0.5; [ -e "$W/busy" ] || { [ -e "$W/live.ok" ] && return 0; }
+	done
+	echo $$ > "$W/busy/pid" 2>/dev/null
+	read_system; rm -f "$W/busy/pid"; rmdir "$W/busy" 2>/dev/null
+	return 0
+}
+
+# the system's time zone, as the recovery's clock wants it: "EET-2;EEST,rules"
+zone() {
+	z=$(tail -n 1 "$W/sys/localtime" 2>/dev/null | tr -cd 'A-Za-z0-9,./:+-' | cut -c1-60)
+	z=$(echo "$z" | sed -n 's/^\([A-Z]\{3,5\}[+-]\{0,1\}[0-9][0-9:]*\)\(.*\)$/\1;\2/p')
+	echo "${z:--}"
+}
+
+# the ZIP the system wants installed, when it is really one of the user's files
+asked_file() {
+	rm -f "$W/todo.zip"
+	[ "$(head -c 20 "$OURS/todo" 2>/dev/null | tr -cd 'a-z')" = install ] || return 0
+	z=$(head -n 1 "$OURS/todo-file" 2>/dev/null)
+	case "$z" in *..* | /* | "") return 0 ;; *.zip) ;; *) return 0 ;; esac
+	[ -f "$DATA/$z" ] && [ ! -L "$DATA/$z" ] && printf '%s' "$DATA/$z" > "$W/todo.zip"
+	return 0
+}
+
+# the tablet's NOXEN number, as Settings > About shows it (src/core/update.rs):
+# from the number burned into the storage chip
+number() {
+	for c in ${NX_CID:-/sys/block/mmcblk0/device/cid /sys/block/mmcblk1/device/cid}; do
+		[ "$(cat "${c%cid}type" 2>/dev/null)" = MMC ] || [ -n "$NX_CID" ] || continue
+		i=$(tr -d ' \n' < "$c" 2>/dev/null | cut -c1-30); [ ${#i} = 30 ] || continue
+		printf 'noxen-id:%s' "$i" | sha256sum | cut -c1-12 | tr a-f A-F | sed 's/\(....\)\(....\)\(....\)/\1-\2-\3/'
+		return
+	done
+}
+
+read_system() {
+	for f in "$W"/is.*; do case "$f" in */is.clip | */is.unlocked) ;; *) rm -f "$f" ;; esac; done; rm -f "$W/version"
+	read_once
+	v=$(sed -n 's/^NOXEN_VERSION="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$W/sys/os-release" 2>/dev/null | head -n 1)
+	[ -n "$v" ] || v=$(head -n 1 "$W/sys/version" 2>/dev/null)
+	if grep -q "Type: regular" "$W/sys/out"; then
+		touch "$W/is.system"
+	else
+		touch "$W/is.nosystem"
+	fi
+	echo "${v:-?}" > "$W/version"
+	# "12, test": which build of it (tools/share/number.sh)
+	of() { sed -n "s/^$1=//p" "$W/sys/build" 2>/dev/null | head -n 1 | tr -cd 'A-Za-z0-9.-' | cut -c1-40; }
+	b=$(of number); [ -z "$b" ] || b="$b, $(of kind)"; echo "$b" > "$W/build"; of serial > "$W/serial"
+	[ -z "$v" ] || [ "$v" = "$VERSION" ] || touch "$W/is.other"
+	# a system may hold the drivers of the kernel before too: it says which one is its own
+	k=$(grep '^[0-9]' "$W/sys/kernel.release" 2>/dev/null | head -n 1)
+	[ -n "$k" ] || k=$(tool debugfs -R "ls -p /lib/modules" "$(part 2)" 2>/dev/null | cut -d/ -f6 | grep '^[0-9]' | tail -n 1)
+	[ -n "$k" ] || k=$(tool debugfs -R "ls -p /usr/lib/modules" "$(part 2)" 2>/dev/null | cut -d/ -f6 | grep '^[0-9]' | tail -n 1)
+	free=0 all=1 last=- job=- own=
+	if has_data; then
+		t=$(cat "$OURS/tries" 2>/dev/null); t=${t%%[!0-9]*}
+		[ "${t:-0}" -ge 3 ] && touch "$W/is.loop" && rm -f "$W/is.system"
+		last=$(snaps | tail -n 1)
+		[ -n "$last" ] && touch "$W/is.snapshot"
+		[ "$(snaps | wc -l)" -gt 1 ] && touch "$W/is.snapshot2"
+		[ -e "$OURS/todo" ] && touch "$W/is.todo"
+		asked_file
+		grep -qs '^lang=ar$' "$OURS/look" && touch "$W/is.arabic"
+		job=$(cat "$OURS/last" 2>/dev/null)
+		# the system asks only a recovery that leaves its version
+		[ "$(cat "$OURS/recovery" 2>/dev/null)" = "$VERSION" ] || { mkdir -p "$OURS"; echo "$VERSION" > "$OURS/recovery"; } 2>/dev/null
+		[ -e "$OURS/unguarded" ] && touch "$W/is.unguarded"
+		[ -s "$OURS/pin" ] && touch "$W/is.locked"
+		# a telephone number or a mail address, written in the system's settings
+		own=$(sed -n 's/^owner=//p' "$OURS/look" 2>/dev/null | head -n 1 | tr -cd 'A-Za-z0-9 .@_+-' | cut -c1-40)
+		[ -n "$own" ] && touch "$W/is.owner"
+		free=$(room); all=$(df -k "$DATA" | tail -n 1 | awk '{ print $(NF-4) }')
+	else
+		touch "$W/is.nodata"
+	fi
+	card && touch "$W/is.card"
+	[ "${all:-0}" -gt 0 ] || all=1
+	{
+		echo '<?xml version="1.0"?><recovery><variables>'
+		value ver "${v:--}"
+		number=$(number); value number "${number:--}"
+		value build "$(cat "$W/build" 2>/dev/null)"; value serial "$(cat "$W/serial" 2>/dev/null)"
+		value kernel "${k:--}"
+		value free "$(gb "$free")"
+		value all "$(gb "$all")"
+		value bar "$(((all - free) * 260 / all + 12))"
+		value snap "${last:--}"
+		value job "${job:--}"
+		value tries "${t:-0}"
+		echo "<variable name=\"nx_v_tz\" value=\"$(zone)\"/>"
+		echo "<variable name=\"nx_v_owner\" value=\"$own\"/>"
+		echo '</variables></recovery>'
+	} > "$W/live.new" && mv "$W/live.new" "$W/live.xml"
+	touch "$W/live.ok"
+	return 0
+}
+
+# ---------- Repair ----------
+check() {
+	say "- $1"
+	tool e2fsck -f -y "$2" > "$W/fsck.log" 2>&1
+	r=$?
+	case $r in
+	0) say "  fine" ;;
+	1 | 2) say "  had mistakes, they are mended" ;;
+	*) tail -n 3 "$W/fsck.log"; say "! could not be mended ($r)"; FAILED=1 ;;
+	esac
+}
+
+repair() {
+	FAILED=0
+	power 15
+	begins 2 >/dev/null || bad "There is no NOXEN OS in SYSTEM. Install it, or bring a snapshot back"
+	check "The system" "$(part 2)"
+	check "Its start files" "$(part 1)"
+	[ -n "$NX_DATA" ] || umount /sdcard 2>/dev/null
+	if umount "$DATA" 2>/dev/null; then
+		check "Your data" "$BY/USERDATA"
+		mount "$DATA" 2>/dev/null
+	else
+		say "- Your data"; say "  in use here, left alone"
+	fi
+	# the file pages look here
+	m=$DATA/media; [ -d "$m/0" ] && m=$m/0
+	[ -n "$NX_DATA" ] || [ ! -d "$m" ] || grep -q " /sdcard " /proc/mounts || mount -o bind "$m" /sdcard 2>/dev/null
+	say "- The kernel in BOOT"
+	if tool debugfs -R "dump /boot.img $W/boot.img" "$(part 1)" >/dev/null 2>&1 && [ -s "$W/boot.img" ]; then
+		if same "$W/boot.img" "$BY/BOOT"; then
+			say "  the one of this system"
+		else
+			say "  not the one of this system. 'Go back' can put it there"
+		fi
+	else
+		say "  the system keeps no copy to compare it with"
+	fi
+	rm -f "$W/boot.img"
+	has_data && rm -f "$OURS/tries"
+	[ $FAILED = 0 ] || bad "Not everything could be mended. Bring a snapshot back, or install again"
+	say "Done"
+}
+
+# one copy of BOOT, for trying kernels
+boot_keep() {
+	ours
+	[ "$(room)" -gt 200000 ] || bad "It needs 200 MB free"
+	cat "$BY/BOOT" > "$OURS/boot-kept.new" && sync && cmp -s "$OURS/boot-kept.new" "$BY/BOOT" || { rm -f "$OURS/boot-kept.new"; bad "It could not be kept"; }
+	[ "$(head -c 8 "$OURS/boot-kept.new")" = "ANDROID!" ] || { rm -f "$OURS/boot-kept.new"; bad "BOOT holds no kernel worth keeping"; }
+	mv "$OURS/boot-kept.new" "$OURS/boot-kept.img"
+	(cd "$OURS" && sha256sum boot-kept.img > boot-kept.sum); sync
+	say "Kept. 'The kernel from before' brings it back"
+}
+
+boot_kept() {
+	power 15; ours
+	if [ ! -s "$OURS/boot-kept.img" ]; then
+		# none by hand: the system carries the kernel it had before the new one
+		tool debugfs -R "dump /boot-before.img $W/boot.img" "$(part 1)" >/dev/null 2>&1
+		tool debugfs -R "cat /boot-before.sum" "$(part 1)" 2>/dev/null | cut -c1-64 > "$W/boot.sum"
+		[ -s "$W/boot.img" ] && [ -s "$W/boot.sum" ] || { rm -f "$W/boot.img"; bad "No kernel was kept"; }
+		[ "$(sha256sum < "$W/boot.img" | cut -c1-64)" = "$(cat "$W/boot.sum")" ] || { rm -f "$W/boot.img"; bad "The copy is damaged. Nothing was written"; }
+		write_boot "$W/boot.img"; rm -f "$W/boot.img" "$OURS/tries"
+		say "Done: BOOT holds the kernel from before this one, checked"
+		return 0
+	fi
+	(cd "$OURS" && sha256sum boot-kept.img) | cmp -s - "$OURS/boot-kept.sum" || bad "The copy is damaged. Nothing was written"
+	write_boot "$OURS/boot-kept.img"
+	rm -f "$OURS/tries"
+	say "Done: BOOT holds the kernel you kept, checked"
+}
+
+# ---------- Orders for the next start ----------
+order() {
+	ours
+	mkdir -p "$OURS/orders"
+	touch "$OURS/orders/$1"
+	rm -f "$OURS/tries"
+	sync
+	[ -e "$OURS/orders/$1" ] || bad "It could not be written"
+	say "$2"
+	say "Start NOXEN OS now"
+}
+
+boot_from_system() {
+	power 15
+	say "Reading the start image the system keeps..."
+	tool debugfs -R "dump /boot.img $W/boot.img" "$(part 1)" >/dev/null 2>&1
+	[ -s "$W/boot.img" ] || bad "The system keeps no start image"
+	write_boot "$W/boot.img"
+	rm -f "$W/boot.img"
+	say "Done: BOOT holds this system's own kernel, checked"
+}
+
+# a partition in pieces, saying how far it is
+slowly() {
+	n=$((($2 + 67108863) / 67108864)); c=0; said=0
+	while [ $c -lt $n ]; do
+		dd if="$1" bs=67108864 skip=$c count=1 2>/dev/null || return 1
+		c=$((c + 1)); now=$((c * 10 / n))
+		[ $now -gt $said ] && said=$now && say "  ${now}0%" >&2
+	done
+}
+
+# ---------- Snapshots: SYSTEM and BOOT, not your files ----------
+# finished ones, oldest first
+snaps() { for s in "$OURS"/snapshots/*/done; do [ -e "$s" ] && basename "${s%/done}"; done; }
+
+snapshot() {
+	power 25
+	ours
+	b=$(bytes "$BY/SYSTEM")
+	need=$((b / 1024 * 6 / 10))
+	[ "$(room)" -gt "$need" ] || bad "It needs up to $((need / 1024)) MB free on the tablet, there are $(($(room) / 1024)) MB"
+	n=$(date +%Y-%m-%d_%H-%M)
+	s=$OURS/snapshots/$n
+	mkdir -p "$s" || bad "It could not be written"
+	say "Keeping the system. This takes some minutes, leave the tablet alone..."
+	if ! slowly "$BY/SYSTEM" "$b" | pigz -1 -c > "$s/system.gz" || ! pigz -1 -c < "$BY/BOOT" > "$s/boot.gz"; then
+		rm -f "$s/system.gz" "$s/boot.gz"; rmdir "$s"
+		bad "It stopped halfway, nothing was kept"
+	fi
+	sync
+	say "Checking it, byte by byte..."
+	if [ "$(pigz -dc < "$s/system.gz" | wc -c)" != "$b" ] || ! pigz -dc < "$s/system.gz" | cmp - "$BY/SYSTEM" || ! pigz -dc < "$s/boot.gz" | cmp - "$BY/BOOT"; then
+		rm -f "$s/system.gz" "$s/boot.gz"; rmdir "$s"
+		bad "The copy is not the same, it was thrown away"
+	fi
+	echo "$b" > "$s/size"
+	(cd "$s" && sha256sum system.gz boot.gz > sums)
+	cat "$W/version" > "$s/version" 2>/dev/null
+	touch "$s/done"; sync
+	# the oldest go, once the new one is whole
+	all=$(snaps | wc -l)
+	snaps | while read -r o; do
+		[ "$all" -gt $KEEP ] || break
+		forget "$o"; all=$((all - 1))
+	done
+	say "Kept: $n, $(($(du -k "$s/system.gz" | cut -f1) / 1024)) MB"
+}
+
+# only the files this script makes, by name
+forget() {
+	case "$1" in '' | */* | .*) return 1 ;; esac
+	s=$OURS/snapshots/$1
+	rm -f "$s/done" "$s/system.gz" "$s/boot.gz" "$s/sums" "$s/size" "$s/version"
+	rmdir "$s" 2>/dev/null
+	say "The snapshot of $1 was removed"
+}
+
+pick() { # newest | before
+	case "$1" in
+	newest) snaps | tail -n 1 ;;
+	before) [ "$(snaps | wc -l)" -gt 1 ] && snaps | tail -n 2 | head -n 1 ;;
+	esac
+}
+
+bring_back() {
+	power 30
+	ours
+	n=$(pick "$1"); [ -n "$n" ] || bad "There is no such snapshot"
+	s=$OURS/snapshots/$n
+	say "The snapshot of $n (NOXEN OS $(cat "$s/version" 2>/dev/null))"
+	say "Checking it first..."
+	(cd "$s" && sha256sum system.gz boot.gz) | cmp -s - "$s/sums" || bad "It is damaged. Nothing was written"
+	[ "$(cat "$s/size")" = "$(bytes "$BY/SYSTEM")" ] || bad "It is of another tablet. Nothing was written"
+	say "Writing the system. Do not turn the tablet off..."
+	pigz -dc < "$s/system.gz" | $DD of="$BY/SYSTEM" bs=4194304 conv=notrunc 2>/dev/null; sync
+	pigz -dc < "$s/system.gz" | cmp - "$BY/SYSTEM" || bad "It does not read back the same. Do not restart: do it once more"
+	pigz -dc < "$s/boot.gz" > "$W/boot.img"
+	write_boot "$W/boot.img"
+	rm -f "$W/boot.img" "$OURS/tries"
+	say "Done, checked byte by byte. Your files are as they were"
+}
+
+# ---------- The memory card ----------
+need_card() { card || bad "There is no memory card, or it cannot be read"; }
+
+card_room() { df -k "$SD" | tail -n 1 | awk '{ print $(NF-2) }'; }
+
+# $1 to $2, the same or not at all
+carry() { cp "$1" "$2.part" && sync && cmp -s "$1" "$2.part" && mv "$2.part" "$2" && return 0; rm -f "$2.part"; return 1; }
+
+to_card() {
+	power 25; ours; need_card
+	n=$(pick newest); [ -n "$n" ] || bad "There is no snapshot yet. Keep the system first"
+	s=$OURS/snapshots/$n; t=$SD/NOXEN-snapshot/$n
+	k=$(du -k "$s/system.gz" | cut -f1)
+	[ "$k" -lt 4194300 ] || bad "It is larger than 4 GB, a card like this cannot hold it in one file"
+	[ "$(card_room)" -gt $((k + 40000)) ] || bad "The card needs $(gb $((k + 40000))) free"
+	mkdir -p "$t"
+	say "Copying the snapshot of $n, $(gb "$k")..."
+	for f in system.gz boot.gz size version sums; do
+		[ -e "$s/$f" ] || continue
+		carry "$s/$f" "$t/$f" || bad "The card does not hold it well. Try another card"
+	done
+	touch "$t/done"; sync
+	say "Done, checked. It is in NOXEN-snapshot on the card"
+}
+
+from_card() {
+	power 25; ours; need_card
+	t=$(for d in "$SD"/NOXEN-snapshot/*/done; do [ -e "$d" ] && echo "${d%/done}"; done | tail -n 1)
+	[ -n "$t" ] || bad "There is no NOXEN snapshot on the card"
+	n=$(basename "$t"); case "$n" in 20[0-9][0-9]-*) ;; *) bad "There is no NOXEN snapshot on the card" ;; esac
+	s=$OURS/snapshots/$n
+	[ ! -e "$s/done" ] || bad "The snapshot of $n is on the tablet already"
+	[ "$(room)" -gt $(($(du -k "$t/system.gz" | cut -f1) + 200000)) ] || bad "There is not enough room on the tablet"
+	mkdir -p "$s"
+	say "Copying the snapshot of $n..."
+	for f in system.gz boot.gz size version sums; do
+		[ ! -e "$t/$f" ] || carry "$t/$f" "$s/$f" || { touch "$s/done"; forget "$n" >/dev/null; bad "It could not be read"; }
+	done
+	(cd "$s" && sha256sum system.gz boot.gz) | cmp -s - "$s/sums" || { touch "$s/done"; forget "$n" >/dev/null; bad "It is damaged. It was not kept"; }
+	touch "$s/done"; sync
+	say "Done. 'The newest snapshot' can bring it back now"
+}
+
+files_to_card() {
+	ours; need_card
+	t=$SD/NOXEN-files; mkdir -p "$t" || bad "The card cannot be written"
+	did=0 lost=0
+	for d in Pictures DCIM Camera Documents Downloads Music Videos Movies Recordings; do
+		[ -d "$HOME_DIR/$d" ] || continue
+		say "- $d"
+		find "$HOME_DIR/$d" -type f > "$W/files"
+		while IFS= read -r f; do
+			o=$t/${f#"$HOME_DIR"/}
+			[ -e "$o" ] && [ "$(stat -c %s "$o")" = "$(stat -c %s "$f")" ] && continue
+			mkdir -p "$(dirname "$o")" 2>/dev/null
+			if cp "$f" "$o" 2>/dev/null; then did=$((did + 1)); else lost=$((lost + 1)); rm -f "$o"; say "  not copied: ${f##*/}"; fi
+		done < "$W/files"
+	done
+	sync
+	[ $lost = 0 ] || bad "$did files copied, $lost were not"
+	say "Done: $did new files copied to NOXEN-files on the card"
+}
+
+# ---------- Care ----------
+fix() {
+	say "1 of 3: a report, in case it is needed"; report >/dev/null 2>&1
+	say "2 of 3: repair"
+	(repair) || bad "The repair did not work. Bring a snapshot back, or install again"
+	say "3 of 3: a careful next start"
+	mkdir -p "$OURS/orders"; touch "$OURS/orders/safe-start"
+	[ "${1:-0}" -ge 3 ] && touch "$OURS/orders/old-interface" && say "  with the interface from before the last update"
+	sync
+	say "Done. Start NOXEN OS now"
+}
+
+health() {
+	worst=0
+	line() { say "$1 $2: $3"; [ "$1" = "!" ] && worst=1; return 0; }
+	c=$(battery); m=+; [ "$c" -lt 15 ] && m=!; line $m Battery "$c% $(bat status) $(bat health)"
+	t=$(bat temp); [ -n "$t" ] && { m=+; [ "$t" -gt 450 ] && m=!; line $m "Its temperature" "$((t / 10)) C"; }
+	line + Memory "$(awk '/MemTotal/ { printf "%.1f GB", $2 / 1048576 }' /proc/meminfo)"
+	for f in life_time device_life_time_estimation_a; do
+		l=$(cat /sys/class/block/mmcblk0/device/$f 2>/dev/null | cut -d' ' -f1); [ -n "$l" ] || continue
+		l=$((l)); m=+; [ $l -ge 9 ] && m=!; [ $l -gt 0 ] && line $m "The storage chip" "about $(((l - 1) * 10)) to $((l * 10))% of its life used"; break
+	done
+	a=$(cut -d' ' -f1 /proc/uptime); dd if="$BY/SYSTEM" of=/dev/null bs=1048576 count=128 2>/dev/null; b=$(cut -d' ' -f1 /proc/uptime)
+	line + "It reads" "$(awk -v a="$a" -v b="$b" 'BEGIN { d = b - a; if (d < 0.05) d = 0.05; printf "%d MB in a second", 128 / d }')"
+	has_data && { f=$(room); m=+; [ "$f" -lt 1048576 ] && m=!; line $m "Free space" "$(gb "$f")"; }
+	for f in /usr/bin/noxen-shell /usr/libexec/noxen/noxen-session /usr/libexec/noxen/noxen-helper /etc/init.d/noxen-shell /sbin/init /etc/fstab; do
+		tool debugfs -R "stat $f" "$(part 2)" 2>/dev/null | grep -qE "Type: (regular|symlink)" || line ! "Missing from the system" "$f"
+	done
+	for p in 1 2; do
+		tool e2fsck -f -n "$(part $p)" > "$W/fsck.log" 2>&1; r=$?
+		n="The system"; [ $p = 1 ] && n="Its start files"
+		if [ $r = 0 ]; then line + "$n" fine; else line ! "$n" "has mistakes, Repair mends them"; fi
+	done
+	[ $worst = 0 ] || bad "Look at the lines with !"
+	say "All of it is fine"
+}
+
+# what the snapshot and the system differ in, by pieces of 16 MB
+changed() {
+	ours
+	n=$(pick newest); [ -n "$n" ] || bad "There is no snapshot to compare with"
+	b=$(bytes "$BY/SYSTEM"); all=$(((b + 16777215) / 16777216)); c=0; other=0
+	say "Since the snapshot of $n..."
+	pigz -dc < "$OURS/snapshots/$n/system.gz" | {
+		while [ $c -lt $all ]; do
+			x=$(head -c 16777216 | sha256sum); y=$(dd if="$BY/SYSTEM" bs=16777216 skip=$c count=1 2>/dev/null | sha256sum)
+			[ "$x" = "$y" ] || other=$((other + 1))
+			c=$((c + 1))
+		done
+		if [ $other = 0 ]; then say "Nothing changed: the system is the snapshot"; else say "$other of $all pieces changed, $((other * 100 / all))%"; fi
+	}
+	say "The system then: $(cat "$OURS/snapshots/$n/version" 2>/dev/null), now: $(cat "$W/version" 2>/dev/null)"
+}
+
+memory() {
+	f=$W/ram; k=$(awk '/MemAvailable|MemFree/ { print $2; exit }' /proc/meminfo)
+	mb=$((k / 1024 * 6 / 10)); [ $mb -gt 900 ] && mb=900; [ $mb -ge 32 ] || bad "Too little of it is free"
+	[ -n "$NX_BY" ] && mb=32
+	say "$mb MB of it, twice..."
+	for i in 1 2; do
+		x=$(dd if=/dev/urandom bs=1048576 count=$mb 2>/dev/null | tee "$f" | sha256sum | cut -c1-64)
+		for j in 1 2 3; do
+			[ "$(sha256sum < "$f" | cut -c1-64)" = "$x" ] || { rm -f "$f"; bad "It does not give back what was written. The memory has a fault"; }
+		done
+		rm -f "$f"; say "  round $i is right"
+	done
+	say "This part of the memory is sound"
+}
+
+# what programs can make again by themselves
+space() {
+	ours
+	a=$(room)
+	f=$HOME_DIR/.cache
+	if [ -d "$f" ] && [ ! -L "$f" ]; then
+		say "- What programs kept for later: $(gb "$(du -sk "$f" | cut -f1)")"
+		find "$f" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+	fi
+	say "- Reports, all but the newest three"
+	ls "$OURS"/reports/report-*.txt 2>/dev/null | sort | awk '{ l[NR] = $0 } END { for (i = 1; i <= NR - 3; i++) print l[i] }' | while IFS= read -r o; do rm -f "$o"; done
+	sync
+	say "Done: $(gb $(($(room) - a))) more is free. No file of yours was touched"
+}
+
+messages() {
+	case "$1" in
+	kernel) cat /sys/fs/pstore/console-ramoops* 2>/dev/null | tail -n 60 | cut -c1-110 | grep . || say "Nothing was kept from the last start" ;;
+	guard) read_file 2 /var/log/noxen-bootguard.log | tail -n 40 | grep . || say "No start has failed" ;;
+	recovery) tail -n 40 /tmp/recovery.log 2>/dev/null | cut -c1-110 | grep . || say "There are no messages" ;;
+	changes) { read_file 2 /var/log/apk.log | tail -n 30; read_file 2 /var/log/noxen-update.txt | tail -n 20; } | cut -c1-110 | grep . || say "Nothing is written down" ;;
+	*) read_file 2 /var/log/noxen-shell.log | tail -n 60 | cut -c1-110 | grep . || say "There are no messages" ;;
+	esac
+}
+
+# ---------- Files ----------
+# the pages say once which file is meant; it is kept here, never typed again
+# into a command
+kind() {
+	rm -f "$W/is.fzip" "$W/is.fimg" "$W/is.fother"
+	printf '%s' "$1" > "$W/file"
+	case "$1" in
+	*.zip | *.ZIP) touch "$W/is.fzip" ;;
+	*.img | *.IMG) touch "$W/is.fimg" ;;
+	*) touch "$W/is.fother" ;;
+	esac
+}
+
+the_file() { f=$(cat "$W/file" 2>/dev/null); [ -f "$f" ] || bad "That file is not there any more"; }
+
+file_mark() { # copy | move
+	[ -s "$W/file" ] || return 1
+	echo "$1" > "$W/clip-how"; cp "$W/file" "$W/clip"; touch "$W/is.clip"
+}
+
+file_put() {
+	f=$(cat "$W/clip" 2>/dev/null); how=$(cat "$W/clip-how" 2>/dev/null)
+	[ -f "$f" ] || { rm -f "$W/is.clip"; bad "That file is not there any more"; }
+	[ -d "$1" ] || bad "This place cannot be written"
+	o=${1%/}/$(basename "$f")
+	[ ! -e "$o" ] || bad "A file with this name is there already"
+	k=$(du -k "$f" | cut -f1)
+	[ "$(df -k "$1" | tail -n 1 | awk '{ print $(NF-2) }')" -gt "$k" ] || bad "There is not enough room there"
+	say "${f##*/}"
+	carry "$f" "$o" || bad "It could not be written whole. Nothing was kept there"
+	[ "$how" = move ] && rm -f "$f"
+	rm -f "$W/is.clip" "$W/clip" "$W/clip-how"; sync
+	say "Done, checked"
+}
+
+file_rm() { the_file; rm -f "$f"; sync; [ ! -e "$f" ] || bad "It could not be deleted"; say "Done, it is deleted"; }
+
+file_sum() { the_file; say "${f##*/}"; sha256sum < "$f" | cut -c1-64 | sed 's/.\{32\}/&\n/' ; }
+
+file_read() { the_file; head -c 20000 "$f" | tr -cd '\11\12\40-\176' | head -n 40 | cut -c1-110 | grep . || bad "There is no text in it"; }
+
+# ---------- Images and single partitions ----------
+img_to() { # BOOT | RECOVERY
+	power 25; the_file
+	[ "$(head -c 8 "$f")" = "ANDROID!" ] || bad "This is not a start image, nothing was written"
+	[ "$(stat -c %s "$f")" -le "$(bytes "$BY/$1")" ] || bad "It is larger than $1, nothing was written"
+	say "- $1"
+	$DD if="$f" of="$BY/$1" bs=1048576 conv=notrunc 2>/dev/null; sync
+	same "$f" "$BY/$1" || bad "$1 does not read back the same. Do not restart: try again"
+	say "Done, checked"
+}
+
+parts_keep() {
+	ours
+	[ "$(room)" -gt 400000 ] || bad "It needs 400 MB free"
+	t=$HOME_DIR/NOXEN-copies/$(date +%Y-%m-%d_%H-%M)
+	mkdir -p "$t" || bad "It could not be written"
+	for p in BOOT RECOVERY PARAM EFS; do
+		[ -e "$BY/$p" ] || continue
+		say "- $p"
+		cat "$BY/$p" > "$t/$p.img" && sync && cmp -s "$BY/$p" "$t/$p.img" || bad "It could not be kept"
+	done
+	(cd "$t" && sha256sum ./*.img > SHA256.txt)
+	chown -R "$(stat -c %u:%g "$HOME_DIR")" "$HOME_DIR/NOXEN-copies" 2>/dev/null; sync
+	say "Done, checked. They are in NOXEN-copies"
+}
+
+# from a page of the other program back to the interface
+own() {
+	rm -f "$W"/to.* "$W/handed"; touch "$W/again"
+	for p in /proc/[0-9]*; do [ "$(readlink "$p/exe")" = /sbin/recovery ] && kill -9 "${p#/proc/}"; done
+}
+
+# ---------- The lock of the recovery ----------
+pin_sum() { { cat "$OURS/pin-salt"; printf '%s' "$1"; } 2>/dev/null | sha256sum | cut -c1-64; }
+
+pin_set() {
+	ours
+	case "$1" in *[!0-9]* | '' | ? | ?? | ???) bad "Four digits or more" ;; esac
+	head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$OURS/pin-salt"
+	pin_sum "$1" > "$OURS/pin.new" && mv "$OURS/pin.new" "$OURS/pin" && chmod 600 "$OURS/pin" "$OURS/pin-salt"; sync
+	touch "$W/is.unlocked"
+	say "Done, the recovery asks for your PIN from now on"
+}
+
+# a wrong one waits
+pin_try() {
+	rm -f "$W/is.unlocked"
+	[ -s "$OURS/pin" ] && [ "$(pin_sum "$1")" = "$(cat "$OURS/pin")" ] && { touch "$W/is.unlocked"; return 0; }
+	sleep 2
+}
+
+pin_off() { ours; rm -f "$OURS/pin" "$OURS/pin-salt"; sync; say "Done, it opens without a PIN"; }
+
+# ---------- What the system asked for before it restarted to here ----------
+# the installer is the ZIP's own: before it, the wish is taken back (a file
+# that fails must not be tried at every start); after it, how it went is left
+asked() {
+	ours; rm -f "$OURS/todo" "$OURS/todo-file" "$W/is.todo" "$W/todo.zip"; sync
+}
+asked_done() { # ok | failed
+	ours; case "$1" in ok) r=ok ;; *) r=failed ;; esac
+	grep -a . /tmp/nxzip/said 2>/dev/null | tr -cd '\11\12\40-\176' | tail -c 6000 > "$OURS/out.txt"
+	echo "install $r $(date +%Y-%m-%d_%H:%M)" > "$OURS/last"; sync
+}
+
+todo() {
+	ours
+	w=$(head -c 20 "$OURS/todo" 2>/dev/null | tr -cd 'a-z'); rm -f "$OURS/todo" "$OURS/todo-file" "$W/is.todo"; sync
+	case "$w" in
+	install) bad "The file to install is not there any more" ;;
+	snapshot | repair | report | health) say "NOXEN OS asked for this: $w"; do_it "$w" ;;
+	*) bad "NOXEN OS asked for nothing" ;;
+	esac
+}
+
+# ---------- Everything of the user's ----------
+erase() {
+	power 20
+	ours
+	[ -d "$HOME_DIR" ] || bad "Nothing to erase was found"
+	say "Erasing your files, apps and settings in NOXEN OS..."
+	# these two folders and no others; they stay, empty, with their owner
+	for f in "$DATA/noxen-root/home/user" "$DATA/noxen-storage/user"; do
+		[ -d "$f" ] && [ ! -L "$f" ] || continue
+		find "$f" -mindepth 1 -maxdepth 1 -exec rm -rf {} + || bad "Not everything could be erased"
+	done
+	rm -f "$OURS/tries" "$OURS"/orders/*
+	sync
+	say "Done. The first setup begins at the next start"
+}
+
+# ---------- A report of what went wrong ----------
+report() {
+	ours
+	n=report-$(date +%Y-%m-%d_%H-%M).txt
+	mkdir -p "$OURS/reports"
+	{
+		echo "NOXEN Recovery report, $(date)"
+		echo "System: $(cat "$W/version" 2>/dev/null)  build: $(cat "$W/serial" 2>/dev/null)  tries: $(cat "$OURS/tries" 2>/dev/null)  battery: $(battery)%"
+		echo "== last lines of the kernel before this start"
+		for f in /sys/fs/pstore/console-ramoops*; do [ -r "$f" ] && tail -n 400 "$f"; done
+		echo "== disks"
+		for p in 1 2; do tool debugfs -R "show_super_stats -h" "$(part $p)" 2>/dev/null | grep -E "state|errors|error time|Last mount|features"; done
+		for f in /var/log/noxen-shell.log /var/log/noxen-update.txt /var/log/noxen-bootguard.log; do
+			echo "== $f"; read_file 2 "$f" | tail -n 300
+		done
+		echo "== recovery"; tail -n 150 /tmp/recovery.log 2>/dev/null
+	} > "$OURS/reports/$n" 2>/dev/null
+	[ -s "$OURS/reports/$n" ] || bad "It could not be written"
+	say "Kept: $OURS/reports/$n"
+	if grep -q " $SD " /proc/mounts 2>/dev/null || [ -n "$NX_SD" ]; then
+		cp "$OURS/reports/$n" "$SD/" 2>/dev/null && say "And on the memory card"
+	fi
+	sync
+}
+
+run() {
+	case "$1" in
+	repair) repair ;;
+	fix) fix "$(cat "$OURS/tries" 2>/dev/null | tr -cd 0-9)" ;;
+	safe) order safe-start "The next start is a safe one: no Android, no apps by themselves, plain drawing" ;;
+	old-interface) order old-interface "The next start takes the interface from before the last update" ;;
+	reset-look) order reset-look "The next start puts the look and the settings back as they were new. Your files, apps and screen lock stay" ;;
+	forget-wifi) order forget-wifi "The next start forgets the Wi-Fi networks. You choose yours again" ;;
+	boot) boot_from_system ;;
+	snapshot) snapshot ;;
+	bring) bring_back "${2:-newest}" ;;
+	boot-keep) boot_keep ;;
+	boot-kept) boot_kept ;;
+	changed) changed ;;
+	memory) memory ;;
+	guard-off) ours; touch "$OURS/unguarded"; sync; say "The boot guard is off" ;;
+	guard-on) ours; rm -f "$OURS/unguarded"; sync; say "The boot guard is on" ;;
+	file-put) file_put "$2" ;;
+	file-rm) file_rm ;;
+	file-sum) file_sum ;;
+	file-read) file_read ;;
+	pin-set) pin_set "$2" ;;
+	pin-off) pin_off ;;
+	img-boot) img_to BOOT ;;
+	img-recovery) img_to RECOVERY ;;
+	parts-keep) parts_keep ;;
+	drop) ours; n=$(pick before); [ -n "$n" ] || bad "There is only one, or none"; forget "$n" ;;
+	to-card) to_card ;;
+	from-card) from_card ;;
+	files-to-card) files_to_card ;;
+	health) health ;;
+	space) space ;;
+	erase) erase ;;
+	report) report ;;
+	*) bad "nx: status todo fix repair safe old-interface reset-look forget-wifi boot boot-keep boot-kept changed memory guard-on guard-off snapshot bring drop to-card from-card files-to-card health space messages report erase" ;;
+	esac
+}
+
+# The message window's words: signs for how each step went, and Arabic when the
+# recovery speaks it. A line without a translation stays as it is
+paint() {
+	[ -n "$BASH_VERSION" ] || { cat; return; }
+	en=() pad=() ar=()
+	if [ -s "$D/messages.ar" ] && [ "$NX_LANG" = ar ]; then
+		while IFS='|' read -r a b c; do en+=("$a"); pad+=("$b"); ar+=("$c"); done < "$D/messages.ar"
+	fi
+	while IFS= read -r l || [ -n "$l" ]; do
+		case "$l" in
+		'- '*) m='›' t=${l#- } ;;
+		'+ '*) m='✓' t=${l#+ } ;;
+		'! '*) m='✕' t=${l#! } ;;
+		'Done'* | 'Kept'* | 'All of it is fine' | '  fine' | '  had mistakes'* | '  round '* | '  the one of'* | 'This part of'*) m='✓' t=${l#  } ;;
+		'  '*0%) n=${l//[!0-9]/}; t=; for k in 1 2 3 4 5 6 7 8 9 10; do [ $((k * 10)) -le "$n" ] && t="$t■" || t="$t□"; done; printf '      %s   %s\n' "$t" "${l#  }"; continue ;;
+		'  '*) m=' ' t=${l#  } ;;
+		*) m='' t=$l ;;
+		esac
+		i=0 hit=
+		while [ $i -lt ${#en[@]} ]; do
+			# a * in the table is a number or a name in the line
+			if [[ "$t" == ${en[i]//[()]/?} ]]; then hit=1; break; fi
+			i=$((i + 1))
+		done
+		if [ -z "$hit" ]; then
+			if [ -n "$m" ]; then printf ' %s  %s\n' "$m" "$t"; else printf '%s\n' "$t"; fi
+			continue
+		fi
+		p=${en[i]//\(/\\(} p=${p//\)/\\)} p=${p//./\\.}; p=${p//\*/(.+)}
+		o=${ar[i]} s=${pad[i]}
+		if [[ "$t" =~ ^$p$ ]]; then
+			for k in 1 2 3; do v=${BASH_REMATCH[k]}; case "$o" in *"{$k}"*) o=${o//"{$k}"/$v}; s=$((s - 2 * ${#v})) ;; esac; done
+		fi
+		[ "$s" -gt 0 ] || s=0
+		printf '%*s%s  %s\n' "$s" '' "$o" "${m:- }"
+	done
+}
+
+# runs it, and leaves for the system how it went
+do_it() {
+	# what it says is kept too: the system's Settings show it
+	rm -f "$W/say" "$W/said"
+	# what the window said before goes up, out of sight
+	[ -n "$NX_BY" ] || for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24; do echo " "; done
+	if mkfifo "$W/say" 2>/dev/null; then
+		tee "$W/said" < "$W/say" | paint &
+		(run "$@") > "$W/say" 2>&1; r=$?
+		wait
+	else
+		(run "$@"); r=$?
+	fi
+	rm -f "$W/live.ok"
+	if [ -d "$DATA/noxen-root" ] && grep -qs . /proc/mounts; then
+		mkdir -p "$OURS"; echo "$1 $([ $r = 0 ] && echo ok || echo failed) $(date +%Y-%m-%d_%H:%M)" > "$OURS/last"
+		tail -c 6000 "$W/said" > "$OURS/out.txt" 2>/dev/null; sync
+	fi
+	return $r
+}
+
+case "$1" in
+status) status ;;
+messages) messages "$2" ;;
+kind) kind "$2" ;;
+file-mark) file_mark "$2" ;;
+pin-try) pin_try "$2" ;;
+card) card ;;
+own) own < /dev/null > /dev/null 2>&1 & ;;
+todo) todo ;;
+asked) asked ;;
+asked-done) asked_done "$2" ;;
+*) do_it "$@" ;;
+esac

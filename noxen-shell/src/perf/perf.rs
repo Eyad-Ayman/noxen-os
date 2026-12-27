@@ -104,8 +104,11 @@ pub fn thermal_check(ui: &AppWindow) {
         .filter_map(|v| v.trim().parse::<f32>().ok())
         .map(|v| v / 1000.0)
         .fold(None, |m: Option<f32>, v| Some(m.map_or(v, |m| m.max(v))));
-    let hot = batt.is_some_and(|t| t >= 42.0) || cpu.is_some_and(|t| t >= 78.0);
-    let cool = batt.is_none_or(|t| t < 39.0) && cpu.is_none_or(|t| t < 68.0);
+    // "Earlier" (Settings, Speed): four degrees sooner, eight for the chip
+    let early = crate::controller::shared().and_then(|st| st.try_borrow().ok().map(|s| s.store.data.prefs.get("nx_heat").map(|v| v == "Earlier").unwrap_or(false))).unwrap_or(false);
+    let (b, c) = if early { (4.0, 8.0) } else { (0.0, 0.0) };
+    let hot = batt.is_some_and(|t| t >= 42.0 - b) || cpu.is_some_and(|t| t >= 78.0 - c);
+    let cool = batt.is_none_or(|t| t < 39.0 - b) && cpu.is_none_or(|t| t < 68.0 - c);
     let theme = ui.global::<Theme>();
     let was = HOT.with(|h| h.get());
     if hot && !was && !theme.get_lite() {

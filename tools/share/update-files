@@ -1,0 +1,89 @@
+#!/sbin/sh
+# NOXEN OS, some of its files renewed from a recovery (NOXEN Recovery or TWRP).
+# Copyright 2026 the NOXEN OS project, GPLv3.
+#
+# The system's file system is newer than a recovery's kernel, which cannot
+# mount it: the files go in with debugfs, brought along. Everything is checked
+# first, the files from before are kept, and what was written is read back.
+# BOOT, RECOVERY and the user's data are not written.
+# NX_BY, NX_KEEP, NX_TMP, NX_DEVICE, NX_BATTERY, NX_TOOLS: for the tests.
+OUT=$2 ZIP=$3
+BY=${NX_BY:-/dev/block/platform/13540000.dwmmc0/by-name}
+KEEP=${NX_KEEP:-/data/noxen-recovery}/before-update
+T=${NX_TMP:-/tmp}/nxup
+
+say() { [ -n "$NX_BY" ] && echo "$*" || printf 'ui_print %s\nui_print\n' "$*" >> "/proc/self/fd/$OUT"; }
+bar() { [ -n "$NX_BY" ] || echo "progress $1 $2" >> "/proc/self/fd/$OUT"; }
+stop() { say " "; say "! $1"; [ -z "$2" ] || say "  $2"; rm -rf "$T"; exit 1; }
+none="Nothing was changed"
+sum() { sha256sum "$1" 2>/dev/null | cut -c1-64; }
+run() { if [ -n "$NX_TOOLS" ]; then p=$1; shift; "$p" "$@"; else p=$1; shift; "$T/tools/ld-musl-aarch64.so.1" --library-path "$T/tools" "$T/tools/$p" "$@"; fi; }
+ask() { run debugfs -R "$1" "$FS" 2>/dev/null; }
+change() { run debugfs -w -R "$1" "$FS" >> "$T/log" 2>&1; }
+# every file of the list: MODE SHA NAME PATH
+each() { while read -r m s n p; do "$1" "$m" "$s" "$n" "$p" || return 1; done < "$T/list"; }
+
+say " "
+say "NOXEN OS $(unzip -p "$ZIP" version)"
+say " "
+d=${NX_DEVICE:-$(getprop ro.product.device) $(getprop ro.build.product) $(getprop ro.product.model)}
+case "$d" in *gtaxllte* | *SM-T585*) ;; *) stop "This is for the SM-T585 only. This tablet is: $d" "$none" ;; esac
+[ -e "$BY/SYSTEM" ] || stop "SYSTEM was not found" "$none"
+b=${NX_BATTERY:-$(cat /sys/class/power_supply/battery/capacity 2>/dev/null || echo 100)}
+[ "$b" -ge 30 ] || stop "The battery is at $b%. Charge it to 30% first" "$none"
+
+say "1/4  Checking the file..."
+bar 0.2 20
+rm -rf "$T"; mkdir -p "$T" && unzip -q -o "$ZIP" -d "$T" || stop "The file could not be opened" "$none"
+chmod -R 755 "$T/tools" 2>/dev/null
+right() { [ "$(sum "$T/files/$3")" = "$2" ]; }
+[ -s "$T/list" ] && each right || stop "The file is damaged. Copy it again" "$none"
+at=$(dd if="$BY/SYSTEM" bs=1 skip=$((1024 + 128 + 32)) count=8 2>/dev/null | od -An -tu4 | awk '{print $1 + $2 * 4294967296}')
+case "$at" in '' | 0 | *[!0-9]*) stop "The system was not found in SYSTEM" "$none" ;; esac
+FS="$BY/SYSTEM?offset=$((at * 512))"
+ask "stat /usr/bin/noxen-shell" | grep -q "Inode:" || stop "There is no NOXEN OS on this tablet" "$none"
+
+say "2/4  Checking the system..."
+bar 0.2 40
+# after a sudden stop the last writes wait in the journal. e2fsck cannot bring
+# them in inside a larger partition, so the system gets a device of its own
+if ask "show_super_stats -h" | grep -q "needs_recovery"; then
+	lp=$(losetup -f 2>/dev/null) && losetup -o $((at * 512)) "$lp" "$BY/SYSTEM" 2>> "$T/log" && {
+		run e2fsck -p "$lp" >> "$T/log" 2>&1; sync; losetup -d "$lp"; }
+	ask "show_super_stats -h" | grep -q "needs_recovery" && stop "The tablet was not turned off properly. Start it, restart it from its own menu, then install this" "$none"
+fi
+run e2fsck -p "$FS" >> "$T/log" 2>&1; [ $? -lt 4 ] || stop "The system's file system needs a repair first" "$none"
+
+say "3/4  Keeping the files that are there now..."
+bar 0.2 20
+[ -n "$NX_KEEP" ] || grep -q " /data " /proc/mounts || mount /data 2>/dev/null || stop "Your data can't be opened, so the old files can't be kept" "$none"
+rm -rf "$KEEP.new"; mkdir -p "$KEEP.new" || stop "There is no room to keep the old files" "$none"
+keep() { ask "dump $4 $KEEP.new/$3"; [ -s "$KEEP.new/$3" ] && [ "$(stat -c %s "$KEEP.new/$3")" = "$(ask "stat $4" | sed -n 's/.*Size: \([0-9]*\).*/\1/p' | head -n 1)" ]; }
+each keep || stop "The old files could not be kept" "$none"
+cp "$T/list" "$KEEP.new/list"; sync; rm -rf "$KEEP"; mv "$KEEP.new" "$KEEP" || stop "The old files could not be kept" "$none"
+
+# written beside the old one, read back, and only then put in its place
+put() { # FILE MODE PATH
+	change "rm $3.nxnew"; change "write $1 $3.nxnew"
+	change "sif $3.nxnew mode 0100$2"; change "sif $3.nxnew uid 0"; change "sif $3.nxnew gid 0"
+	ask "dump $3.nxnew $T/back"; [ "$(sum "$T/back")" = "$(sum "$1")" ] || { change "rm $3.nxnew"; rm -f "$T/back"; return 1; }
+	rm -f "$T/back"; change "rm $3"; change "ln $3.nxnew $3"; change "unlink $3.nxnew"
+}
+new() { put "$T/files/$3" "$1" "$4"; }
+old() { put "$KEEP/$3" "$1" "$4"; }
+same() { ask "dump $4 $T/back"; [ "$(sum "$T/back")" = "$2" ]; r=$?; rm -f "$T/back"; return $r; }
+whole() { run e2fsck -fn "$FS" >> "$T/log" 2>&1; }
+
+say "4/4  Writing. Do not turn the tablet off..."
+bar 0.4 60
+if each new && sync && each same && whole; then :; else
+	say "     it went wrong, the old files return..."
+	cp "$T/log" "$KEEP/log" 2>/dev/null
+	each old; sync
+	whole && stop "Not installed. The old files are back" "What happened is in $KEEP/log"
+	stop "Not installed, and the system needs a repair" "Do not restart. The old files are in $KEEP"
+fi
+rm -rf "$T"
+say " "
+say "Done, and checked. Your files were not touched"
+exit 0

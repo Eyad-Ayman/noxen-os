@@ -1,6 +1,6 @@
 //! Lettore audio/video su GStreamer (playbin). I fotogrammi video escono da
 //! un appsink in RGBA e arrivano alla UI tramite la callback `on_frame`.
-//! Sul Lumia non c'è decodifica hardware in mainline: meglio restare sul 480p.
+//! The processor decodes the picture: 480p keeps it smooth.
 
 #[cfg(not(feature = "native"))]
 #[allow(unused_imports)]
@@ -10,12 +10,16 @@ pub enum Event {
     None,
     Eos,
     Error(String),
+    /// the one that was queued has begun, with no pause between
+    Next,
 }
 
 #[cfg(feature = "native")]
-pub use real::{set_media_gain, Player};
+pub use real::{set_media_gain, set_tone, Player};
 #[cfg(not(feature = "native"))]
 pub fn set_media_gain(_g: f32) {}
+#[cfg(not(feature = "native"))]
+pub fn set_tone(_i: usize) {}
 #[cfg(not(feature = "native"))]
 pub use stub::Player;
 
@@ -61,6 +65,11 @@ mod stub {
         pub fn is_playing(&self) -> bool {
             self.playing
         }
+        pub fn queue(&self, _path: Option<&Path>) {}
+        pub fn start_at(&self, secs: u64) {
+            self.pos.set(secs as f64);
+        }
+        pub fn set_rate(&mut self, _rate: f64) {}
         pub fn set_playing(&mut self, play: bool) {
             self.playing = play;
         }
@@ -102,6 +111,27 @@ pub struct Player {
     playbin: gst::Element,
     _sink: gst_app::AppSink,
     playing: bool,
+    rate: f64,
+    /// second to go to as soon as the length is known
+    start: std::cell::Cell<Option<u64>>,
+    ahead: std::sync::Arc<std::sync::Mutex<Ahead>>,
+}
+
+/// What follows without a pause, and whether it was already handed over
+#[derive(Default)]
+struct Ahead {
+    uri: Option<String>,
+    given: bool,
+}
+
+/// 0 as it is, 1 more bass, 2 clearer voices, 3 more treble
+static TONE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// decibels of the low, middle and high band
+const TONES: [[f64; 3]; 4] = [[0.0; 3], [6.0, 0.0, -1.0], [-6.0, 5.0, 1.0], [-1.0, 0.0, 6.0]];
+
+/// From the next song or video
+pub fn set_tone(i: usize) {
+    TONE.store(i.min(TONES.len() - 1), std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Media volume of the players, against the hardware level (the system
@@ -162,12 +192,42 @@ impl Player {
         }
         playbin.set_property("volume", gain());
         PLAYBINS.lock().unwrap_or_else(|e| e.into_inner()).push(playbin.downgrade());
-        Ok(Player { playbin, _sink: sink, playing: false })
+        // shortly before the end the player asks for more: the next song is
+        // read while this one still plays
+        let ahead: std::sync::Arc<std::sync::Mutex<Ahead>> = Default::default();
+        let a = ahead.clone();
+        playbin.connect("about-to-finish", false, move |v| {
+            let mut a = a.lock().unwrap_or_else(|e| e.into_inner());
+            if let (Some(uri), Ok(pb)) = (a.uri.take(), v[0].get::<gst::Element>()) {
+                pb.set_property("uri", uri);
+                a.given = true;
+            }
+            None
+        });
+        // after a jump the decoder gives pictures with parts of them missing
+        // until it has a whole one, and squares of the old place stay on the
+        // screen: such a picture is not shown, the last whole one stays
+        playbin.connect("deep-element-added", false, |v| {
+            if let Some(Ok(e)) = v.get(2).map(|e| e.get::<gst::Element>()) {
+                for (name, on) in [("output-corrupt", false), ("discard-corrupted-frames", true)] {
+                    if e.find_property(name).is_some_and(|p| p.value_type() == bool::static_type()) {
+                        e.set_property(name, on);
+                    }
+                }
+            }
+            None
+        });
+        Ok(Player { playbin, _sink: sink, playing: false, rate: 1.0, start: Default::default(), ahead })
     }
 
     pub fn load(&mut self, path: &Path) -> Result<(), String> {
         let uri = media::file_uri(path).ok_or("percorso non valido")?;
         let _ = self.playbin.set_state(gst::State::Null);
+        self.fresh();
+        // Film.srt beside Film.mp4: its subtitles
+        let srt = path.with_extension("srt");
+        let sub = if srt.is_file() { media::file_uri(&srt) } else { None };
+        self.playbin.set_property("suburi", sub.map(|s| s.to_string()));
         self.playbin.set_property("uri", &uri);
         self.playbin.set_state(gst::State::Playing).map_err(|e| e.to_string())?;
         self.playing = true;
@@ -177,10 +237,51 @@ impl Player {
     /// A stream or a podcast episode on the network (http, https)
     pub fn load_uri(&mut self, uri: &str) -> Result<(), String> {
         let _ = self.playbin.set_state(gst::State::Null);
+        self.fresh();
+        self.playbin.set_property("suburi", None::<String>);
         self.playbin.set_property("uri", uri);
         self.playbin.set_state(gst::State::Playing).map_err(|e| e.to_string())?;
         self.playing = true;
         Ok(())
+    }
+
+    /// Stopped, about to play something else: normal speed, the tone as set
+    fn fresh(&mut self) {
+        self.rate = 1.0;
+        self.start.set(None);
+        *self.ahead.lock().unwrap_or_else(|e| e.into_inner()) = Ahead::default();
+        let b = TONES[TONE.load(std::sync::atomic::Ordering::Relaxed)];
+        // no filter at all when there is nothing to change
+        let eq = (b != TONES[0]).then(|| gst::ElementFactory::make("equalizer-3bands").build().ok()).flatten();
+        if let Some(q) = &eq {
+            for (i, v) in b.iter().enumerate() {
+                q.set_property(&format!("band{i}"), *v);
+            }
+        }
+        self.playbin.set_property("audio-filter", eq);
+    }
+
+    /// The song after this one (None: nothing follows)
+    pub fn queue(&self, path: Option<&Path>) {
+        let mut a = self.ahead.lock().unwrap_or_else(|e| e.into_inner());
+        if !a.given {
+            a.uri = path.and_then(media::file_uri).map(|u| u.to_string());
+        }
+    }
+
+    pub fn start_at(&self, secs: u64) {
+        self.start.set(Some(secs));
+    }
+
+    pub fn set_rate(&mut self, rate: f64) {
+        self.rate = rate.clamp(0.25, 3.0);
+        if let Some(t) = self.playbin.query_position::<gst::ClockTime>() {
+            self.go(t);
+        }
+    }
+
+    fn go(&self, t: gst::ClockTime) {
+        let _ = self.playbin.seek(self.rate, gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, gst::SeekType::Set, t, gst::SeekType::None, gst::ClockTime::NONE);
     }
 
     pub fn is_playing(&self) -> bool {
@@ -208,15 +309,24 @@ impl Player {
     pub fn seek_fraction(&self, f: f32) {
         let d = self.playbin.query_duration::<gst::ClockTime>().unwrap_or(gst::ClockTime::ZERO);
         let t = gst::ClockTime::from_nseconds((d.nseconds() as f64 * f.clamp(0.0, 1.0) as f64) as u64);
-        let _ = self.playbin.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, t);
+        self.go(t);
     }
 
     /// Da chiamare ogni tanto dal thread della UI
     pub fn poll(&self) -> Event {
+        if let Some(s) = self.start.get().filter(|_| self.duration() > 0) {
+            self.start.set(None);
+            self.go(gst::ClockTime::from_seconds(s));
+        }
         let Some(bus) = self.playbin.bus() else { return Event::None };
         while let Some(msg) = bus.pop() {
             match msg.view() {
                 gst::MessageView::Eos(_) => return Event::Eos,
+                gst::MessageView::StreamStart(_) => {
+                    if std::mem::take(&mut self.ahead.lock().unwrap_or_else(|e| e.into_inner()).given) {
+                        return Event::Next;
+                    }
+                }
                 gst::MessageView::Error(e) => return Event::Error(e.error().to_string()),
                 _ => {}
             }
@@ -275,5 +385,21 @@ mod tests {
             }
         }
         assert!(eos, "il video da 1 s deve finire");
+        // queued: it goes on into the next one, once, then ends
+        p.load(&src).unwrap();
+        p.queue(Some(&src));
+        let (mut on, mut end) = (0, false);
+        for _ in 0..80 {
+            std::thread::sleep(Duration::from_millis(100));
+            match p.poll() {
+                Event::Next => on += 1,
+                Event::Eos => {
+                    end = true;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        assert!(on == 1 && end, "{on} {end}");
     }
 }

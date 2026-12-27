@@ -56,6 +56,8 @@ struct Acc {
     to_screen_us: u64,
     to_screen_max_us: u64,
     to_screen_n: u32,
+    /// frames that went straight to the screen (pace.rs)
+    direct: u32,
 }
 
 thread_local! {
@@ -102,6 +104,7 @@ fn lap() -> Duration {
 
 /// A frame starts: the renderer is about to walk the items
 pub(crate) fn frame_begin() {
+    crate::late::begin();
     if !enabled() {
         return;
     }
@@ -120,6 +123,7 @@ pub(crate) fn frame_begin() {
 
 /// Drawing done, the wait for the screen begins
 pub(crate) fn wait_begin() {
+    crate::late::drawn();
     if !enabled() {
         return;
     }
@@ -161,6 +165,7 @@ pub(crate) fn swapped() {
 
 /// The frame is flipped or queued: the frame is counted
 pub(crate) fn presented() {
+    crate::late::done();
     if !enabled() {
         return;
     }
@@ -168,8 +173,9 @@ pub(crate) fn presented() {
     let now = Instant::now();
     let total = T0.with(|t| t.take()).map(|t| now - t).unwrap_or_default();
     // NOXEN OS: each frame over 20 ms on its own line, to find what stalls
+    let of = i_slint_renderer_skia::noxen_notes();
     if total > Duration::from_millis(20) {
-        eprintln!("slow-frame: {:.1} ms, draw {:.1} ms", ms(total), ms(LAST_DRAW.with(|l| l.get())));
+        eprintln!("slow-frame: {:.1} ms, draw {:.1} ms | {of}", ms(total), ms(LAST_DRAW.with(|l| l.get())));
     }
     ACC.with(|a| {
         let mut a = a.borrow_mut();
@@ -181,6 +187,7 @@ pub(crate) fn presented() {
         a.present += d;
         a.total_max = a.total_max.max(total);
         a.frames += 1;
+        a.direct += crate::pace::direct() as u32;
         a.last_frame = Some(now);
         match a.start {
             None => {
@@ -252,6 +259,21 @@ fn gpu_now() -> Option<(u64, u64)> {
     None
 }
 
+/// A test names what comes next: the frames so far are printed now, not with
+/// the first frame of the next motion
+pub fn frame_mark(name: &str) {
+    if !enabled() {
+        return;
+    }
+    ACC.with(|a| {
+        let mut a = a.borrow_mut();
+        if let Some(last) = a.last_frame {
+            print(&mut a, last);
+        }
+    });
+    eprintln!("mark: {name}");
+}
+
 fn ms(d: Duration) -> f64 {
     d.as_secs_f64() * 1000.0
 }
@@ -290,7 +312,7 @@ fn print(a: &mut Acc, end: Instant) -> Option<(u64, u64)> {
             String::new()
         };
         eprintln!(
-            "frame-stats: {} frames in {:.2}s, flips 1v {} 2v {} 3v {} 4v+ {} | cpu draw {:.1} (max {:.1}) wait {:.1} (max {:.1}) swap {:.1} present {:.1} ms, longest {:.1} | {}{}",
+            "frame-stats: {} frames in {:.2}s, flips 1v {} 2v {} 3v {} 4v+ {} | cpu draw {:.1} (max {:.1}) wait {:.1} (max {:.1}) swap {:.1} present {:.1} ms, longest {:.1} | direct {} | {}{}",
             a.frames,
             span.as_secs_f64(),
             a.flips[0],
@@ -304,6 +326,7 @@ fn print(a: &mut Acc, end: Instant) -> Option<(u64, u64)> {
             ms(a.swap) / n,
             ms(a.present) / n,
             ms(a.total_max),
+            a.direct,
             gpu,
             touch
         );

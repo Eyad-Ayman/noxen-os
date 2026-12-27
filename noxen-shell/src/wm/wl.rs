@@ -1,5 +1,5 @@
 //! Wayland compositor for outside apps (the browser, later Android through
-//! Waydroid). The protocol side runs on its own thread; the shell draws the
+//! Android apps). The protocol side runs on its own thread; the shell draws the
 //! windows: every new frame of an app is put together here (surface, its
 //! subsurfaces and popups) into one RGBA picture and handed to the UI thread,
 //! which shows it in the app window like a system app. Touch and keys from
@@ -9,7 +9,7 @@
 //! cairo renderer, Firefox with software WebRender). GPU buffers (dmabuf) are
 //! shown as textures without a copy when the shell draws with the GPU.
 //!
-//! Cost per frame matters on the Lumia (one screen is 720x1224x4 = 3.5 MB):
+//! Cost per frame matters (one screen is 1200x1920x4 = 9.2 MB):
 //! - a commit copies only the rectangles the app says it damaged into a
 //!   buffer kept per surface, so a blinking caret copies a few rows, not the
 //!   whole page;
@@ -61,7 +61,7 @@ use smithay::utils::{Logical, Point, Serial, Transform, SERIAL_COUNTER};
 use smithay::wayland::buffer::BufferHandler;
 use smithay::wayland::dmabuf::{get_dmabuf, DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier};
 use smithay::wayland::compositor::{
-    get_parent, with_states, with_surface_tree_downward, BufferAssignment, CompositorClientState, Damage,
+    get_parent, with_states, with_surface_tree_downward, with_surface_tree_upward, BufferAssignment, CompositorClientState, Damage,
     CompositorHandler, CompositorState, SubsurfaceCachedState, SurfaceAttributes, TraversalAction,
 };
 use smithay::wayland::output::{OutputHandler, OutputManagerState};
@@ -101,6 +101,12 @@ pub struct Layer {
     pub y: f32,
     pub w: f32,
     pub h: f32,
+    /// under a picture that covers all of it: kept, not drawn
+    pub hidden: bool,
+    /// its first row is the bottom one, as GL draws: an Android game or a
+    /// Flutter app says so and sends the picture as it is (upside down and
+    /// mirrored on the screen until 26/12)
+    pub flip: bool,
     pub content: LayerContent,
 }
 
@@ -125,12 +131,18 @@ pub enum ToUi {
     /// A new window (an app's main window)
     Opened { id: u32, app_id: String, title: String },
     Title { id: u32, title: String },
+    /// Which way round the app wants the screen (Android's numbers, -1: any)
+    Way { id: u32, way: i32 },
+    /// The app wants the whole screen for this window, or not any more
+    Full { id: u32, on: bool },
     /// A new picture of the window: RGBA, premultiplied, w x h pixels, in
     /// the buffer type the shell's image takes (no copy on the UI side)
     Frame { id: u32, buf: slint::SharedPixelBuffer<slint::Rgba8Pixel> },
     Closed { id: u32 },
     /// The app wants text (a field got focus) or not any more
     Keyboard(bool),
+    /// The field being written in, or what is before its cursor, changed
+    Field(crate::predict::Field),
     /// A new GPU frame of the window, shown without a copy: the shell makes
     /// it a texture. Give `token` back (ToWl::Release) once it is replaced
     Dma { id: u32, w: i32, h: i32, fourcc: u32, modifier: u64, fd: std::os::fd::OwnedFd, offset: u32, stride: u32, token: u64 },
@@ -140,6 +152,8 @@ pub enum ToUi {
 pub enum ToWl {
     /// Touch in window points (logical): 0 down, 1 move, 2 up
     Touch { id: u32, kind: u8, slot: i32, x: f64, y: f64, t: u32 },
+    /// No finger is on the glass: whatever an app still holds is over
+    LetGo,
     /// Text typed on the shell keyboard
     Text(String),
     /// A key by evdev code (backspace, enter, arrows, KEY_BACK for Android)
@@ -159,8 +173,13 @@ pub enum ToWl {
     SizeOf { id: u32, w: i32, h: i32 },
     /// keys go to this window
     Focus(u32),
+    /// a text copied in the shell, for the apps' Paste
+    Clip(Option<String>),
     /// The shell's GPU can take app buffers as textures (true) or not
     Gpu(bool),
+    /// The layouts the shell's GPU takes (DRM fourcc, modifier), compressed
+    /// ones among them: offered to the apps besides the linear one
+    Formats(Vec<(u32, u64)>),
     /// A GPU frame is no longer on screen: its buffer goes back to the app
     Release(u64),
     /// The shell has drawn the last frame it was given: the compositor may
@@ -291,12 +310,20 @@ struct Win {
     under: Vec<ToplevelSurface>,
 }
 
+impl Win {
+    /// The app's own window first, then the dialogs over it
+    fn surfaces(&self) -> impl Iterator<Item = &ToplevelSurface> {
+        self.under.iter().chain(std::iter::once(&self.top))
+    }
+}
+
 struct State {
     compositor: CompositorState,
     xdg: XdgShellState,
     shm: ShmState,
     seat_state: SeatState<State>,
     data_device: DataDeviceState,
+    dh: smithay::reexports::wayland_server::DisplayHandle,
     _outputs: OutputManagerState,
     dmabuf: DmabufState,
     _dmabuf_global: Option<DmabufGlobal>,
@@ -304,6 +331,8 @@ struct State {
     seat: Seat<State>,
     wins: Vec<Win>,
     popups: Vec<(PopupSurface, u32)>,
+    /// windows the shell has not been told of yet
+    fresh: Vec<u32>,
     next_id: u32,
     shown: Option<u32>,
     size: (i32, i32),
@@ -311,6 +340,9 @@ struct State {
     taken: Arc<AtomicBool>,
     start: Instant,
     touch_focus: HashMap<i32, (WlSurface, Point<f64, Logical>)>,
+    /// fingers the seat knows of, one bit per slot. It counts downs and ups:
+    /// one up that never came, and every later touch went to the first app
+    fingers: u32,
     /// textures from app buffers in the shell (zero copy)
     gpu: bool,
     held: HashMap<u64, wl_buffer::WlBuffer>,
@@ -321,6 +353,9 @@ struct State {
     ti_seen: usize,
     ti_focus: Option<WlSurface>,
     kb_wanted: bool,
+    /// The last erasing, and how many came with it in one go
+    erased: Option<(std::time::Instant, u32)>,
+    field: Option<crate::predict::Field>,
     /// the frame last handed to the shell: window, when, and whether the
     /// shell got anything to draw (frame callbacks wait for it)
     awaiting: Option<(u32, Instant, bool)>,
@@ -340,6 +375,9 @@ struct ClientState {
     compositor_state: CompositorClientState,
     /// the browser (NOXEN Web), known from the socket's peer when it connects
     browser: bool,
+    /// an Android app drawing its widget into a picture: its window is
+    /// never shown nor given the keys (awidgets.rs)
+    picture: bool,
 }
 impl ClientData for ClientState {
     fn initialized(&self, _: ClientId) {}
@@ -467,15 +505,17 @@ impl CompositorHandler for State {
         }
         let popup_parent = self.popups.iter().find(|(p, _)| p.wl_surface() == &root).map(|(_, id)| *id);
         for w in self.wins.iter_mut() {
-            if w.top.wl_surface() == &root || popup_parent == Some(w.id) {
+            if w.surfaces().any(|t| t.wl_surface() == &root) || popup_parent == Some(w.id) {
                 w.dirty = true;
                 self.output.enter(&root);
             }
         }
+        self.tell_new();
         // Title changes come with commits
         let mut changed = Vec::new();
         for w in self.wins.iter_mut() {
-            let t = with_states(w.top.wl_surface(), |s| {
+            // of the app's own window, also while a dialog is over it
+            let t = with_states(w.surfaces().next().unwrap().wl_surface(), |s| {
                 s.data_map.get::<XdgToplevelSurfaceData>().and_then(|d| d.lock().ok().and_then(|d| d.title.clone()))
             })
             .unwrap_or_default();
@@ -485,6 +525,13 @@ impl CompositorHandler for State {
             }
         }
         for (id, title) in changed {
+            // an Android app that wants the screen on its side says so behind
+            // its title (android.atl.Turner)
+            let (title, way) = match title.split_once('\u{2063}') {
+                Some((t, w)) => (t.to_string(), w.parse().unwrap_or(-1)),
+                None => (title, -1),
+            };
+            (self.ui)(ToUi::Way { id, way });
             (self.ui)(ToUi::Title { id, title });
         }
     }
@@ -503,32 +550,43 @@ impl XdgShellHandler for State {
             s.size = Some((w, h).into());
         });
         surface.send_configure();
-        // a dialog of a window we have: it stands in for that window
-        if let Some(parent) = surface.parent() {
-            if let Some(w) = self.wins.iter_mut().find(|w| w.top.wl_surface() == &parent) {
-                self.output.enter(surface.wl_surface());
-                let old = std::mem::replace(&mut w.top, surface);
-                w.under.push(old);
-                w.dirty = true;
-                let s = w.top.wl_surface().clone();
-                if let Some(k) = self.seat.get_keyboard() {
-                    k.set_focus(self, Some(s), SERIAL_COUNTER.next_serial());
-                }
-                return;
-            }
+        if smithay::reexports::wayland_server::Resource::client(surface.wl_surface()).and_then(|c| c.get_data::<ClientState>().map(|s| s.picture)).unwrap_or(false) {
+            return;
         }
         self.next_id += 1;
         let id = self.next_id;
-        let app_id = with_states(surface.wl_surface(), |s| {
-            s.data_map.get::<XdgToplevelSurfaceData>().and_then(|d| d.lock().ok().and_then(|d| d.app_id.clone()))
-        })
-        .unwrap_or_default();
         self.output.enter(surface.wl_surface());
         if let Some(k) = self.seat.get_keyboard() {
             k.set_focus(self, Some(surface.wl_surface().clone()), SERIAL_COUNTER.next_serial());
         }
         self.wins.push(Win { id, top: surface, title: String::new(), dirty: true, under: Vec::new() });
-        (self.ui)(ToUi::Opened { id, app_id, title: String::new() });
+        // told to the shell a moment later (tell_new): whether it is a dialog
+        // of another window is said right after the window is made
+        self.fresh.push(id);
+    }
+    // A dialog: drawn over the window it belongs to, and the fingers are its
+    // own until it closes. As a window of its own nobody knew whose it was: it
+    // was not shown, and the fingers on the page under it closed it (27/12).
+    // Windows programs keep their windows apart (ctl_wl's `under`)
+    fn parent_changed(&mut self, surface: ToplevelSurface) {
+        let Some(parent) = surface.parent() else { return };
+        let Some(i) = self.wins.iter().position(|w| w.top == surface && self.fresh.contains(&w.id)) else { return };
+        let Some(j) = self.wins.iter().position(|w| w.surfaces().any(|t| t.wl_surface() == &parent)) else { return };
+        let name = app_id_of(self.wins[j].surfaces().next().unwrap()).to_lowercase();
+        if i == j || name.ends_with(".exe") || name.contains("wine") {
+            return;
+        }
+        let new = self.wins[i].id;
+        let id = self.wins[j].id;
+        let size = self.win_size(id);
+        let w = &mut self.wins[j];
+        let old = std::mem::replace(&mut w.top, surface.clone());
+        w.under.push(old);
+        w.dirty = true;
+        self.wins.remove(i);
+        self.fresh.retain(|x| *x != new);
+        surface.with_pending_state(|s| s.size = Some(size.into()));
+        surface.send_pending_configure();
     }
     // A video in full screen: the window is told it is full screen (smithay's
     // default answers without it). WebKit waits for that answer before it
@@ -539,23 +597,23 @@ impl XdgShellHandler for State {
             s.states.set(xdg_toplevel::State::Fullscreen);
         });
         surface.send_configure();
+        self.tell_new();
+        self.tell_full(&surface, true);
     }
     fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
         surface.with_pending_state(|s| {
             s.states.unset(xdg_toplevel::State::Fullscreen);
         });
         surface.send_configure();
+        self.tell_full(&surface, false);
     }
     // NOXEN Web with "Faster pages" on: drawn at scale 1, shown twice as big.
     // A quarter of the pixels for the 1.2 GHz CPU to paint, a softer picture
     fn app_id_changed(&mut self, surface: ToplevelSurface) {
-        let app_id = with_states(surface.wl_surface(), |s| {
-            s.data_map.get::<XdgToplevelSurfaceData>().and_then(|d| d.lock().ok().and_then(|d| d.app_id.clone()))
-        })
-        .unwrap_or_default();
+        let app_id = app_id_of(&surface);
         // any case: GTK names NOXEN Web "org.noxenos.Web" (its application id),
         // so "Faster pages" never applied (12/12)
-        if app_id.eq_ignore_ascii_case("org.noxenos.web") && web_lowres() {
+        if (app_id.eq_ignore_ascii_case("org.noxenos.web") && web_lowres()) || crate::last::half(&app_id) {
             with_states(surface.wl_surface(), |s| {
                 // smithay takes 1 as what the app already knows and sends
                 // nothing for it, while the app draws at the output's 2: say 2
@@ -577,6 +635,8 @@ impl XdgShellHandler for State {
                     w.top = prev;
                     w.dirty = true;
                     let s = w.top.wl_surface().clone();
+                    // a finger that was on the dialog is not one of the page
+                    self.let_go();
                     if let Some(k) = self.seat.get_keyboard() {
                         k.set_focus(self, Some(s), SERIAL_COUNTER.next_serial());
                     }
@@ -586,6 +646,10 @@ impl XdgShellHandler for State {
         }
         if let Some(i) = self.wins.iter().position(|w| w.top == surface) {
             let id = self.wins.remove(i).id;
+            if self.fresh.contains(&id) {
+                self.fresh.retain(|x| *x != id);
+                return;
+            }
             self.extra.retain(|x| *x != id);
             self.sizes.remove(&id);
             self.extra_layout.remove(&id);
@@ -603,7 +667,7 @@ impl XdgShellHandler for State {
         let mut parent = surface.get_parent_surface();
         let mut id = None;
         while let Some(p) = parent {
-            if let Some(w) = self.wins.iter().find(|w| w.top.wl_surface() == &p) {
+            if let Some(w) = self.wins.iter().find(|w| w.surfaces().any(|t| t.wl_surface() == &p)) {
                 id = Some(w.id);
                 break;
             }
@@ -647,10 +711,33 @@ impl SeatHandler for State {
     fn seat_state(&mut self) -> &mut SeatState<Self> {
         &mut self.seat_state
     }
+    // what was copied anywhere is offered to the app that has the keys, and
+    // to no other
+    fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {
+        use smithay::reexports::wayland_server::Resource;
+        let client = focused.and_then(|s| self.dh.get_client(s.id()).ok());
+        smithay::wayland::selection::data_device::set_data_device_focus(&self.dh, seat, client);
+    }
 }
 
 impl SelectionHandler for State {
-    type SelectionUserData = ();
+    type SelectionUserData = Arc<String>;
+    // Paste of a text copied in the shell. On its own thread: an app that
+    // does not read must not hold the others up
+    fn send_selection(
+        &mut self,
+        _: smithay::wayland::selection::SelectionTarget,
+        _: String,
+        fd: OwnedFd,
+        _: Seat<Self>,
+        text: &Arc<String>,
+    ) {
+        let text = text.clone();
+        std::thread::spawn(move || {
+            use std::io::Write;
+            let _ = std::fs::File::from(fd).write_all(text.as_bytes());
+        });
+    }
     // An app copied something (Ctrl+C or its own menu): its text goes into
     // the keyboard's clipboard too, the last five copies
     fn new_selection(
@@ -687,7 +774,7 @@ impl SelectionHandler for State {
             let _ = rd.take(65536).read_to_end(&mut buf);
             let t = String::from_utf8_lossy(&buf).to_string();
             if !t.trim().is_empty() {
-                let _ = slint::invoke_from_event_loop(move || crate::controller::clip_copied(&t));
+                let _ = slint::invoke_from_event_loop(move || crate::controller::clip_from_app(&t));
             }
         });
     }
@@ -708,7 +795,8 @@ impl DmabufHandler for State {
         &mut self.dmabuf
     }
     fn dmabuf_imported(&mut self, _: &DmabufGlobal, dmabuf: Dmabuf, notifier: ImportNotifier) {
-        // only single plane linear buffers: those the CPU can read
+        // one plane: linear, which the CPU can read too, or a layout of the
+        // GPU while the shell draws with it
         if dmabuf.num_planes() == 1 && (dmabuf.format().modifier == Modifier::Linear || GPU.load(Ordering::Relaxed)) {
             let _ = notifier.successful::<State>();
         } else {
@@ -717,9 +805,45 @@ impl DmabufHandler for State {
     }
 }
 
-/// GPU buffers in linear layout (the only ones offered): map and copy
+/// The layout every GPU and the CPU can read
+fn linear_formats() -> Vec<Format> {
+    [Fourcc::Argb8888, Fourcc::Xrgb8888, Fourcc::Abgr8888, Fourcc::Xbgr8888].into_iter().map(|code| Format { code, modifier: Modifier::Linear }).collect()
+}
+
+impl State {
+    /// The new windows that are not somebody's dialog
+    fn tell_new(&mut self) {
+        for id in std::mem::take(&mut self.fresh) {
+            if self.wins.iter().any(|w| w.id == id) {
+                // without its name, as always: the shell knows the app from what
+                // it has just opened, and GTK gives the name later
+                (self.ui)(ToUi::Opened { id, app_id: String::new(), title: String::new() });
+            }
+        }
+    }
+    fn tell_full(&self, surface: &ToplevelSurface, on: bool) {
+        if let Some(w) = self.wins.iter().find(|w| w.surfaces().any(|t| t == surface)) {
+            (self.ui)(ToUi::Full { id: w.id, on });
+        }
+    }
+    /// Tell the apps on v4 which buffer layouts to use, also those already
+    /// running: they take the new ones from their next buffers on
+    fn offer(&mut self, formats: Vec<Format>) {
+        let Some(global) = &self._dmabuf_global else { return };
+        let Some(dev) = render_node() else { return };
+        if let Ok(f) = smithay::wayland::dmabuf::DmabufFeedbackBuilder::new(dev, formats).build() {
+            self.dmabuf.set_default_feedback(global, &f);
+        }
+    }
+}
+
+/// GPU buffers in linear layout: map and copy. The others are tiled or
+/// compressed, nothing the CPU can show (the app draws linear ones next)
 fn copy_dmabuf(d: &Dmabuf, px: &mut SurfacePixels, scale: i32) {
     use std::os::fd::AsRawFd;
+    if d.format().modifier != Modifier::Linear {
+        return;
+    }
     let size = d.size();
     let (w, h) = (size.w, size.h);
     let fmt = d.format().code;
@@ -792,7 +916,10 @@ fn geometry_offset(top: &ToplevelSurface) -> Point<i32, Logical> {
 fn web_lowres() -> bool {
     let base = std::env::var("XDG_DATA_HOME").ok().map(std::path::PathBuf::from)
         .or_else(|| std::env::var("HOME").ok().map(|h| std::path::Path::new(&h).join(".local/share")));
-    base.map(|b| b.join("noxen-web").join("lowres")).map(|f| std::fs::read_to_string(f).map(|v| v.trim() == "1").unwrap_or(false)).unwrap_or(false)
+    let Some(dir) = base.map(|b| b.join("noxen-web")) else { return false };
+    let read = |n: &str| std::fs::read_to_string(dir.join(n)).ok();
+    let import = crate::ctl_wl::GPU_IMPORT.load(std::sync::atomic::Ordering::Relaxed);
+    crate::ctl_appopts::lowres_applies(read("lowres").as_deref(), read("gpu").as_deref(), import)
 }
 
 /// Size of a surface on screen, in points: the wp_viewport destination when
@@ -839,9 +966,11 @@ fn debug_tree(surface: &WlSurface, off: Point<i32, Logical>) {
     eprintln!("wl tree (offset {},{}): {}", off.x, off.y, lines.join(" | "));
 }
 
-/// Draw a surface tree into `out` (RGBA, ow x oh pixels) at `at` (points)
+/// Draw a surface tree into `out` (RGBA, ow x oh pixels) at `at` (points),
+/// the bottom one first: downward goes from the top one, for finding what a
+/// finger touched, and drew a menu under the window it belongs to
 fn paint_tree(surface: &WlSurface, at: Point<i32, Logical>, out: &mut [u8], ow: i32, oh: i32) {
-    with_surface_tree_downward(
+    with_surface_tree_upward(
         surface,
         at,
         |_, states, loc| {
@@ -934,6 +1063,28 @@ fn paint_tree(surface: &WlSurface, at: Point<i32, Logical>, out: &mut [u8], ow: 
     );
 }
 
+/// What a touch event is to the seat, which counts the fingers: (kind, the
+/// ones before it are over), or nothing at all
+fn finger(down: &mut u32, kind: u8, slot: i32) -> Option<(u8, bool)> {
+    if !(0..32).contains(&slot) {
+        return None;
+    }
+    let bit = 1u32 << slot;
+    let had = *down & bit != 0;
+    match kind {
+        // down twice: its up was lost
+        0 => {
+            *down |= bit;
+            Some((0, had))
+        }
+        1 => had.then_some((1, false)),
+        _ => {
+            *down &= !bit;
+            had.then_some((2, false))
+        }
+    }
+}
+
 impl State {
     /// Frame callbacks for the frame last handed to the shell, once the shell
     /// has drawn it (ToWl::Presented): the app then draws its next frame
@@ -953,7 +1104,9 @@ impl State {
         self.taken.store(true, Ordering::Release);
         self.awaiting = None;
         let t = now_ms();
-        send_frames(w_surface(&self.wins, id).as_ref(), t);
+        for s in w_surfaces(&self.wins, id) {
+            send_frames(Some(&s), t);
+        }
         for (p, pid) in &self.popups {
             if *pid == id {
                 send_frames(Some(p.wl_surface()), t);
@@ -984,6 +1137,10 @@ impl State {
             debug_tree(w.top.wl_surface(), off);
         }
         let out = buf.make_mut_bytes();
+        for u in &w.under {
+            let o = geometry_offset(u);
+            paint_tree(u.wl_surface(), Point::from((-o.x, -o.y)), out, ow, oh);
+        }
         paint_tree(w.top.wl_surface(), Point::from((-off.x, -off.y)), out, ow, oh);
         for (p, pid) in &self.popups {
             if *pid != id {
@@ -1013,7 +1170,9 @@ impl State {
         let due: Vec<u32> = self.extra_wait.iter().filter(|(_, at)| at.elapsed() >= Duration::from_millis(33)).map(|(id, _)| *id).collect();
         for id in due {
             self.extra_wait.remove(&id);
-            send_frames(w_surface(&self.wins, id).as_ref(), t);
+            for s in w_surfaces(&self.wins, id) {
+                send_frames(Some(&s), t);
+            }
             for (p, pid) in &self.popups {
                 if *pid == id {
                     send_frames(Some(p.wl_surface()), t);
@@ -1037,6 +1196,10 @@ impl State {
             let Some(w) = self.wins.iter().find(|w| w.id == id) else { continue };
             let off = geometry_offset(&w.top);
             let out = buf.make_mut_bytes();
+            for u in &w.under {
+                let o = geometry_offset(u);
+                paint_tree(u.wl_surface(), Point::from((-o.x, -o.y)), out, ow, oh);
+            }
             paint_tree(w.top.wl_surface(), Point::from((-off.x, -off.y)), out, ow, oh);
             for (p, pid) in &self.popups {
                 if *pid != id {
@@ -1055,17 +1218,24 @@ impl State {
     fn compose_scene(&mut self, id: u32) -> bool {
         let Some(w) = self.wins.iter().find(|w| w.id == id) else { return false };
         let off = geometry_offset(&w.top);
-        let mut roots: Vec<(WlSurface, Point<i32, Logical>)> = vec![(w.top.wl_surface().clone(), Point::from((-off.x, -off.y)))];
+        // the page under a dialog, then the dialog
+        let mut roots: Vec<(WlSurface, Point<i32, Logical>)> = w
+            .surfaces()
+            .map(|t| {
+                let o = geometry_offset(t);
+                (t.wl_surface().clone(), Point::from((-o.x, -o.y)))
+            })
+            .collect();
         for (p, pid) in &self.popups {
             if *pid == id {
                 let g = p.with_pending_state(|s| s.geometry);
                 roots.push((p.wl_surface().clone(), Point::from((g.loc.x - off.x, g.loc.y - off.y))));
             }
         }
-        // surfaces in drawing order with their place
+        // surfaces in drawing order, the bottom one first, with their place
         let mut list: Vec<(WlSurface, Point<i32, Logical>)> = Vec::new();
         for (root, at) in &roots {
-            with_surface_tree_downward(
+            with_surface_tree_upward(
                 root,
                 *at,
                 |_, states, loc| {
@@ -1090,11 +1260,19 @@ impl State {
         let mut changed = false;
         for (surf, loc) in &list {
             let key = surf.id().protocol_id() as u64;
+            let mut solid = false;
+            let mut flip = false;
             let layer = with_states(surf, |st| {
+                let mut guard = st.cached_state.get::<SurfaceAttributes>();
+                solid = guard.current().opaque_region.is_some();
+                flip = guard.current().buffer_transform == wl_output::Transform::Flipped180;
+                drop(guard);
                 if let Some(slot) = st.data_map.get::<Mutex<Option<SurfaceDma>>>() {
                     let mut slot = slot.lock().unwrap();
                     if let Some(d) = slot.as_mut() {
                         let size = d.dma.size();
+                        // XRGB, XBGR: no see-through at all
+                        solid |= matches!(d.dma.format().code as u32, 0x3432_5258 | 0x3432_4258);
                         let sc = d.scale.max(1) as f32;
                         let content = if d.fresh {
                             d.fresh = false;
@@ -1151,7 +1329,13 @@ impl State {
                 LayerContent::Shm { damage, .. } if !damage.is_empty() => changed = true,
                 _ => {}
             }
-            let layer = Layer { key, x: loc.x as f32, y: loc.y as f32, w: lw, h: lh, content };
+            // the page of the browser covers its window: what lies under it (GTK's
+            // own empty picture) costs a full screen of drawing for nothing
+            let (ww, wh) = self.win_size(id);
+            if solid && loc.x <= 0 && loc.y <= 0 && loc.x as f32 + lw >= ww as f32 && loc.y as f32 + lh >= wh as f32 {
+                layers.iter_mut().for_each(|l: &mut Layer| l.hidden = true);
+            }
+            let layer = Layer { key, x: loc.x as f32, y: loc.y as f32, w: lw, h: lh, hidden: false, flip, content };
             layout.push((layer.key, layer.x, layer.y, layer.w, layer.h));
             layers.push(layer);
         }
@@ -1179,7 +1363,7 @@ impl State {
         use smithay::utils::Rectangle;
         let Some(parent) = surface.get_parent_surface() else { return positioner.get_geometry() };
         // the parent is the window itself, or another popup of it
-        let (top, ploc) = if let Some(w) = self.wins.iter().find(|w| w.top.wl_surface() == &parent) {
+        let (top, ploc) = if let Some(w) = self.wins.iter().find(|w| w.surfaces().any(|t| t.wl_surface() == &parent)) {
             (Some(w), Point::from((0, 0)))
         } else if let Some((pp, pid)) = self.popups.iter().find(|(pp, _)| pp.wl_surface() == &parent) {
             let pg = pp.with_pending_state(|s| s.geometry);
@@ -1211,16 +1395,38 @@ impl State {
         Some((w.top.wl_surface().clone(), Point::from((-off.x as f64, -off.y as f64))))
     }
 
+    /// The fingers are not the app's any more: it hears that they are gone,
+    /// without a tap coming of it
+    fn let_go(&mut self) {
+        if self.fingers == 0 {
+            return;
+        }
+        self.fingers = 0;
+        self.touch_focus.clear();
+        if let Some(touch) = self.seat.get_touch() {
+            touch.cancel(self);
+        }
+    }
+
     fn handle(&mut self, msg: ToWl) {
         let t = now_ms();
         match msg {
+            ToWl::LetGo => self.let_go(),
             ToWl::Touch { id, kind, slot, x, y, t } => {
+                let Some((kind, over)) = finger(&mut self.fingers, kind, slot) else { return };
+                if over {
+                    self.let_go();
+                    self.fingers = 1 << slot;
+                }
                 let (x, y) = (x * app_k(), y * app_k());
                 let Some(touch) = self.seat.get_touch() else { return };
                 let loc: Point<f64, Logical> = (x, y).into();
                 match kind {
                     0 => {
                         let focus = self.surface_at(id, x, y);
+                        if std::env::var_os("NOXEN_TAPS").is_some() {
+                            eprintln!("touch: finger {slot} on window {id} at {x:.0},{y:.0}: {}", if focus.is_some() { "to the app" } else { "nothing there" });
+                        }
                         if let Some(f) = &focus {
                             self.touch_focus.insert(slot, f.clone());
                             if let Some(k) = self.seat.get_keyboard() {
@@ -1246,6 +1452,30 @@ impl State {
                 }
                 touch.frame(self);
             }
+            // a correction: letters right behind an erasing nobody's finger is
+            // that fast with. WebKit asks its page about one key after the
+            // other and writes a text at once, so the word came before the
+            // old one was gone ("teht" for "the"): as keys it waits its turn
+            ToWl::Text(s) if self.text_active() && self.erased.is_some_and(|e| e.0.elapsed().as_millis() < 30) => {
+                match s.chars().map(keycode).collect::<Option<Vec<_>>>() {
+                    Some(keys) => {
+                        for (code, shift) in keys {
+                            self.key(code, shift, t);
+                        }
+                        self.erased = Some((std::time::Instant::now(), 0));
+                    }
+                    // no key for it (Arabic): the time the erasing takes
+                    None => {
+                        let n = self.erased.take().map(|e| e.1).unwrap_or(0);
+                        let _ = self.dh.flush_clients();
+                        std::thread::sleep(std::time::Duration::from_millis((20 + 12 * n as u64).min(150)));
+                        if let Some(ti) = self.seat.user_data().get::<TextInputHandle>() {
+                            ti.with_active_text_input(|t, _| t.commit_string(Some(s.clone())));
+                            ti.done(false);
+                        }
+                    }
+                }
+            }
             ToWl::Text(s) if self.text_active() => {
                 if let Some(ti) = self.seat.user_data().get::<TextInputHandle>() {
                     ti.with_active_text_input(|t, _| t.commit_string(Some(s.clone())));
@@ -1262,7 +1492,13 @@ impl State {
                     }
                 }
             }
-            ToWl::Key(code) => self.key(code, false, t),
+            ToWl::Key(code) => {
+                if code == 14 {
+                    let n = self.erased.filter(|e| e.0.elapsed().as_millis() < 30).map(|e| e.1).unwrap_or(0);
+                    self.erased = Some((std::time::Instant::now(), n + 1));
+                }
+                self.key(code, false, t)
+            }
             ToWl::Chord(mods, code) => {
                 let Some(k) = self.seat.get_keyboard() else { return };
                 use smithay::backend::input::KeyState;
@@ -1279,19 +1515,41 @@ impl State {
                 self.size = (w, h);
                 // the extra windows keep their own size
                 for win in self.wins.iter().filter(|x| !self.sizes.contains_key(&x.id)) {
-                    win.top.with_pending_state(|s| s.size = Some((w, h).into()));
-                    win.top.send_pending_configure();
+                    for top in win.surfaces() {
+                        top.with_pending_state(|s| s.size = Some((w, h).into()));
+                        top.send_pending_configure();
+                    }
                 }
             }
             ToWl::Close { id } => {
                 if let Some(w) = self.wins.iter().find(|w| w.id == id) {
-                    w.top.send_close();
+                    // its dialogs too, the last one first
+                    for top in w.surfaces().collect::<Vec<_>>().into_iter().rev() {
+                        top.send_close();
+                    }
                 }
             }
             ToWl::Gpu(on) => {
                 self.gpu = on;
                 GPU.store(on, Ordering::Relaxed);
                 self.last_layout.clear();
+                if !on {
+                    // the CPU reads linear buffers only: apps draw into those again
+                    self.offer(linear_formats());
+                }
+            }
+            ToWl::Formats(list) => {
+                let mut formats = linear_formats();
+                for (code, modifier) in list {
+                    let Ok(code) = Fourcc::try_from(code) else { continue };
+                    let f = Format { code, modifier: Modifier::from(modifier) };
+                    if formats.iter().any(|l| l.code == code) && !formats.contains(&f) {
+                        formats.push(f);
+                    }
+                }
+                if self.gpu {
+                    self.offer(formats);
+                }
             }
             ToWl::Presented => {
                 self.taken.store(true, Ordering::Release);
@@ -1326,12 +1584,24 @@ impl State {
                 }
                 self.sizes.insert(id, (w, h));
                 if let Some(win) = self.wins.iter().find(|x| x.id == id) {
-                    win.top.with_pending_state(|s| {
-                        s.size = Some((w, h).into());
-                        // a desktop window is not maximised
-                        s.states.unset(xdg_toplevel::State::Maximized);
-                    });
-                    win.top.send_pending_configure();
+                    for top in win.surfaces() {
+                        top.with_pending_state(|s| {
+                            s.size = Some((w, h).into());
+                            // a desktop window is not maximised
+                            s.states.unset(xdg_toplevel::State::Maximized);
+                        });
+                        top.send_pending_configure();
+                    }
+                }
+            }
+            ToWl::Clip(t) => {
+                use smithay::wayland::selection::data_device::{clear_data_device_selection, set_data_device_selection};
+                match t {
+                    Some(t) => {
+                        let kinds = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "STRING", "TEXT"].map(String::from).to_vec();
+                        set_data_device_selection(&self.dh, &self.seat, kinds, Arc::new(t));
+                    }
+                    None => clear_data_device_selection(&self.dh, &self.seat),
                 }
             }
             ToWl::Focus(id) => {
@@ -1343,13 +1613,18 @@ impl State {
                 }
             }
             ToWl::Show(id) => {
+                if self.shown != id {
+                    self.let_go();
+                }
                 // the main window keeps the main size again
                 if let Some(id) = id {
                     if self.sizes.remove(&id).is_some() {
                         let (w, h) = self.size;
                         if let Some(win) = self.wins.iter().find(|x| x.id == id) {
-                            win.top.with_pending_state(|s| s.size = Some((w, h).into()));
-                            win.top.send_pending_configure();
+                            for top in win.surfaces() {
+                                top.with_pending_state(|s| s.size = Some((w, h).into()));
+                                top.send_pending_configure();
+                            }
                         }
                     }
                     self.extra.retain(|x| *x != id);
@@ -1395,7 +1670,29 @@ impl State {
         }
         // a menu or a dropdown open: no keyboard over it (GTK keeps the text
         // field active behind its popovers, and the keyboard covered the list)
-        let want = self.text_active() && self.popups.is_empty();
+        let field = ti.field().map(|f| {
+            use crate::predict::Kind;
+            use smithay::reexports::wayland_protocols::wp::text_input::zv3::server::zwp_text_input_v3::{ContentHint as H, ContentPurpose as P};
+            let kind = match f.purpose {
+                Some(P::Password | P::Pin) => Kind::Password,
+                _ if f.hint.intersects(H::HiddenText | H::SensitiveData) => Kind::Password,
+                Some(P::Digits | P::Number | P::Phone | P::Date | P::Time | P::Datetime) => Kind::Number,
+                Some(P::Url | P::Email | P::Terminal) => Kind::Plain,
+                _ => Kind::Text,
+            };
+            crate::predict::Field { kind, before: f.before.filter(|_| kind != Kind::Password).map(|b| b.chars().rev().take(64).collect::<Vec<_>>().into_iter().rev().collect()), sure: f.purpose.is_some(), single_line: false }
+        });
+        if field != self.field {
+            if let Some(f) = &field {
+                (self.ui)(ToUi::Field(f.clone()));
+            }
+            self.field = field;
+        }
+        // (of the window that is written in: a menu left open in an app behind it
+        // kept the keyboard away from every other one, 27/12)
+        let here = self.ti_focus.as_ref().and_then(|f| self.wins.iter().find(|w| w.surfaces().any(|t| t.wl_surface() == f))).map(|w| w.id);
+        let menu = self.popups.iter().any(|(_, id)| here.is_none() || Some(*id) == here);
+        let want = self.text_active() && !menu;
         if want != self.kb_wanted && std::env::var_os("NOXEN_WL_DEBUG").is_some() {
             eprintln!("text input: active {want}, focused instances {n}");
         }
@@ -1420,8 +1717,12 @@ impl State {
     }
 }
 
-fn w_surface(wins: &[Win], id: u32) -> Option<WlSurface> {
-    wins.iter().find(|w| w.id == id).map(|w| w.top.wl_surface().clone())
+fn w_surfaces(wins: &[Win], id: u32) -> Vec<WlSurface> {
+    wins.iter().find(|w| w.id == id).map(|w| w.surfaces().map(|t| t.wl_surface().clone()).collect()).unwrap_or_default()
+}
+
+fn app_id_of(t: &ToplevelSurface) -> String {
+    with_states(t.wl_surface(), |s| s.data_map.get::<XdgToplevelSurfaceData>().and_then(|d| d.lock().ok().and_then(|d| d.app_id.clone()))).unwrap_or_default()
 }
 
 fn send_frames(surface: Option<&WlSurface>, time: u32) {
@@ -1515,16 +1816,23 @@ fn client_is_browser(c: &Client) -> bool {
     c.get_data::<ClientState>().map(|s| s.browser).unwrap_or(false)
 }
 
-/// The process at the other end of a Wayland connection is NOXEN Web
-fn peer_is_browser(stream: &std::os::unix::net::UnixStream) -> bool {
+/// The process at the other end of a Wayland connection
+fn peer(stream: &std::os::unix::net::UnixStream) -> Option<i32> {
     use std::os::fd::AsRawFd;
     let mut cred = libc::ucred { pid: 0, uid: 0, gid: 0 };
     let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
     let r = unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, &mut cred as *mut _ as *mut libc::c_void, &mut len) };
-    if r != 0 || cred.pid <= 0 {
-        return false;
-    }
-    std::fs::read(format!("/proc/{}/cmdline", cred.pid)).map(|c| String::from_utf8_lossy(&c).contains("noxen-web")).unwrap_or(false)
+    (r == 0 && cred.pid > 0).then_some(cred.pid)
+}
+
+/// ... is NOXEN Web
+fn peer_is_browser(stream: &std::os::unix::net::UnixStream) -> bool {
+    peer(stream).and_then(|p| std::fs::read(format!("/proc/{p}/cmdline")).ok()).is_some_and(|c| String::from_utf8_lossy(&c).contains("noxen-web"))
+}
+
+/// ... only makes a widget's picture
+fn peer_is_picture(stream: &std::os::unix::net::UnixStream) -> bool {
+    peer(stream).and_then(|p| std::fs::read(format!("/proc/{p}/environ")).ok()).is_some_and(|e| e.split(|b| *b == 0).any(|v| v.starts_with(b"NOXEN_WIDGET=")))
 }
 
 /// linux-dmabuf for the apps. Mesa's EGL on Wayland finds the GPU through
@@ -1532,12 +1840,15 @@ fn peer_is_browser(stream: &std::os::unix::net::UnixStream) -> bool {
 /// neither on v3, so GL apps fell back to software GL drawing into wl_shm.
 /// The browser with "Faster scrolling (GPU)" on gets v4 with the render
 /// node, so GTK and WebKit draw with the GPU into buffers the shell shows
-/// without a copy. Every other app (Linux apps, Waydroid, Firefox) keeps v3
-/// exactly as before: the Adreno has 64 MB of graphics memory in all, and a
+/// without a copy. Every other app (Linux apps, Android apps, Firefox) keeps v3
+/// exactly as before: graphics memory is small, and a
 /// GL app nobody tuned for that could starve the shell's own drawing.
-/// NOXEN_WL_DMABUF_V4=0 turns v4 off for the browser too
+/// NOXEN_WL_DMABUF_V4=0 turns v4 off for the browser too, =all gives it to
+/// every app (the SM-T585: panfrost takes its memory from the RAM, and GTK
+/// apps started with GSK_RENDERER=gl were drawing on the processor)
 fn dmabuf_globals(dh: &smithay::reexports::wayland_server::DisplayHandle, dmabuf: &mut DmabufState, formats: Vec<Format>) -> DmabufGlobal {
-    let v4_ok = std::env::var("NOXEN_WL_DMABUF_V4").map(|v| v != "0").unwrap_or(true);
+    let v4 = std::env::var("NOXEN_WL_DMABUF_V4").unwrap_or_default();
+    let (v4_ok, all) = (v4 != "0", v4 == "all");
     let feedback = if v4_ok {
         render_node().and_then(|dev| smithay::wayland::dmabuf::DmabufFeedbackBuilder::new(dev, formats.clone()).build().ok())
     } else {
@@ -1546,9 +1857,9 @@ fn dmabuf_globals(dh: &smithay::reexports::wayland_server::DisplayHandle, dmabuf
     let Some(feedback) = feedback else {
         return dmabuf.create_global::<State>(dh, formats);
     };
-    let v4 = dmabuf.create_global_with_filter_and_default_feedback::<State, _>(dh, &feedback, |c| client_is_browser(c));
+    let v4 = dmabuf.create_global_with_filter_and_default_feedback::<State, _>(dh, &feedback, move |c| all || client_is_browser(c));
     // (the handle is only an id: the global stays as long as the display)
-    let _ = dmabuf.create_global_with_filter::<State, _>(dh, formats, |c| !client_is_browser(c));
+    let _ = dmabuf.create_global_with_filter::<State, _>(dh, formats, move |c| !all && !client_is_browser(c));
     v4
 }
 
@@ -1592,11 +1903,7 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
             output.set_preferred(mode);
             let _ = output.create_global::<State>(&dh);
             let mut dmabuf = DmabufState::new();
-            let formats: Vec<Format> = [Fourcc::Argb8888, Fourcc::Xrgb8888, Fourcc::Abgr8888, Fourcc::Xbgr8888]
-                .into_iter()
-                .map(|code| Format { code, modifier: Modifier::Linear })
-                .collect();
-            let dmabuf_global = Some(dmabuf_globals(&dh, &mut dmabuf, formats));
+            let dmabuf_global = Some(dmabuf_globals(&dh, &mut dmabuf, linear_formats()));
             let mut state = State {
                 dmabuf,
                 _dmabuf_global: dmabuf_global,
@@ -1611,12 +1918,14 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
                 // path needs no swap for them, the GPU path takes either
                 shm: ShmState::new::<State>(&dh, vec![wl_shm::Format::Abgr8888, wl_shm::Format::Xbgr8888]),
                 data_device: DataDeviceState::new::<State>(&dh),
+                dh: dh.clone(),
                 _outputs: OutputManagerState::new_with_xdg_output::<State>(&dh),
                 seat_state,
                 output,
                 seat,
                 wins: Vec::new(),
                 popups: Vec::new(),
+                fresh: Vec::new(),
                 next_id: 0,
                 shown: None,
                 size: (360, 612),
@@ -1624,6 +1933,7 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
                 taken: taken2,
                 start: Instant::now(),
                 touch_focus: HashMap::new(),
+                fingers: 0,
                 gpu: false,
                 held: HashMap::new(),
                 next_token: 0,
@@ -1632,6 +1942,8 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
                 ti_seen: 0,
                 ti_focus: None,
                 kb_wanted: false,
+                erased: None,
+                field: None,
                 awaiting: None,
                 last_layout: Vec::new(),
                 extra: Vec::new(),
@@ -1652,12 +1964,14 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
             let mut dh2 = dh.clone();
             let _ = lh.insert_source(source, move |stream, _, _| {
                 let browser = peer_is_browser(&stream);
-                let _ = dh2.insert_client(stream, Arc::new(ClientState { browser, ..Default::default() }));
+                let picture = peer_is_picture(&stream);
+                let _ = dh2.insert_client(stream, Arc::new(ClientState { browser, picture, ..Default::default() }));
             });
             let _ = lh.insert_source(Generic::new(display, Interest::READ, smithay::reexports::calloop::Mode::Level), |_, d, state| {
                 unsafe {
                     let _ = d.get_mut().dispatch_clients(state);
                 }
+                state.tell_new();
                 Ok(PostAction::Continue)
             });
             let _ = lh.insert_source(rx, |ev, _, state| {
@@ -1690,6 +2004,24 @@ pub fn start(ui: impl Fn(ToUi) + Send + 'static) -> Option<Handle> {
 mod tests {
     use super::*;
     use smithay::utils::Rectangle;
+
+    #[test]
+    fn a_lost_lift_does_not_stay() {
+        let mut f = 0;
+        assert_eq!(finger(&mut f, 0, 0), Some((0, false)));
+        assert_eq!(finger(&mut f, 0, 1), Some((0, false)));
+        assert_eq!(finger(&mut f, 1, 1), Some((1, false)));
+        assert_eq!(finger(&mut f, 2, 0), Some((2, false)));
+        // an up or a move of a finger that is not there
+        assert_eq!(finger(&mut f, 2, 0), None);
+        assert_eq!(finger(&mut f, 1, 0), None);
+        // the up of 1 was lost: its next down ends the old one
+        assert_eq!(finger(&mut f, 0, 1), Some((0, true)));
+        assert_eq!(finger(&mut f, 2, 1), Some((2, false)));
+        assert_eq!(f, 0);
+        assert_eq!(finger(&mut f, 0, -1), None);
+        assert_eq!(finger(&mut f, 0, 32), None);
+    }
 
     #[test]
     fn rows_merge_sorted_and_overlapping() {

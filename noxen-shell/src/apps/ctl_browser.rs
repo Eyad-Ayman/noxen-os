@@ -7,7 +7,7 @@ use std::os::unix::net::UnixStream;
 use std::sync::Mutex;
 
 use serde_json::{json, Value};
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use crate::{controller, AppWindow, WebG, WebTab};
 
@@ -49,6 +49,77 @@ fn write_list(name: &str, v: &[Value]) {
 
 fn field(v: &Value, k: &str) -> String {
     v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string()
+}
+
+/// What was written about an address, whatever comes after its # is the same page
+fn page_of(url: &str) -> &str {
+    url.split('#').next().unwrap_or(url)
+}
+
+fn push_note(ui: &AppWindow) {
+    let g = ui.global::<WebG>();
+    let url = g.get_url().to_string();
+    thread_local!(static LAST: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) });
+    if LAST.with(|l| std::mem::replace(&mut *l.borrow_mut(), url.clone()) == url) {
+        return;
+    }
+    let t = read_list("pagenotes.json").iter().find(|n| field(n, "url") == page_of(&url)).map(|n| field(n, "text")).unwrap_or_default();
+    if !t.is_empty() {
+        controller::toast(ui, &format!("{}: {t}", crate::i18n::tr("Your note")));
+    }
+    g.set_page_note(t.into());
+}
+
+pub fn write_note(ui: &AppWindow, t: &str) {
+    let g = ui.global::<WebG>();
+    let url = g.get_url().to_string();
+    if !url.starts_with("http") {
+        return;
+    }
+    let mut l = read_list("pagenotes.json");
+    l.retain(|n| field(n, "url") != page_of(&url));
+    let t = t.trim();
+    if !t.is_empty() {
+        l.insert(0, json!({ "url": page_of(&url), "text": t }));
+        l.truncate(500);
+    }
+    write_list("pagenotes.json", &l);
+    g.set_page_note(t.into());
+    controller::toast(ui, if t.is_empty() { "The note is gone" } else { "Kept: it shows when you come back to this page" });
+}
+
+/// The kept groups of tabs: their names and how many are in each
+fn groups() -> Vec<(String, usize)> {
+    read_list("groups.json").iter().map(|g| (field(g, "name"), g["tabs"].as_array().map_or(0, |t| t.len()))).collect()
+}
+
+pub fn keep_group(ui: &AppWindow, name: &str) {
+    let tabs: Vec<Value> = ui.global::<WebG>().get_tabs().iter().filter(|t| t.url.starts_with("http")).map(|t| json!({ "url": t.url.as_str(), "title": t.title.as_str() })).collect();
+    let name: String = name.trim().chars().take(40).collect();
+    if tabs.is_empty() || name.is_empty() {
+        return controller::toast(ui, "No page is open");
+    }
+    let mut l = read_list("groups.json");
+    l.retain(|g| field(g, "name") != name);
+    l.insert(0, json!({ "name": name, "tabs": tabs }));
+    write_list("groups.json", &l);
+    controller::toast(ui, "The tabs are kept together");
+}
+
+pub fn open_group(i: usize) {
+    if let Some(g) = read_list("groups.json").get(i) {
+        for t in g["tabs"].as_array().into_iter().flatten().take(30) {
+            send(json!({ "new_tab": field(t, "url") }));
+        }
+    }
+}
+
+pub fn drop_group(i: usize) {
+    let mut l = read_list("groups.json");
+    if i < l.len() {
+        l.remove(i);
+        write_list("groups.json", &l);
+    }
 }
 
 fn push_bookmarks(ui: &AppWindow) {
@@ -118,6 +189,12 @@ fn send(v: Value) {
 /// Connect to the engine (it may still be starting): retries for a minute
 /// The browser is being opened: an engine started ahead of time loads its
 /// page now (nothing happens for one that is already awake)
+/// A page in a tab of its own; said to the browser as soon as it listens
+pub fn open_page(url: &str) {
+    connect();
+    send(serde_json::json!({ "new_tab": url }));
+}
+
 pub fn wake() {
     send(serde_json::json!({ "wake": 1 }));
 }
@@ -158,6 +235,19 @@ pub fn connect() {
                         apply(&ui, &st);
                     }
                 });
+            }
+            // the engine has something to say
+            if let Some(t) = v.get("toast").and_then(|x| x.as_str()).map(|x| x.to_string()) {
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(ui) = controller::ui_handle() {
+                        controller::toast(&ui, &t);
+                    }
+                });
+            }
+            if let Some(a) = v.get("account") {
+                let t = |k: &str| a[k].as_str().unwrap_or("").to_string();
+                crate::gdrive::from_browser(t("name"), t("mail"), t("pic"));
+                continue;
             }
             if let Some(sel) = v.get("selection").and_then(|x| x.as_str()).map(|x| x.to_string()) {
                 let _ = slint::invoke_from_event_loop(move || {
@@ -258,6 +348,7 @@ fn apply(ui: &AppWindow, st: &Value) {
         .unwrap_or_default();
     g.set_tabs(ModelRc::new(VecModel::from(tabs)));
     push_bookmarks(ui);
+    push_note(ui);
     // history: a page that finished loading
     if !loading && url.starts_with("http") {
         let mut h = HISTORY.lock().unwrap_or_else(|e| e.into_inner());
@@ -327,6 +418,14 @@ pub fn wire(ui: &AppWindow) {
         }
     });
     g.on_stop(|| send(json!({ "stop": 1 })));
+    g.on_page_do(|k| {
+        let Some(ui) = controller::ui_handle() else { return };
+        match k.as_str() {
+            "note" => crate::plus::ask_about(&ui, "webnote", "Note on this page", "Empty: the note goes"),
+            "groups" => crate::plus::web_groups(&ui, groups()),
+            k => send(json!({ "do": k })),
+        }
+    });
     g.on_new_tab(|| {
         send(json!({ "new_tab": "" }));
         if let Some(ui) = controller::ui_handle() {
@@ -431,6 +530,33 @@ pub fn wire(ui: &AppWindow) {
         let mut l = read_list("shortcuts.json");
         l.retain(|s| field(s, "id") != id);
         let name = if name.trim().is_empty() { host_of(&url) } else { name.trim().to_string() };
+        #[cfg(feature = "native")]
+        if ui.global::<WebG>().get_home_own() && std::path::Path::new(crate::zygote::WEB).exists() {
+            let hex = format!("{:x}", h.finish());
+            if !crate::linux_apps::add_site(&hex, &name, &url, &icon, &glyph) {
+                controller::toast(&ui, "It could not be added");
+                return;
+            }
+            // the browser's icon of the same page gives way to it
+            write_list("shortcuts.json", &l);
+            controller::toast(&ui, &format!("{name} is on the home screen"));
+            // once at once, once more when the engine has saved the site's icon
+            for ms in [0u64, 1500] {
+                let (w, hex, name, url, icon, glyph) = (ui.as_weak(), hex.clone(), name.clone(), url.clone(), icon.clone(), glyph.clone());
+                slint::Timer::single_shot(std::time::Duration::from_millis(ms), move || {
+                    if ms > 0 {
+                        crate::linux_apps::add_site(&hex, &name, &url, &icon, &glyph);
+                    }
+                    controller::forget_catalog();
+                    if let (Some(ui), Some(st)) = (w.upgrade(), controller::shared()) {
+                        if let Ok(s) = st.try_borrow() {
+                            controller::push_apps(&ui, &s);
+                        }
+                    }
+                });
+            }
+            return;
+        }
         l.push(json!({ "id": id, "name": name, "url": url, "icon": icon, "glyph": glyph.to_string() }));
         write_list("shortcuts.json", &l);
         controller::toast(&ui, &format!("{name} is on the home screen"));

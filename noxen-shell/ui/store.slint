@@ -1,379 +1,484 @@
-// NOXEN Store: Android apps (search, app pages with screenshots), Linux apps
-// for touch, the NOXEN apps (each with its page and version). Every size
-// follows the window width (any screen)
+// NOXEN Store, laid out like a shop: Today, Games, Apps in shelves, Linux,
+// NOXEN's own apps, updates and search. The sections float in a glass bar
+// over the page. Every size follows the window
 import { ListView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { StoreG, StoreItem, Shell } from "data.slint";
-import { Icon, Icons, StatusBar, Title, PillButton, Segmented, EmptyState, Field, AppGear, NOXENLoader, Switch } from "components.slint";
+import { StoreG, StoreItem, StoreShelf, Shell, Sys } from "data.slint";
+import { Icon, Icons, StatusBar, PillButton, EmptyState, Field, AppGear, NOXENLoader, Switch } from "components.slint";
 
-// The app's picture: its icon, or the system glyph on a tinted tile
-component AppTile inherits Rectangle {
-    in property <StoreItem> item;
-    in property <length> size: 52px;
-    width: root.size; height: root.size;
-    border-radius: root.size * 0.28;
-    clip: true;
-    background: root.item.has-icon ? transparent : (root.item.glyph != "" ? Theme.primary-container : Theme.container-high);
-    if root.item.has-icon: Image { width: parent.width; height: parent.height; source: root.item.icon; image-fit: cover; }
-    if !root.item.has-icon: Icon {
-        d: root.item.glyph != "" ? root.item.glyph : Icons.android-f;
-        size: root.size * 0.5;
-        tint: root.item.glyph != "" ? Theme.on-primary-container : Theme.on-surface-variant;
+// Two colours for each app: its card on Today, its tile until the icon comes
+global Hues {
+    pure public function a(i: int) -> color {
+        return i == 0 ? #0a84ff : i == 1 ? #ff375f : i == 2 ? #30b45a : i == 3 ? #ff8a1f : i == 4 ? #8e5cff : i == 5 ? #12a5b8 : i == 6 ? #e0479e : #4b5bdc;
+    }
+    pure public function b(i: int) -> color {
+        return i == 0 ? #0b3fa8 : i == 1 ? #8f1442 : i == 2 ? #0d5a4a : i == 3 ? #b8321c : i == 4 ? #3c1f9c : i == 5 ? #0b4a78 : i == 6 ? #6a1c8a : #1c1f6e;
     }
 }
 
-// Install / Open, or the work in progress with its percentage
-component ActionButton inherits Rectangle {
+component AppTile inherits Rectangle {
+    in property <StoreItem> item;
+    in property <length> size: 60px;
+    width: root.size; height: root.size;
+    border-radius: root.size * 0.235;
+    // no clip: the icons come with their corners cut (ctl_store.rs). A round
+    // clip on each of them was a mask for the GPU, thirty times a frame
+    // its icon is fetched the first time the app is on screen
+    property <string> need: root.item.has-icon || root.item.glyph != "" ? "" : root.item.id;
+    changed need => { if (self.need != "") { StoreG.want(self.need); } }
+    init => { if (self.need != "") { StoreG.want(self.need); } }
+    background: root.item.has-icon ? transparent : @linear-gradient(150deg, Hues.a(root.item.hue) 0%, Hues.b(root.item.hue) 100%);
+    if root.item.has-icon: Image { width: parent.width; height: parent.height; source: root.item.icon; image-fit: contain; }
+    if !root.item.has-icon && root.item.glyph != "": Icon { d: root.item.glyph; size: root.size * 0.52; tint: #ffffff; }
+    if !root.item.has-icon && root.item.glyph == "": Text { text: root.item.initial; color: #ffffff; font-family: Theme.display; font-size: root.size * 0.5; font-weight: 700; }
+    if !root.item.has-icon: Rectangle { border-radius: root.border-radius; border-width: 1px; border-color: Theme.dark ? #ffffff1f : #00000014; }
+}
+
+// Get / Open / Update, or a ring that fills while it downloads
+component GetButton inherits Rectangle {
     in property <StoreItem> item;
     in property <bool> wide: false;
-    width: root.wide ? 180px : 88px; height: root.wide ? 44px : 36px;
+    // on a coloured card
+    in property <bool> art: false;
+    property <bool> strong: root.wide || root.item.action == "Update";
+    width: root.wide ? 132px : 76px; height: root.wide ? 40px : 32px;
     if !root.item.busy: Rectangle {
         border-radius: self.height / 2;
-        background: ta.pressed ? (root.item.action == "Open" ? Theme.container-highest : Theme.primary.darker(0.15)) : (root.item.action == "Open" ? Theme.secondary-container : Theme.primary);
-        animate background { duration: Theme.fast; }
+        background: root.art ? #ffffff.with-alpha(0.94) : root.strong ? Theme.primary : Theme.on-surface.with-alpha(Theme.dark ? 0.14 : 0.08);
+        opacity: ta.pressed ? 0.55 : 1;
+        animate opacity { duration: Theme.fast; }
+        transform-scale: ta.pressed ? 0.92 : 1;
+        animate transform-scale { duration: ta.pressed ? 90ms : 300ms; easing: Theme.spring; }
         Text {
-            // the action is also the Store's own state word: shown translated
-            text: root.item.action == "Open" ? @tr("Open") : root.item.action == "Install" ? @tr("Install") : root.item.action == "Update" ? @tr("Update") : root.item.action;
-            color: root.item.action == "Open" ? Theme.on-secondary-container : Theme.on-primary;
-            font-family: Theme.body; font-size: root.wide ? 16px : 14px; font-weight: 600;
+            text: root.item.action == "Open" ? @tr("Open") : root.item.action == "Install" ? @tr("Get") : root.item.action == "Update" ? @tr("Update") : root.item.action;
+            color: root.art ? #0b2a66 : root.strong ? Theme.on-primary : Theme.primary;
+            font-family: Theme.body; font-size: root.wide ? 16px : 14px; font-weight: 700;
         }
         ta := TouchArea { clicked => { StoreG.act(root.item.id); } }
     }
-    if root.item.busy: Rectangle {
-        border-radius: self.height / 2;
-        background: Theme.container-high;
-        clip: true;
-        Rectangle {
-            x: 0; height: parent.height;
-            width: parent.width * max(0.06, root.item.progress);
-            background: Theme.primary-container;
-            animate width { duration: Shell.rotating ? 0ms : 300ms; easing: Theme.ease; }
+    if root.item.busy && (root.item.progress <= 0.01 || root.item.progress >= 0.96): NOXENLoader { size: 28px; tint: root.art ? #ffffff : Theme.primary; }
+    if root.item.busy && root.item.progress > 0.01 && root.item.progress < 0.96: Rectangle {
+        width: 30px; height: 30px;
+        Path {
+            viewbox-width: 100; viewbox-height: 100; fill: transparent; stroke-width: 3px;
+            stroke: root.art ? #ffffff55 : Theme.on-surface.with-alpha(0.18);
+            commands: "M 50 7 A 43 43 0 1 1 49.99 7";
         }
-        HorizontalLayout {
-            alignment: center; spacing: 6px;
-            NOXENLoader { size: 20px; y: (parent.height - 20px) / 2; }
-            if root.item.progress > 0.01 && root.item.progress < 0.999: Text {
-                text: round(root.item.progress * 100) + "%";
-                color: Theme.on-surface; font-family: Theme.body; font-size: 13px; font-weight: 600; vertical-alignment: center;
+        Path {
+            property <angle> a: max(0.02, min(0.999, root.item.progress)) * 360deg;
+            viewbox-width: 100; viewbox-height: 100; fill: transparent; stroke-width: 3px; stroke-line-cap: round;
+            stroke: root.art ? #ffffff : Theme.primary;
+            commands: "M 50 7 A 43 43 0 " + (self.a > 180deg ? "1" : "0") + " 1 " + (50 + 43 * sin(self.a)) + " " + (50 - 43 * cos(self.a));
+        }
+        Text { text: round(root.item.progress * 100); color: root.art ? #ffffff : Theme.on-surface; font-family: Theme.body; font-size: 10px; font-weight: 700; }
+    }
+}
+
+// One app in a list: the row opens its page, the button acts at once
+component AppLine inherits Rectangle {
+    in property <StoreItem> item;
+    in property <bool> line: true;
+    height: 84px;
+    // one picture while it scrolls, drawn again only when it changes
+    cache-rendering-hint: true;
+    Rectangle { x: -10px; y: 3px; width: parent.width + 20px; height: parent.height - 6px; border-radius: 18px; background: rt.pressed ? Theme.state-pressed : transparent; animate background { duration: rt.pressed ? 0ms : 240ms; easing: ease-out; } }
+    rt := TouchArea { clicked => { StoreG.open-detail(root.item.id); } }
+    AppTile { x: 0; y: 12px; item: root.item; }
+    property <length> tw: root.width - 74px - 88px;
+    Text {
+        x: 74px; y: 21px; width: root.tw; text: root.item.name;
+        color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 600; overflow: elide;
+    }
+    Text {
+        x: 74px; y: 43px; width: root.tw; text: root.item.busy ? root.item.action : root.item.summary != "" ? root.item.summary : root.item.category;
+        color: root.item.busy ? Theme.primary : Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide;
+    }
+    GetButton { x: root.width - self.width; y: (root.height - self.height) / 2; item: root.item; }
+    if root.line: Rectangle { x: 74px; y: root.height - 1px; width: root.width - 74px; height: 1px; background: Theme.on-surface.with-alpha(0.09); }
+}
+
+// A big coloured card on Today
+component Hero inherits Rectangle {
+    in property <StoreItem> item;
+    in property <string> over;
+    border-radius: 28px; clip: true;
+    // gradients and a round clip as big as the page: one picture too
+    cache-rendering-hint: true;
+    background: @linear-gradient(155deg, Hues.a(root.item.hue) 0%, Hues.b(root.item.hue) 100%);
+    // light from the top corner
+    Rectangle { x: root.width * 0.35; y: -root.height * 0.55; width: root.width * 0.95; height: self.width; border-radius: self.width / 2; background: @radial-gradient(circle, #ffffff3d 0%, #ffffff00 70%); }
+    ht := TouchArea { clicked => { StoreG.open-detail(root.item.id); } }
+    Rectangle { background: ht.pressed ? #00000026 : transparent; animate background { duration: 120ms; } }
+    Text { x: 24px; y: 22px; width: root.width - 48px; text: root.over; color: #ffffffc4; font-family: Theme.body; font-size: 13px; font-weight: 700; letter-spacing: 0.6px; overflow: elide; }
+    Text {
+        x: 24px; y: 42px; width: root.width - 48px - (root.width > 460px ? 150px : 0px); height: root.height - 42px - 92px;
+        text: root.item.summary != "" ? root.item.summary : root.item.name; vertical-alignment: top;
+        color: #ffffff; font-family: Theme.display; font-size: root.width > 460px ? 32px : 25px; font-weight: 700; wrap: word-wrap; overflow: elide;
+    }
+    if root.width > 460px: AppTile { x: root.width - 156px; y: 28px; item: root.item; size: 128px; }
+    // the app itself, on a darker strip
+    Rectangle {
+        y: root.height - 76px; height: 76px; background: #00000038;
+        AppTile { x: 20px; y: 14px; item: root.item; size: 48px; }
+        Text { x: 80px; y: 19px; width: root.width - 80px - 112px; text: root.item.name; color: #ffffff; font-family: Theme.body; font-size: 16px; font-weight: 600; overflow: elide; }
+        Text { x: 80px; y: 40px; width: root.width - 80px - 112px; text: root.item.busy ? root.item.action : root.item.category; color: #ffffffb8; font-family: Theme.body; font-size: 13px; overflow: elide; }
+        GetButton { x: root.width - self.width - 20px; y: 22px; item: root.item; art: true; }
+    }
+}
+
+component BigTitle inherits Text { color: Theme.on-surface; font-family: Theme.display; font-size: 34px; font-weight: 800; }
+
+component Head inherits Rectangle {
+    in property <string> text;
+    in property <string> more;
+    callback all();
+    height: 48px;
+    Text { x: 0; y: 10px; width: root.width - 100px; text: root.text; color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 700; overflow: elide; }
+    if root.more != "": Text { x: root.width - self.width; y: 15px; text: root.more; color: Theme.primary; font-family: Theme.body; font-size: 15px; font-weight: 500; opacity: mt.pressed ? 0.5 : 1; animate opacity { duration: mt.pressed ? 60ms : 260ms; easing: ease-out; } }
+    mt := TouchArea { x: root.width - 110px; width: 110px; enabled: root.more != ""; clicked => { root.all(); } }
+}
+
+// Rows of three, column after column, swiped sideways. Always as high, so a
+// page knows where each one is without making them all
+global Lay { out property <length> shelf: 319px; }
+component Shelf inherits VerticalLayout {
+    alignment: start;
+    in property <StoreShelf> shelf;
+    in property <length> colw;
+    in property <length> pad;
+    in property <length> w;
+    Rectangle {
+        height: 1px;
+        Rectangle { x: root.pad; width: root.w - 2 * root.pad; background: Theme.on-surface.with-alpha(0.1); }
+    }
+    Rectangle {
+        height: 52px;
+        Head { x: root.pad; y: 4px; width: root.w - 2 * root.pad; text: root.shelf.title; more: root.shelf.items.length > 6 ? @tr("See all") : ""; all => { StoreG.open-cat(root.shelf.key, root.shelf.title); } }
+    }
+    side := Flickable {
+        height: min(3, root.shelf.items.length) * 84px + 14px;
+        viewport-width: ceil(root.shelf.items.length / 3) * (root.colw + 24px) + 2 * root.pad - 24px;
+        viewport-height: self.height;
+        // the last column on screen, or about to be
+        property <int> last: floor((root.w - root.pad + 90px - self.viewport-x) / (root.colw + 24px));
+        for it[i] in root.shelf.items: Rectangle {
+            x: root.pad + floor(i / 3) * (root.colw + 24px); y: mod(i, 3) * 84px;
+            width: root.colw; height: 84px;
+            if floor(i / 3) <= side.last: AppLine { width: root.colw; item: it; line: mod(i, 3) < 2; }
+        }
+    }
+}
+
+// The shelves of a page one under the other, `top` down from its start. Only
+// the ones on screen and just around it are there: all of them were 250 apps
+// with their icons and buttons, walked through for every frame of a scroll
+component Shelves inherits Rectangle {
+    in property <[StoreShelf]> shelves;
+    in property <int> count: self.shelves.length;
+    in property <length> colw;
+    in property <length> pad;
+    // what the page shows of this element: from its own top, and how much
+    in property <length> from;
+    in property <length> seen;
+    // in steps, so that a scroll does not ask again for every pixel
+    property <int> step: floor(root.from / 120px);
+    height: root.count * Lay.shelf;
+    for s[i] in root.shelves: Rectangle {
+        y: i * Lay.shelf; height: Lay.shelf; width: root.width;
+        if i < root.count && (i + 1) * Lay.shelf > root.step * 120px - 240px && i * Lay.shelf < root.step * 120px + root.seen + 420px: Shelf {
+            y: 0; width: root.width; height: Lay.shelf;
+            shelf: s; colw: root.colw; pad: root.pad; w: root.width;
+        }
+    }
+}
+
+// A page of one long list in columns: only the rows on screen are made
+component Grid inherits Rectangle {
+    in property <[StoreItem]> items;
+    in property <length> pad;
+    in property <length> top;
+    in property <int> cols: max(1, floor((self.width - 2 * self.pad + 28px) / 360px));
+    property <length> cw: (self.width - 2 * self.pad - (self.cols - 1) * 28px) / self.cols;
+    property <int> rows: ceil(root.items.length / root.cols);
+    ListView {
+        for r in root.rows + 2: Rectangle {
+            height: r == 0 ? root.top : r > root.rows ? 60px : 84px;
+            for c in root.cols: cell := Rectangle {
+                property <int> n: (r - 1) * root.cols + c;
+                x: root.pad + c * (root.cw + 28px); width: root.cw;
+                if r > 0 && cell.n < root.items.length: AppLine { width: root.cw; item: root.items[cell.n]; }
             }
         }
     }
 }
 
-// One app in a list: tap the row for its page, the button acts at once
-component AppRow inherits Rectangle {
-    in property <StoreItem> item;
-    height: 96px;
-    background: rt.pressed ? Theme.on-surface.with-alpha(0.08) : transparent;
-    rt := TouchArea { clicked => { StoreG.open-detail(root.item.id); } }
-    property <length> text-w: root.width - 86px - 120px;
-    AppTile { x: 20px; y: 14px; item: root.item; }
-    Text {
-        x: 86px; y: 15px; width: root.text-w;
-        text: root.item.name; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 600;
-        overflow: elide;
-    }
-    // the summary on up to two lines: never cut short
-    Text {
-        x: 86px; y: 37px; width: root.text-w; height: 34px;
-        text: root.item.busy ? root.item.action : root.item.summary;
-        color: root.item.busy ? Theme.primary : Theme.on-surface-variant; font-family: Theme.body; font-size: 13px;
-        wrap: word-wrap; overflow: elide; vertical-alignment: top;
-    }
-    Text {
-        x: 86px; y: 72px; width: root.text-w;
-        text: root.item.category + (root.item.size != "" ? "  ·  " + root.item.size : "");
-        color: Theme.on-surface-variant.with-alpha(0.75); font-family: Theme.body; font-size: 12px;
-        overflow: elide;
-    }
-    ActionButton { x: root.width - self.width - 20px; y: 30px; item: root.item; }
+component RoundButton inherits Rectangle {
+    transform-scale: bt.pressed ? 0.88 : 1;
+    animate transform-scale { duration: bt.pressed ? 90ms : 300ms; easing: Theme.spring; }
+    in property <string> icon;
+    callback clicked();
+    width: 44px; height: 44px; border-radius: 22px;
+    background: Theme.container-high.with-alpha(0.92); border-width: 1px; border-color: Theme.rim;
+    opacity: bt.pressed ? 0.5 : 1; animate opacity { duration: bt.pressed ? 60ms : 260ms; easing: ease-out; }
+    Icon { d: root.icon; size: 22px; tint: Theme.on-surface; }
+    bt := TouchArea { x: self.pressed ? -root.width * 0.06 : 0px; y: self.pressed ? -root.height * 0.06 : 0px; width: root.width * (self.pressed ? 1.12 : 1); height: root.height * (self.pressed ? 1.12 : 1); clicked => { root.clicked(); } }
 }
 
-// The page of one app: icon, facts, install, screenshots, description
+// The page of one app
 component AppPage inherits Rectangle {
     background: Theme.surface;
+    property <length> pad: root.width > 700px ? 40px : 20px;
     TouchArea { }
-    StatusBar { y: 0; width: parent.width; }
-    Rectangle {
-        x: 8px; y: 32px; width: 44px; height: 44px; border-radius: 22px;
-        background: bt.pressed ? Theme.on-surface.with-alpha(0.08) : transparent;
-        Icon { d: Icons.back; size: 22px; tint: Theme.on-surface; }
-        bt := TouchArea { clicked => { StoreG.detail-open = false; } }
-    }
     Flickable {
-        y: 84px; height: root.height - 84px;
-        viewport-height: body.preferred-height + 40px;
+        viewport-height: body.preferred-height;
+        // the colour of the app behind its name
+        Rectangle { y: 0; height: 330px; background: @linear-gradient(180deg, Hues.a(StoreG.detail.hue).with-alpha(Theme.dark ? 0.34 : 0.22) 0%, Hues.a(StoreG.detail.hue).with-alpha(0) 100%); }
         body := VerticalLayout {
-            x: 20px; width: parent.width - 40px;
-            spacing: 18px;
-            HorizontalLayout {
-                spacing: 16px;
-                AppTile { item: StoreG.detail; size: 80px; }
-                VerticalLayout {
-                    alignment: center; spacing: 4px;
-                    Text { text: StoreG.detail.name; color: Theme.on-surface; font-family: Theme.display; font-size: 24px; font-weight: 600; wrap: word-wrap; }
-                    Text { text: StoreG.detail.category; color: Theme.primary; font-family: Theme.body; font-size: 14px; font-weight: 600; }
-                }
-            }
-            Text { text: StoreG.detail-meta; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; wrap: word-wrap; }
-            HorizontalLayout {
-                spacing: 12px; alignment: start;
-                ActionButton { item: StoreG.detail; wide: true; }
+            padding-top: 96px; padding-bottom: 60px; spacing: 22px;
+            Rectangle {
+                height: 132px;
+                AppTile { x: root.pad; y: 0; item: StoreG.detail; size: 128px; }
+                Text { x: root.pad + 152px; y: 6px; width: root.width - self.x - root.pad; text: StoreG.detail.name; color: Theme.on-surface; font-family: Theme.display; font-size: 28px; font-weight: 700; overflow: elide; }
+                Text { x: root.pad + 152px; y: 43px; width: root.width - self.x - root.pad; text: StoreG.detail.busy ? StoreG.detail.action : StoreG.detail.summary; color: StoreG.detail.busy ? Theme.primary : Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; overflow: elide; }
+                GetButton { x: root.pad + 152px; y: 86px; item: StoreG.detail; wide: true; }
                 if StoreG.detail.action == "Open" && !StoreG.detail.busy && !StoreG.detail.fixed: Rectangle {
-                    width: 44px; height: 44px; border-radius: 22px;
-                    background: rm.pressed ? Theme.container-highest : Theme.container-high;
-                    Icon { d: Icons.trash; size: 20px; tint: Theme.on-surface-variant; }
+                    x: root.pad + 296px; y: 86px; width: 40px; height: 40px; border-radius: 20px;
+                    background: Theme.on-surface.with-alpha(rm.pressed ? 0.24 : 0.12); animate background { duration: rm.pressed ? 0ms : 240ms; easing: ease-out; }
+                    Icon { d: Icons.trash; size: 19px; tint: Theme.on-surface; }
                     rm := TouchArea { clicked => { StoreG.remove(StoreG.detail.id); } }
                 }
             }
-            if StoreG.detail.busy: Text { text: StoreG.detail.action; color: Theme.primary; font-family: Theme.body; font-size: 13px; wrap: word-wrap; }
-            if StoreG.detail-shots.length > 0: Flickable {
-                height: 300px;
-                viewport-width: StoreG.detail-shots.length * 162px;
-                for img[i] in StoreG.detail-shots: Rectangle {
-                    x: i * 162px; width: 150px; height: 300px; border-radius: 18px; clip: true;
-                    background: Theme.container-high;
-                    Image { width: parent.width; height: parent.height; source: img; image-fit: cover; }
+            // facts side by side
+            if StoreG.detail-facts.length > 0: Rectangle {
+                height: 76px;
+                Rectangle { x: root.pad; y: 0; width: root.width - 2 * root.pad; height: 1px; background: Theme.on-surface.with-alpha(0.1); }
+                Rectangle { x: root.pad; y: 75px; width: root.width - 2 * root.pad; height: 1px; background: Theme.on-surface.with-alpha(0.1); }
+                Flickable {
+                    property <length> fw: max(130px, (root.width - 2 * root.pad) / max(1, StoreG.detail-facts.length));
+                    x: root.pad; width: root.width - 2 * root.pad; height: 76px;
+                    viewport-width: StoreG.detail-facts.length * self.fw; viewport-height: 76px;
+                    for f[i] in StoreG.detail-facts: Rectangle {
+                        x: i * parent.fw; width: parent.fw; height: 76px;
+                        Text { x: 6px; y: 17px; width: parent.width - 12px; text: f.k; horizontal-alignment: center; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; font-weight: 600; overflow: elide; }
+                        Text { x: 6px; y: 37px; width: parent.width - 12px; text: f.v; horizontal-alignment: center; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 600; overflow: elide; }
+                        if i > 0: Rectangle { x: 0; y: 22px; width: 1px; height: 32px; background: Theme.on-surface.with-alpha(0.12); }
+                    }
                 }
             }
-            if StoreG.detail-perms: Text { text: @tr("Permissions"); color: Theme.on-surface; font-family: Theme.body; font-size: 17px; font-weight: 600; }
-            if StoreG.detail-perms: Rectangle {
-                height: 128px; border-radius: 24px; background: Theme.container;
-                Icon { x: 18px; y: 20px; d: Icons.camera-f; size: 24px; tint: Theme.on-surface-variant; }
-                Text { x: 58px; y: 0px; height: 64px; width: parent.width - 58px - 76px; text: @tr("Camera"); color: Theme.on-surface; font-family: Theme.body; font-size: 16px; vertical-alignment: center; }
-                Switch { x: parent.width - 68px; y: 16px; on: StoreG.perm-cam; toggled(v) => { StoreG.set-perm(StoreG.detail.id, "cam", v); } }
-                Icon { x: 18px; y: 84px; d: Icons.mic-f; size: 24px; tint: Theme.on-surface-variant; }
-                Text { x: 58px; y: 64px; height: 64px; width: parent.width - 58px - 76px; text: @tr("Microphone"); color: Theme.on-surface; font-family: Theme.body; font-size: 16px; vertical-alignment: center; }
-                Switch { x: parent.width - 68px; y: 80px; on: StoreG.perm-mic; toggled(v) => { StoreG.set-perm(StoreG.detail.id, "mic", v); } }
+            if StoreG.detail-shots.length > 0: Flickable {
+                height: 440px;
+                viewport-width: strip.preferred-width; viewport-height: 440px;
+                strip := HorizontalLayout {
+                    padding-left: root.pad; padding-right: root.pad; spacing: 14px; alignment: start;
+                    for img in StoreG.detail-shots: Rectangle {
+                        width: min(root.width - 2 * root.pad, 440px * img.width / max(1, img.height)); height: 440px; border-radius: 22px; clip: true; cache-rendering-hint: true;
+                        background: Theme.container-high;
+                        Image { width: parent.width; height: parent.height; source: img; image-fit: cover; }
+                        Rectangle { border-radius: 22px; border-width: 1px; border-color: Theme.on-surface.with-alpha(0.14); }
+                    }
+                }
             }
-            if StoreG.detail-perms: Text { text: @tr("Off until you allow them. A change counts the next time the app starts"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; wrap: word-wrap; }
-            Text { text: @tr("About this app"); color: Theme.on-surface; font-family: Theme.body; font-size: 17px; font-weight: 600; }
-            Text { text: StoreG.detail-desc; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; wrap: word-wrap; }
+            VerticalLayout {
+                padding-left: root.pad; padding-right: root.pad; spacing: 14px;
+                Text { text: StoreG.detail-desc; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; wrap: word-wrap; }
+                if StoreG.detail-meta != "": Rectangle {
+                    height: note.preferred-height + 28px; border-radius: 20px; background: Theme.on-surface.with-alpha(0.06);
+                    Icon { x: 16px; d: Icons.info; size: 20px; tint: Theme.primary; }
+                    note := Text { x: 48px; y: 14px; width: parent.width - 64px; text: StoreG.detail-meta; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; wrap: word-wrap; }
+                }
+                if StoreG.detail-perms: Text { text: @tr("Permissions"); color: Theme.on-surface; font-family: Theme.display; font-size: 20px; font-weight: 700; }
+                if StoreG.detail-perms: Rectangle {
+                    height: 128px; border-radius: 24px; background: Theme.container;
+                    Icon { x: 18px; y: 20px; d: Icons.camera-f; size: 24px; tint: Theme.on-surface-variant; }
+                    Text { x: 58px; y: 0px; height: 64px; width: parent.width - 58px - 76px; text: @tr("Camera"); color: Theme.on-surface; font-family: Theme.body; font-size: 16px; vertical-alignment: center; }
+                    Switch { x: parent.width - 76px; y: 16px; on: StoreG.perm-cam; toggled(v) => { StoreG.set-perm(StoreG.detail.id, "cam", v); } }
+                    Icon { x: 18px; y: 84px; d: Icons.mic-f; size: 24px; tint: Theme.on-surface-variant; }
+                    Text { x: 58px; y: 64px; height: 64px; width: parent.width - 58px - 76px; text: @tr("Microphone"); color: Theme.on-surface; font-family: Theme.body; font-size: 16px; vertical-alignment: center; }
+                    Switch { x: parent.width - 76px; y: 80px; on: StoreG.perm-mic; toggled(v) => { StoreG.set-perm(StoreG.detail.id, "mic", v); } }
+                }
+                if StoreG.detail-perms: Text { text: @tr("Off until you allow them. A change counts the next time the app starts"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; wrap: word-wrap; }
+            }
         }
     }
-}
-
-// Updates: every installed app with a newer version, Update all on top
-component UpdatesPage inherits Rectangle {
-    background: Theme.surface;
-    TouchArea { }
     StatusBar { y: 0; width: parent.width; }
-    Rectangle {
-        x: 8px; y: 32px; width: 44px; height: 44px; border-radius: 22px;
-        background: ub.pressed ? Theme.on-surface.with-alpha(0.08) : transparent;
-        Icon { d: Icons.back; size: 22px; tint: Theme.on-surface; }
-        ub := TouchArea { clicked => { StoreG.updates-open = false; } }
-    }
-    Text { x: 24px; y: 84px; text: @tr("Updates"); color: Theme.on-surface; font-family: Theme.display; font-size: 28px; font-weight: 500; }
-    Text {
-        x: 24px; y: 124px; width: root.width - 48px;
-        text: StoreG.updates.length == 0 ? @tr("All your apps are up to date") : (StoreG.updates.length == 1 ? @tr("1 app can be updated") : StoreG.updates.length + @tr(" apps can be updated"));
-        color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px;
-    }
-    if StoreG.updates.length > 1: PillButton {
-        x: root.width - self.width - 20px; y: 92px; label: @tr("Update all"); solid: true;
-        clicked => { StoreG.update-all(); }
-    }
-    if StoreG.updates.length == 0: EmptyState {
-        y: 160px; height: root.height - 160px;
-        icon: Icons.check;
-        title: @tr("Up to date");
-        hint: @tr("NOXEN OS checks for app updates every few hours");
-    }
-    if StoreG.updates.length > 0: Flickable {
-        y: 160px; height: root.height - 160px;
-        viewport-height: StoreG.updates.length * 96px + 24px;
-        for it[i] in StoreG.updates: AppRow { y: i * 96px; width: parent.width; item: it; }
-    }
+    RoundButton { x: 20px; y: 36px; icon: Icons.back; clicked => { StoreG.detail-open = false; } }
 }
 
 export component StoreApp inherits Rectangle {
     background: Theme.surface;
+    clip: true;
     init => { StoreG.refresh(); }
-    StatusBar { y: 0; width: parent.width; }
-    // landscape and tablets: search and sections in a column on the left,
-    // the apps on the right (pages open over the right side only)
-    property <bool> wide: (root.width >= 540px && root.width > root.height * 1.05) || root.width >= 720px;
-    property <length> lx: root.wide ? floor(min(300px, root.width * 0.34) / 1px) * 1px : 0px;
-    property <length> cw: root.width - root.lx;
-    Title { x: 24px; y: 40px; text: @tr("Store"); }
-    if root.wide: Rectangle { x: root.lx - 1px; y: 28px; width: 1px; height: root.height - 28px; background: Theme.outline-variant.with-alpha(0.5); }
-    if root.wide: VerticalLayout {
-        // a turned phone is 360 px tall: shorter rows so Updates fits
-        property <length> rh: root.height < 420px ? 44px : 52px;
-        x: 12px; y: root.height < 420px ? 148px : 152px; width: root.lx - 24px; spacing: root.height < 420px ? 2px : 4px; alignment: start;
-        for t[i] in [{ l: "Android", g: Icons.android-f }, { l: "Linux", g: Icons.code-f }, { l: "System", g: Icons.app-settings }]: Rectangle {
-            height: parent.rh; border-radius: parent.rh / 2;
-            background: StoreG.tab == i && !root.searching ? Theme.secondary-container : rt.pressed ? Theme.state-pressed : transparent;
-            Icon { x: 18px; d: t.g; size: 22px; tint: StoreG.tab == i && !root.searching ? Theme.on-secondary-container : Theme.on-surface-variant; }
-            Text { x: 54px; text: t.l; vertical-alignment: center; height: parent.height; color: StoreG.tab == i && !root.searching ? Theme.on-secondary-container : Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600; }
-            rt := TouchArea { clicked => { StoreG.search(""); StoreG.tab = i; StoreG.updates-open = false; StoreG.detail-open = false; } }
-        }
-        Rectangle {
-            height: parent.rh; border-radius: parent.rh / 2;
-            background: ru.pressed ? Theme.state-pressed : transparent;
-            Icon { x: 18px; d: Icons.update; size: 22px; tint: Theme.on-surface-variant; }
-            Text { x: 54px; text: StoreG.updates.length > 0 ? @tr("Updates (") + StoreG.updates.length + ")" : @tr("Updates"); vertical-alignment: center; height: parent.height; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600; }
-            ru := TouchArea { clicked => { StoreG.detail-open = false; StoreG.updates-open = true; } }
-        }
-    }
-    // updates (with how many) and the Store's own options
-    if !root.wide: Rectangle {
-        x: root.width - 112px; y: 38px; width: 44px; height: 44px; border-radius: ub.pressed ? 13px : 22px;
-        background: ub.pressed ? Theme.state-pressed : transparent;
-        animate border-radius { duration: 300ms; easing: spring(0.3); }
-        Icon { d: Icons.update; size: 24px; tint: Theme.on-surface-variant; }
-        if StoreG.updates.length > 0: Rectangle {
-            x: 26px; y: 4px; width: max(18px, ut.preferred-width + 8px); height: 18px; border-radius: 9px; background: Theme.primary;
-            ut := Text { text: StoreG.updates.length; color: Theme.on-primary; font-family: Theme.body; font-size: 11px; font-weight: 700; }
-        }
-        ub := TouchArea { clicked => { StoreG.updates-open = true; } }
-    }
-    AppGear { x: root.wide ? root.lx - 60px : root.width - 64px; y: 38px; app: "store"; }
-    property <bool> searching: StoreG.query != "";
-    // search: every app (Android, Linux, System), above the tabs
-    Rectangle {
-        x: 16px; y: 92px; width: (root.wide ? root.lx : root.width) - 32px; height: 48px; border-radius: 24px;
-        background: Theme.container-high;
-        Icon { x: 16px; d: Icons.search; size: 20px; tint: Theme.on-surface-variant; }
-        Field {
-            x: 36px; y: 0px; width: parent.width - 36px - (StoreG.query != "" ? 48px : 8px); height: parent.height;
-            background: transparent; border-width: 0px;
-            placeholder: @tr("Search apps");
-            text <=> StoreG.query;
-            edited(t) => { StoreG.search(t); }
-        }
-        if StoreG.query != "": Rectangle {
-            x: parent.width - 46px; y: 2px; width: 44px; height: 44px; border-radius: 22px;
-            Icon { d: Icons.close; size: 20px; tint: Theme.on-surface-variant; }
-            TouchArea { clicked => { StoreG.search(""); } }
-        }
-    }
-    property <length> tabs-y: 152px;
-    if !root.searching && !root.wide: Segmented {
-        x: 16px; y: root.tabs-y; width: root.width - 32px;
-        items: ["Android", "Linux", "System"];
-        selected: StoreG.tab;
-        picked(i) => { StoreG.tab = i; }
-    }
-    property <length> bar-y: root.wide ? 40px : root.searching ? 152px : root.tabs-y + 52px;
-    if StoreG.state != "": Rectangle {
-        x: root.lx + 16px; y: root.bar-y; width: root.cw - 32px; height: 40px; border-radius: 20px;
-        background: Theme.secondary-container;
-        Icon { x: 14px; d: Icons.info; size: 18px; tint: Theme.on-secondary-container; }
-        Text {
-            x: 42px; width: parent.width - 56px;
-            text: StoreG.state; color: Theme.on-secondary-container; font-family: Theme.body; font-size: 13px;
-            overflow: elide; vertical-alignment: center;
-        }
-    }
-    property <length> top: root.wide ? (StoreG.state != "" ? 88px : 36px) : root.bar-y + (StoreG.state != "" ? 48px : 0px);
+    // still open: its lists stay in memory
+    Timer { interval: 60s; running: true; triggered => { StoreG.alive(); } }
+    property <length> pad: root.width > 700px ? 40px : 20px;
+    // shelves: as many columns as fit, the next one looking in
+    property <int> ncol: max(1, floor((root.width - root.pad) / 350px));
+    property <length> colw: (root.width - root.pad - 30px) / root.ncol - 24px;
+    property <bool> bare: StoreG.today.length == 0 && StoreG.shelves.length == 0;
+    property <length> top: 100px;
+    property <string> head: StoreG.cat != "" ? StoreG.cat-title : StoreG.tab == 0 ? @tr("Today") : StoreG.tab == 1 ? @tr("Games") : StoreG.tab == 2 ? @tr("Apps") : StoreG.tab == 3 ? "Linux" : StoreG.tab == 4 ? @tr("Made by NOXEN") : StoreG.tab == 5 ? @tr("Updates") : @tr("Search");
+    property <bool> shop: StoreG.tab <= 2 && StoreG.cat == "";
+    // the page of an app covers all: what is under it is not drawn
+    property <bool> under: StoreG.detail-open && detail.x < 0.5px;
 
-    if StoreG.tab == 0 && !root.searching && StoreG.apps.length == 0 && StoreG.loading: NOXENLoader {
-        x: root.lx + (root.cw - 64px) / 2; y: root.top + 120px; size: 64px;
-    }
-    if StoreG.tab == 0 && !root.searching && StoreG.apps.length == 0 && !StoreG.loading: EmptyState {
-        x: root.lx; width: root.cw; y: root.top; height: root.height - root.top;
-        icon: Icons.apps-f;
-        title: @tr("No apps yet");
-        hint: @tr("Connect to Wi-Fi and open the Store again");
-    }
-    // search results: one flat list
-    if StoreG.loading && (root.searching || StoreG.tab != 0): NOXENLoader {
-        x: root.lx + (root.cw - 48px) / 2; y: root.top + 8px; size: 48px; z: 10;
-    }
-    if root.searching && StoreG.results.length == 0 && !StoreG.loading: EmptyState {
-        x: root.lx; width: root.cw; y: root.top; height: root.height - root.top;
-        icon: Icons.search;
-        title: @tr("Nothing found");
-        hint: @tr("Try another name or a category");
-    }
-    // a list that makes only the rows on screen (a search can find a thousand)
-    if root.searching && StoreG.results.length > 0: ListView {
-        x: root.lx; width: root.cw; y: root.top; height: root.height - root.top;
-        for it[i] in StoreG.results: AppRow { item: it; }
-    }
-    // Apps: every app, with a heading per category
-    // the three lists side by side: switching tab slides them
-    lists := Rectangle {
-    x: root.lx; y: 0; width: root.cw; height: root.height; clip: true;
-    if !root.searching && StoreG.apps.length > 0: Flickable {
-        x: (0 - StoreG.tab) * root.cw; width: root.cw;
-        animate x { duration: Shell.rotating ? 0ms : 340ms; easing: cubic-bezier(0.2, 0.9, 0.1, 1); }
-        visible: StoreG.tab <= 1;
-        y: root.top; height: root.height - root.top;
-        viewport-height: lay.preferred-height + 24px;
-        lay := VerticalLayout {
-            y: 0; width: parent.width;
-            if StoreG.updates.length > 0: Rectangle {
-                height: 84px;
-                Rectangle {
-                    x: 16px; y: 8px; width: parent.width - 32px; height: 68px; border-radius: 22px;
-                    background: uc.pressed ? Theme.primary-container.darker(0.1) : Theme.primary-container;
-                    Rectangle {
-                        x: 14px; width: 40px; height: 40px; border-radius: 20px; background: Theme.primary;
-                        Icon { d: Icons.update; size: 22px; tint: Theme.on-primary; }
-                    }
-                    Text {
-                        x: 66px; y: 14px; width: parent.width - 110px;
-                        text: StoreG.updates.length == 1 ? @tr("1 update available") : StoreG.updates.length + @tr(" updates available");
-                        color: Theme.on-primary-container; font-family: Theme.body; font-size: 16px; font-weight: 600; overflow: elide;
-                    }
-                    Text {
-                        x: 66px; y: 37px; width: parent.width - 110px;
-                        text: StoreG.updates[0].name + (StoreG.updates.length > 1 ? @tr(" and ") + (StoreG.updates.length - 1) + @tr(" more") : "");
-                        color: Theme.on-primary-container.with-alpha(0.8); font-family: Theme.body; font-size: 13px; overflow: elide;
-                    }
-                    Icon { x: parent.width - 36px; d: Icons.chevron; size: 20px; tint: Theme.on-primary-container; }
-                    uc := TouchArea { clicked => { StoreG.updates-open = true; } }
-                }
+    // ---- Today ----
+    if StoreG.tab == 0 && StoreG.cat == "" && !root.bare: day := Flickable { property <float> appear: 0; animate appear { duration: Shell.fresh ? 0ms : Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999; visible: !root.under;
+        property <bool> two: root.width >= 720px;
+        property <length> cw: self.two ? (root.width - 2 * root.pad - 20px) / 2 : root.width - 2 * root.pad;
+        property <length> big: 340px;
+        property <length> small: 260px;
+        property <length> cards: StoreG.today.length == 0 ? 0px : self.big + 20px + (self.two ? ceil((StoreG.today.length - 1) / 2) : StoreG.today.length - 1) * (self.small + 20px) + 10px;
+        property <length> start: root.top + 62px;
+        property <int> step: floor(-self.viewport-y / 120px);
+        // the first cards come with the window, the rest one by one after its
+        // motion: all at once was one frame of 100 ms and one of 58 (25/12)
+        property <int> made: 3;
+        property <bool> full: day.made > StoreG.today.length + 1;
+        Timer { interval: day.made == 3 ? 440ms : 34ms; running: !day.full; triggered => { day.made += 1; } }
+        viewport-height: self.start + self.cards + min(2, StoreG.shelves.length) * Lay.shelf + 60px;
+        BigTitle { x: root.pad; y: root.top + 4px; text: @tr("Today"); }
+        for it[i] in StoreG.today: Rectangle {
+            property <length> at: i == 0 ? 0px : day.big + 20px + (day.two ? floor((i - 1) / 2) : i - 1) * (day.small + 20px);
+            x: root.pad + (day.two && i > 0 ? mod(i - 1, 2) * (day.cw + 20px) : 0px);
+            y: day.start + self.at;
+            width: i == 0 ? root.width - 2 * root.pad : day.cw;
+            height: i == 0 ? day.big : day.small;
+            if (i < day.made || day.step > 0) && self.y + self.height > day.step * 120px - 200px && self.y < day.step * 120px + root.height + 360px: Hero {
+                item: it;
+                over: i == 0 ? @tr("APP OF THE DAY") : i == 1 ? @tr("GAME OF THE DAY") : @tr("WORTH A LOOK");
             }
-            for it[i] in StoreG.apps: VerticalLayout {
-                if i == 0 || StoreG.apps[i - 1].category != it.category: Text {
-                    height: 36px; x: 24px;
-                    text: it.category; color: Theme.primary; font-family: Theme.body; font-size: 13px; font-weight: 700;
-                    vertical-alignment: bottom;
-                }
-                AppRow { item: it; }
+        }
+        Shelves {
+            y: day.start + day.cards; width: root.width;
+            shelves: StoreG.shelves; count: day.full || day.step > 0 ? min(2, StoreG.shelves.length) : 0;
+            colw: root.colw; pad: root.pad;
+            from: -day.viewport-y - self.y; seen: root.height;
+        }
+    }
+    // ---- Games and Apps: shelves ----
+    if (StoreG.tab == 1 || StoreG.tab == 2) && StoreG.cat == "" && !root.bare: page := Flickable { property <float> appear: 0; animate appear { duration: Shell.fresh ? 0ms : Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999; visible: !root.under;
+        viewport-height: all.y + all.height + 60px;
+        BigTitle { x: root.pad; y: root.top + 4px; text: root.head; }
+        all := Shelves {
+            y: root.top + 62px; width: root.width;
+            shelves: StoreG.tab == 1 ? StoreG.game-shelves : StoreG.shelves;
+            colw: root.colw; pad: root.pad;
+            from: -page.viewport-y - self.y; seen: root.height;
+        }
+    }
+    if root.shop && root.bare && StoreG.loading: NOXENLoader { size: 64px; }
+    if root.shop && root.bare && StoreG.loading: Text { y: root.height / 2 + 54px; text: @tr("Getting the list of apps. Only the first time takes a minute"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; }
+    if root.shop && root.bare && !StoreG.loading: EmptyState {
+        y: root.top; height: root.height - root.top; icon: Icons.apps-f;
+        title: @tr("No apps yet"); hint: @tr("Connect to Wi-Fi and open the Store again");
+    }
+    // ---- a category, Linux, NOXEN's own ----
+    if StoreG.cat != "" || StoreG.tab == 3 || StoreG.tab == 4: Rectangle { property <float> appear: 0; animate appear { duration: Shell.fresh ? 0ms : Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999; visible: !root.under;
+        Grid { items: StoreG.cat != "" ? StoreG.results : StoreG.tab == 3 ? StoreG.linux : StoreG.system; pad: root.pad; top: root.top + 66px; }
+        Rectangle { height: root.top + 62px; background: @linear-gradient(180deg, Theme.surface 0%, Theme.surface 86%, Theme.surface.with-alpha(0) 100%); y: 0; }
+        BigTitle { x: root.pad + (StoreG.cat != "" ? 58px : 0px); y: root.top + 4px; width: root.width - self.x - root.pad; text: root.head; overflow: elide; }
+        if StoreG.cat != "": RoundButton { x: root.pad; y: root.top + 4px; icon: Icons.back; clicked => { StoreG.open-cat("", ""); } }
+    }
+    // ---- Updates and what is installed ----
+    if StoreG.tab == 5 && StoreG.cat == "": Flickable { property <float> appear: 0; animate appear { duration: Shell.fresh ? 0ms : Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999; visible: !root.under;
+        viewport-height: ups.preferred-height;
+        ups := VerticalLayout {
+            padding-top: root.top; padding-bottom: 60px; padding-left: root.pad; padding-right: root.pad;
+            Rectangle {
+                height: 62px;
+                BigTitle { x: 0; y: 4px; text: @tr("Updates"); }
+                if StoreG.updates.length > 1: PillButton { x: parent.width - self.width; y: 6px; label: @tr("Update all"); solid: true; clicked => { StoreG.update-all(); } }
+            }
+            if StoreG.updates.length == 0: Rectangle {
+                height: 84px; border-radius: 24px; background: Theme.container;
+                Icon { x: 22px; d: Icons.check; size: 26px; tint: Theme.primary; }
+                Text { x: 64px; text: @tr("All your apps are up to date"); color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 600; }
+            }
+            for it in StoreG.updates: AppLine { item: it; }
+            if StoreG.installed.length > 0: Rectangle { height: 70px; Head { y: 18px; text: @tr("On this tablet"); } }
+            for it in StoreG.installed: AppLine { item: it; }
+        }
+    }
+    // ---- Search ----
+    if StoreG.tab == 6 && StoreG.cat == "": Rectangle { property <float> appear: 0; animate appear { duration: Shell.fresh ? 0ms : Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999; visible: !root.under;
+        if StoreG.query != "" && StoreG.results.length > 0: Grid { items: StoreG.results; pad: root.pad; top: root.top + 72px; }
+        if StoreG.query != "" && StoreG.results.length == 0: EmptyState { y: root.top + 72px; height: root.height - self.y; icon: Icons.search; title: @tr("Nothing found"); hint: @tr("Try another name or a category"); }
+        if StoreG.query == "": Flickable {
+            y: root.top + 72px; height: root.height - self.y;
+            property <int> n: max(2, floor((root.width - 2 * root.pad) / 230px));
+            property <length> cw: (root.width - 2 * root.pad + 14px) / self.n - 14px;
+            viewport-height: ceil(StoreG.shelves.length / self.n) * 110px + 60px;
+            // the categories as coloured tiles
+            for s[i] in StoreG.shelves: Rectangle {
+                x: root.pad + mod(i, parent.n) * (parent.cw + 14px); y: floor(i / parent.n) * 110px;
+                width: parent.cw; height: 96px; border-radius: 22px; clip: true; cache-rendering-hint: true;
+                background: @linear-gradient(150deg, Hues.a(mod(i, 8)) 0%, Hues.b(mod(i, 8)) 100%);
+                if s.items.length > 0: AppTile { x: parent.width - 66px; y: 42px; item: s.items[0]; size: 72px; }
+                Text { x: 16px; y: 14px; width: parent.width - 32px; text: s.title; color: #ffffff; font-family: Theme.body; font-size: 17px; font-weight: 700; overflow: elide; }
+                Rectangle { background: st.pressed ? #00000033 : transparent; animate background { duration: st.pressed ? 0ms : 240ms; easing: ease-out; } }
+                st := TouchArea { clicked => { StoreG.open-cat(s.key, s.title); } }
+            }
+        }
+        Rectangle { y: 0; height: root.top + 64px; background: @linear-gradient(180deg, Theme.surface 0%, Theme.surface 88%, Theme.surface.with-alpha(0) 100%); }
+        Rectangle {
+            x: root.pad; y: root.top; width: root.width - 2 * root.pad; height: 50px; border-radius: 25px;
+            background: Theme.on-surface.with-alpha(Theme.dark ? 0.12 : 0.07);
+            Icon { x: 18px; d: Icons.search; size: 20px; tint: Theme.on-surface-variant; }
+            Field {
+                x: 40px; y: 1px; width: parent.width - 40px - (StoreG.query != "" ? 52px : 12px);
+                background: transparent; border-width: 0px;
+                placeholder: @tr("Apps, games and more"); text <=> StoreG.query;
+                edited(t) => { StoreG.search(t); }
+            }
+            if StoreG.query != "": Rectangle {
+                x: parent.width - 48px; width: 44px; height: 44px;
+                Icon { d: Icons.close; size: 20px; tint: Theme.on-surface-variant; }
+                TouchArea { clicked => { StoreG.search(""); } }
             }
         }
     }
-    // Linux: the picked touch apps, then every graphical app of the
-    // system's repositories (only the rows on screen are made)
-    if !root.searching: ListView {
-        x: (1 - StoreG.tab) * root.cw; width: root.cw;
-        animate x { duration: Shell.rotating ? 0ms : 340ms; easing: cubic-bezier(0.2, 0.9, 0.1, 1); }
-        y: root.top; height: root.height - root.top;
-        for it[i] in StoreG.linux: VerticalLayout {
-            if i == 0 || StoreG.linux[i - 1].category != it.category: Text {
-                height: 36px; x: 24px;
-                text: it.category; color: Theme.primary; font-family: Theme.body; font-size: 13px; font-weight: 700;
-                vertical-alignment: bottom;
+    if StoreG.state != "": Rectangle {
+        y: root.height - 74px; width: min(root.width - 40px, sm.preferred-width + 70px); height: 46px; border-radius: 23px;
+        background: Theme.container-highest; border-width: 1px; border-color: Theme.rim;
+        Icon { x: 18px; d: Icons.info; size: 20px; tint: Theme.primary; }
+        sm := Text { x: 48px; width: parent.width - 66px; text: StoreG.state; color: Theme.on-surface; font-family: Theme.body; font-size: 14px; overflow: elide; }
+    }
+
+    // the page goes under the bar softly
+    Rectangle { y: 0; height: 92px; background: @linear-gradient(180deg, Theme.surface 0%, Theme.surface.with-alpha(0.9) 62%, Theme.surface.with-alpha(0) 100%); }
+    StatusBar { y: 0; width: parent.width; }
+    // the sections, floating
+    bar := Rectangle {
+        property <[string]> names: [@tr("Today"), @tr("Games"), @tr("Apps"), "Linux", "NOXEN", @tr("Updates")];
+        property <length> tab: max(64px, min(104px, (root.width - 2 * 76px) / 6));
+        y: 34px; width: 6 * self.tab + 8px; height: 46px; border-radius: 23px;
+        background: Theme.container-high.with-alpha(0.94); border-width: 1px; border-color: Theme.rim;
+        drop-shadow-blur: Theme.flat ? 0px : 18px; drop-shadow-offset-y: 4px; drop-shadow-color: #00000033;
+        // the lens under the chosen one
+        if StoreG.tab < 6: Rectangle {
+            x: 4px + StoreG.tab * bar.tab; y: 4px; width: bar.tab; height: 38px; border-radius: 19px;
+            background: Theme.on-surface.with-alpha(Theme.dark ? 0.18 : 0.1);
+            animate x { duration: Shell.rotating ? 0ms : 320ms; easing: Theme.spring; }
+        }
+        for t[i] in bar.names: Rectangle {
+            x: 4px + i * bar.tab; y: 4px; width: bar.tab; height: 38px;
+            Text { width: parent.width - 8px; horizontal-alignment: center; text: t; color: StoreG.tab == i ? Theme.primary : Theme.on-surface; font-family: Theme.body; font-size: bar.tab < 80px ? 13px : 15px; font-weight: 600; overflow: elide; }
+            if i == 5 && StoreG.updates.length > 0: Rectangle {
+                x: parent.width - 20px; y: 1px; width: max(18px, un.preferred-width + 9px); height: 18px; border-radius: 9px; background: #ff3b30;
+                un := Text { text: StoreG.updates.length; color: #ffffff; font-family: Theme.body; font-size: 11px; font-weight: 700; }
             }
-            AppRow { item: it; }
+            TouchArea { clicked => { StoreG.open-cat("", ""); StoreG.tab = i; } }
         }
     }
-    // System apps: made for this phone, updated with NOXEN OS
-    if !root.searching: Flickable {
-        x: (2 - StoreG.tab) * root.cw; width: root.cw;
-        animate x { duration: Shell.rotating ? 0ms : 340ms; easing: cubic-bezier(0.2, 0.9, 0.1, 1); }
-        visible: StoreG.tab >= 1;
-        y: root.top; height: root.height - root.top;
-        viewport-height: 8px + StoreG.system.length * 96px + 24px;
-        for it[i] in StoreG.system: AppRow { y: 8px + i * 96px; width: parent.width; item: it; }
-    }
-    }
-    UpdatesPage {
-        x: StoreG.updates-open ? root.lx : root.width;
+    RoundButton { x: root.width - 64px; y: 35px; icon: Icons.search; clicked => { StoreG.open-cat("", ""); StoreG.tab = 6; } }
+    if root.width > 700px: AppGear { x: 20px; y: 35px; app: "store"; }
+
+    detail := AppPage {
+        // over the pages it slides as one picture
+        cache-rendering-hint: self.x > 0.5px && self.x < root.width - 1px;
+        x: StoreG.detail-open ? 0px : root.width;
         animate x { duration: Shell.rotating ? 0ms : Theme.spatial; easing: Theme.ease; }
-        width: root.cw; height: root.height;
-        visible: self.x < root.width - 1px;
-    }
-    // the app page slides in from the right (over the updates page too)
-    AppPage {
-        x: StoreG.detail-open ? root.lx : root.width;
-        animate x { duration: Shell.rotating ? 0ms : Theme.spatial; easing: Theme.ease; }
-        width: root.cw; height: root.height;
+        width: root.width; height: root.height;
         visible: self.x < root.width - 1px;
     }
 }

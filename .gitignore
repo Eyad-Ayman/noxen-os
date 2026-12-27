@@ -13,3 +13,5 @@ site/latest.json
 *.rsa
 !keys/*.rsa.pub
 __pycache__/
+# recovery images hold Samsung's kernel
+*recovery*.img

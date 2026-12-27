@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=X
+Comment=What is happening now
+Exec=/usr/bin/noxen-app x
+Icon=/usr/share/noxen/apps/x.png
+StartupWMClass=app.noxen.x
+Categories=Network;
+Terminal=false

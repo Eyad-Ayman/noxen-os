@@ -53,7 +53,7 @@ export component LivePill inherits Rectangle {
     }
 
     // open: bigger icon, the title and what it is, the controls
-    if open: HorizontalLayout {
+    if open: HorizontalLayout { property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear;
         padding: 14px; padding-left: 18px; spacing: 14px;
         Rectangle {
             width: 48px; height: 48px; border-radius: 14px;

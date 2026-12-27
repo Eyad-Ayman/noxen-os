@@ -4,9 +4,12 @@
 #   or 1001 MHz, as gtaxl-cpufreq allows)
 # - a heat guard: above 42 C (battery) the CPU goes back to schedutil and
 #   the GPU to 1001 MHz until it is under 38 C again (on top of the cpufreq driver's own cap)
-# - the shell, its apps and the browser come first (utilisation clamp and
-#   nice on the shell's supervisor: what it starts, even after a restart,
-#   inherits them)
+# - the shell comes first, then the browser and the apps (utilisation clamp
+#   and nice on the shell's supervisor; the shell gives its apps the usual
+#   place back, so a heavy page no longer competes with a moving finger)
+# - the interrupts of the storage, the screen and the GPU each on their own
+#   core: all of them landed on the first one, where a frame drawn beside
+#   storage work took 17% longer
 # - eMMC without an I/O scheduler, no ModemManager (no modem on mainline)
 # - the browser's "Faster pages" is on unless the user turned it off
 
@@ -20,12 +23,27 @@ depend() {
 # The shell, its apps and the browser first. Checked again every half minute:
 # a restart of the noxen-shell service (Settings restarts the shell when the
 # tablet layout changes) makes a new supervisor without them
+first() { # process, nice: all its threads
+	[ "$(awk '{print $19}' "/proc/$1/stat" 2>/dev/null)" = "$2" ] && return 0
+	command -v uclampset >/dev/null && uclampset -a -m 1024 -p "$1" >/dev/null 2>&1
+	for t in /proc/"$1"/task/*; do renice -n "$2" -p "${t##*/}" >/dev/null 2>&1; done
+}
 boost() {
-	for p in $(pgrep -f "supervise-daemon noxen-shell") $(pgrep -f noxen-session) \
-		$(pgrep -f /usr/bin/noxen-shell) $(pgrep -f noxen-web) $(pgrep -f WebKit); do
-		[ "$(awk '{print $19}' "/proc/$p/stat" 2>/dev/null)" = -5 ] && continue
-		command -v uclampset >/dev/null && uclampset -a -m 1024 -p "$p" >/dev/null 2>&1
-		renice -n -5 -p "$p" >/dev/null 2>&1
+	for p in $(pgrep -f "supervise-daemon noxen-shell") $(pgrep -f "^[^ ]*sh .*noxen-session") $(pgrep -f "^/usr/bin/noxen-shell"); do
+		first "$p" -10
+	done
+	for p in $(pgrep -f noxen-web) $(pgrep -f WebKit); do
+		first "$p" -2
+	done
+}
+
+# One core for each busy interrupt: name in /proc/interrupts, then the cores
+# (as masks) its lines get in turn. The touch and the rest stay on core 0
+spread() {
+	name=$1; shift
+	for i in $(awk -v n="$name" '$NF == n { sub(":", "", $1); print $1 }' /proc/interrupts); do
+		echo "$1" > "/proc/irq/$i/smp_affinity" 2>/dev/null
+		[ $# -gt 1 ] && shift
 	done
 }
 
@@ -46,6 +64,56 @@ gov() {
 	done
 }
 
+# The files the running interface is made of, for the next start
+first_files() {
+	p=$(pgrep -f "^/usr/bin/noxen-shell" | head -n 1); l=/var/lib/noxen/first-files
+	[ -n "$p" ] || return 0
+	awk '$6 ~ "^/(usr|lib)/" && !s[$6]++ {print $6}' "/proc/$p/maps" > "$l.new" 2>/dev/null
+	if [ -s "$l.new" ] && ! cmp -s "$l.new" "$l"; then mv "$l.new" "$l"; else rm -f "$l.new"; fi
+}
+
+# Compressed memory by the pressure there is: programs that wait for memory
+# more than 5% of the last minute get what is cold packed sooner; a calm
+# tablet keeps more of it unpacked, so nothing has to be unpacked again
+zram_care() {
+	w=$(sed -n 's/^some .*avg60=\([0-9]*\).*/\1/p' /proc/pressure/memory 2>/dev/null)
+	[ -n "$w" ] || return 0
+	free=$(awk '/^MemTotal/ {t=$2} /^MemAvailable/ {a=$2} END {print int(a * 100 / t)}' /proc/meminfo)
+	if [ "$w" -ge 5 ]; then s=200; elif [ "$w" = 0 ] && [ "$free" -gt 35 ]; then s=120; else s=180; fi
+	[ "$(cat /proc/sys/vm/swappiness)" = $s ] || echo $s > /proc/sys/vm/swappiness
+}
+
+# Which way of packing memory is quickest here: 24 MB of the interface's own
+# files through a zram of their own, each way, once for each kernel. Unpacking
+# counts twice (it is what an app waits for), and what stays packed counts too:
+# room saved is storage not read. Used from the next start
+zram_way() {
+	f=/var/lib/noxen/zram-way; c=/sys/class/zram-control
+	grep -qs "^$(uname -r) " $f && return 0
+	[ -r $c/hot_add ] && [ -s /var/lib/noxen/first-files ] || return 0
+	[ "$(awk '/^MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)" -gt 400 ] || return 0
+	s=/dev/shm/noxen-zram-try
+	while IFS= read -r x; do [ -f "$x" ] && cat "$x"; done < /var/lib/noxen/first-files 2>/dev/null | head -c 25165824 > $s
+	i=$(cat $c/hot_add) && z=/sys/block/zram$i || { rm -f $s; return 0; }
+	[ "$i" -gt 0 ] || { rm -f $s; return 0; }
+	n=0; while [ ! -b /dev/zram$i ] && [ $n -lt 20 ]; do sleep 0.1; n=$((n + 1)); done
+	now() { awk '{print int($1 * 100)}' /proc/uptime; }
+	best= least=0 said=
+	for w in lz4 lzo-rle zstd; do
+		echo 1 > $z/reset; echo $w > $z/comp_algorithm 2>/dev/null; echo 32M > $z/disksize || continue
+		a=$(now)
+		for r in 1 2 3; do dd if=$s of=/dev/zram$i bs=64k conv=fsync 2>/dev/null; done
+		b=$(now)
+		for r in 1 2 3; do blockdev --flushbufs /dev/zram$i 2>/dev/null; dd if=/dev/zram$i of=/dev/null bs=64k count=384 2>/dev/null; done
+		e=$(now)
+		m=$(awk '{print int($3 / 1048576)}' $z/mm_stat)
+		p=$(((b - a) + 2 * (e - b) + 4 * m)); said="$said $w=$((b - a))/$((e - b))/${m}MB"
+		if [ -z "$best" ] || [ $p -lt $least ]; then best=$w least=$p; fi
+	done
+	echo 1 > $z/reset; echo "$i" > $c/hot_remove; rm -f $s
+	[ -z "$best" ] || { echo "$(uname -r) $best$said" > $f.new && mv $f.new $f; }
+}
+
 start() {
 	ebegin "Speeding up the interface"
 	# the cpufreq driver may still be loading (gtaxl-cpufreq): wait for it
@@ -58,9 +126,15 @@ start() {
 	if fast; then
 		gov performance
 		[ -w "$g/min_freq" ] && cat "$g/max_freq" > "$g/min_freq"
+		# panfrost cuts the GPU's power 50 ms after its last job, three
+		# frames: a finger that pauses paid for the wake up each time
+		[ -w "$g/device/power/autosuspend_delay_ms" ] && echo 400 > "$g/device/power/autosuspend_delay_ms"
 	else
 		/usr/libexec/noxen/noxen-helper speed "$(mode)" >/dev/null 2>&1
 	fi
+	spread dw-mci 02 10 20
+	spread drm_decon 04
+	spread panfrost-job 08
 	for d in /sys/block/mmcblk*/queue/scheduler; do echo none > "$d" 2>/dev/null; done
 	# the touch keys as NOXEN OS had them on Linux 7.1 (back, recent apps):
 	# Linux 7.3's stmfts reports key 0 as MENU and key 1 as BACK, and its
@@ -83,8 +157,11 @@ start() {
 	done
 	t=$(ls /sys/class/power_supply/*battery*/temp 2>/dev/null | head -1)
 	gtop=$(cat "$g/max_freq" 2>/dev/null)
-	( hot=0
+	( hot=0 turns=0
 	  while :; do
+		turns=$((turns + 1)); [ $turns != 3 ] || first_files
+		[ $turns != 6 ] || zram_way
+		zram_care
 		v=$(cat "$t" 2>/dev/null || echo 0)
 		# a driver reload puts schedutil back: keep performance while cool
 		if [ $hot = 0 ] && fast && ! grep -q performance /sys/devices/system/cpu/cpufreq/policy0/scaling_governor; then gov performance; fi

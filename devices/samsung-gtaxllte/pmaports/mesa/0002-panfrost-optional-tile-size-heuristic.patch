@@ -1,0 +1,63 @@
+From: NOXEN OS
+Subject: [PATCH] panfrost: optional tile size heuristic without hierarchical
+ tiling
+
+T720, T820 and T830 bin into tiles of one size, chosen by the driver. It
+always takes the smallest that fits 64 tiles each way (32x32 at 1200x1920),
+whatever the frame draws; a comment leaves a heuristic for later.
+
+With PAN_TILE_HEURISTIC=1 the tile grows, up to 128x128, while it holds 4
+vertices or fewer on average, as on the GPUs with hierarchical tiling. A
+full screen frame of 400 vertices: a polygon list of 292 KB, not 4.6 MB.
+Off by default: not measured on a tablet yet.
+---
+--- a/src/panfrost/lib/pan_tiler.c	2026-12-22 08:30:28.698264812 +0200
++++ b/src/panfrost/lib/pan_tiler.c	2026-12-22 08:30:28.711032957 +0200
+@@ -4,6 +4,7 @@
+  */
+ 
+ #include "util/macros.h"
++#include "util/u_debug.h"
+ #include "util/u_math.h"
+ #include "pan_encoder.h"
+ 
+@@ -271,6 +272,13 @@
+       return pan_flat_size(width, height, mask, FULL_BYTES_PER_TILE);
+ }
+ 
++/* PAN_TILE_HEURISTIC=1: larger tiles for framebuffers with little geometry on
++ * GPUs without hierarchical tiling. Off by default. */
++DEBUG_GET_ONCE_BOOL_OPTION(tile_heuristic, "PAN_TILE_HEURISTIC", false)
++
++/* Larger tiles are only worth it while each one holds few primitives. */
++#define MAX_HEURISTIC_TILE_SIZE 128
++
+ /* On GPUs without hierarchical tiling, we choose a tile size directly and
+  * stuff it into the field otherwise known as hierarchy mask (not a mask). */
+ 
+@@ -288,6 +296,25 @@
+    best_w = MAX2(best_w, util_next_power_of_two(width / 63));
+    best_h = MAX2(best_h, util_next_power_of_two(height / 63));
+ 
++   /* A user interface is a few large quads: with the smallest tiles each one
++    * is written to, and read back from, hundreds of polygon lists. Same
++    * heuristic as with hierarchical tiling, an average of 4 vertices per
++    * tile. Never smaller than the size picked above, so the limit on the
++    * number of tiles still holds, nor larger than the framebuffer. */
++   if (debug_get_option_tile_heuristic() && vertex_count) {
++      uint64_t pixels_per_tile = (4ull * width * height) / vertex_count;
++      unsigned ideal = 16;
++
++      while (ideal < MAX_HEURISTIC_TILE_SIZE &&
++             (uint64_t)(ideal * 2) * (ideal * 2) <= pixels_per_tile)
++         ideal *= 2;
++
++      if (ideal <= width)
++         best_w = MAX2(best_w, ideal);
++      if (ideal <= height)
++         best_h = MAX2(best_h, ideal);
++   }
++
+    /* We have our ideal tile size, so encode */
+ 
+    unsigned exp_w = util_logbase2(best_w / 16);

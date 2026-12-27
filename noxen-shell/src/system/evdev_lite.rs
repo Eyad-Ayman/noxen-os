@@ -65,7 +65,21 @@ pub fn enumerate() -> Vec<Device> {
         .collect()
 }
 
+/// One of them, by its path
+pub fn open_path(p: &str) -> Option<Device> {
+    OpenOptions::new().read(true).custom_flags(libc::O_CLOEXEC).open(p).ok().map(|file| Device { file })
+}
+
 impl Device {
+    /// The lowest and highest value of an axis
+    pub fn ends(&self, axis: u16) -> Option<(i32, i32)> {
+        // struct input_absinfo: value, minimum, maximum, fuzz, flat, resolution
+        let mut b = [0i32; 6];
+        // EVIOCGABS(axis)
+        let r = unsafe { libc::ioctl(self.file.as_raw_fd(), ioc(2, 0x40 + axis as u32, 24) as _, b.as_mut_ptr()) };
+        (r >= 0).then_some((b[1], b[2]))
+    }
+
     fn bits(&self, ev: u16) -> Vec<u8> {
         let mut buf = vec![0u8; 96];
         // EVIOCGBIT(ev, len)

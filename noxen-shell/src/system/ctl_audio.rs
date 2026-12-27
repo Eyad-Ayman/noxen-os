@@ -202,6 +202,50 @@ fn push_now(ui: &AppWindow) {
     a.set_source(source.into());
 }
 
+/// "[01:02.30] words" of a .lrc file: milliseconds and words, in order
+fn read_lrc(t: &str) -> Vec<(u64, String)> {
+    let mut v = Vec::new();
+    for l in t.lines() {
+        let (mut rest, mut at) = (l.trim(), Vec::new());
+        while let Some((tag, after)) = rest.strip_prefix('[').and_then(|r| r.split_once(']')) {
+            if let Some((m, s)) = tag.split_once(':') {
+                if let (Ok(m), Ok(s)) = (m.parse::<u64>(), s.parse::<f64>()) {
+                    at.push(m * 60_000 + (s * 1000.0) as u64);
+                }
+            }
+            rest = after.trim();
+        }
+        v.extend(at.into_iter().map(|a| (a, rest.to_string())));
+    }
+    v.sort();
+    v
+}
+
+/// The line sung now, from "song.lrc" beside "song.mp3"
+fn lyric(ms: u64) -> String {
+    type Song = (PathBuf, Vec<(u64, String)>);
+    thread_local! { static SONG: RefCell<Option<Song>> = const { RefCell::new(None) }; }
+    let Some(Now::Track(i)) = NOW.with(|n| n.borrow().clone()) else { return String::new() };
+    let Some(p) = TRACKS.with(|t| t.borrow().get(i).map(|t| t.path.clone())) else { return String::new() };
+    SONG.with(|s| {
+        let mut s = s.borrow_mut();
+        if s.as_ref().map(|x| &x.0) != Some(&p) {
+            let v = read_lrc(&std::fs::read_to_string(p.with_extension("lrc")).unwrap_or_default());
+            *s = Some((p, v));
+        }
+        s.as_ref().and_then(|x| x.1.iter().rev().find(|(a, _)| *a <= ms)).map(|(_, w)| w.clone()).unwrap_or_default()
+    })
+}
+
+#[cfg(test)]
+mod lyric_tests {
+    #[test]
+    fn lines_with_times() {
+        let v = super::read_lrc("[ar:Someone]\n[00:12.50]One\n[01:02.00][00:05]Two\nno time");
+        assert_eq!(v, [(5000, "Two".to_string()), (12500, "One".to_string()), (62000, "Two".to_string())]);
+    }
+}
+
 fn tick(ui: &AppWindow) {
     let a = ui.global::<Audio>();
     if !a.get_active() {
@@ -215,10 +259,24 @@ fn tick(ui: &AppWindow) {
         a.set_buffering(false);
     }
     a.set_progress(if dur > 0 { pos as f32 / dur as f32 } else { 0.0 });
+    a.set_lyric(lyric(pos as u64).into());
     a.set_pos(mmss(pos).into());
     a.set_dur(if dur > 0 { mmss(dur).into() } else { "".into() });
+    // the next song is told shortly before it is needed: the order may still change
+    if dur > 0 && dur.saturating_sub(pos) < 15 {
+        let path = after_this().map(|k| TRACKS.with(|t| t.borrow()[k].path.clone()));
+        PLAYER.with(|p| p.borrow().iter().for_each(|p| p.queue(path.as_deref())));
+    }
     match ev {
         Event::Eos => next(ui, 1),
+        // it already plays: only who it is changes
+        Event::Next => {
+            if let Some(k) = after_this() {
+                NOW.with(|n| *n.borrow_mut() = Some(Now::Track(k)));
+                push_now(ui);
+                push_lists(ui);
+            }
+        }
         Event::Error(e) => {
             a.set_playing(false);
             a.set_buffering(false);
@@ -226,6 +284,17 @@ fn tick(ui: &AppWindow) {
         }
         Event::None => {}
     }
+}
+
+/// The song that follows the one that plays
+fn after_this() -> Option<usize> {
+    let Some(Now::Track(i)) = NOW.with(|n| n.borrow().clone()) else { return None };
+    let k = ORDER.with(|o| {
+        let o = o.borrow();
+        let at = o.iter().position(|&x| x == i).unwrap_or(0);
+        o.get((at + 1) % o.len().max(1)).copied()
+    })?;
+    (k < TRACKS.with(|t| t.borrow().len())).then_some(k)
 }
 
 fn next(ui: &AppWindow, step: i32) {
@@ -638,7 +707,7 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
 /// Sample rows for the screenshots
 pub fn preview(ui: &AppWindow) {
     let t = |a: &str, b: &str, s: u64| Track { path: PathBuf::from(a), title: a.into(), artist: b.into(), secs: s, cover: None };
-    TRACKS.with(|x| *x.borrow_mut() = vec![t("Blue Hour", "Lena Moro", 214), t("Lago Maggiore", "Ticino Sound", 187), t("Nightstand", "NOXEN Trio", 241), t("Seven Thirty-Five", "Lumia Beats", 198), t("Old Phones, New Tricks", "Second Dream", 222)]);
+    TRACKS.with(|x| *x.borrow_mut() = vec![t("Blue Hour", "Lena Moro", 214), t("Lago Maggiore", "Ticino Sound", 187), t("Nightstand", "NOXEN Trio", 241), t("Seven Thirty-Five", "Horizon Beats", 198), t("Old Phones, New Tricks", "Second Dream", 222)]);
     ORDER.with(|o| *o.borrow_mut() = (0..5).collect());
     let s = |n: &str, d: &str| Station { name: n.into(), sub: d.into(), url: String::new(), icon: String::new() };
     STATIONS.with(|x| *x.borrow_mut() = vec![s("BBC World Service", "news, talk"), s("Radio Paradise", "eclectic, rock"), s("FIP", "jazz, groove"), s("KEXP", "indie, alternative"), s("SomaFM Groove Salad", "ambient, chill")]);

@@ -152,6 +152,7 @@ impl SkiaRendererAdapter {
     ) -> Result<Box<dyn crate::fullscreenwindowadapter::FullscreenRenderer>, PlatformError> {
         let drm_output = DrmOutput::new(device_opener)?;
         let display = Arc::new(crate::display::gbmdisplay::GbmDisplay::new(drm_output)?);
+        crate::over::is(&display);
 
         let (width, height) = display.drm_output.size();
         let size = i_slint_core::api::PhysicalSize::new(width, height);
@@ -282,6 +283,7 @@ impl crate::fullscreenwindowadapter::FullscreenRenderer for SkiaRendererAdapter 
         &self,
         rotation: RenderingRotation,
     ) -> Result<DrawOutcome, PlatformError> {
+        crate::pace::begin();
         crate::frame_stats::frame_begin();
         let outcome = self.renderer.render_transformed(
             rotation.degrees(),
@@ -297,6 +299,9 @@ impl crate::fullscreenwindowadapter::FullscreenRenderer for SkiaRendererAdapter 
     }
     fn flush_pending_frame(&self) -> Result<(), PlatformError> {
         self.presenter.flush_queued().map_err(|e| format!("Error posting a queued frame: {e}").into())
+    }
+    fn settle(&self) -> Result<bool, PlatformError> {
+        self.presenter.settle().map_err(|e| format!("Error waiting for the screen: {e}").into())
     }
     fn size(&self) -> i_slint_core::api::PhysicalSize {
         self.size

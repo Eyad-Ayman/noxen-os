@@ -4,10 +4,13 @@
 
 use std::cell::RefCell;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::camera::{self, CamInfo, Preview, Rec, Still};
+use crate::camera::{self, CamInfo, Dev, Lapse, Preview, Rec, Still};
+use crate::eye;
+use crate::shots::{self, Look};
 use crate::controller::ui_handle;
 use crate::{AppWindow, Cam, Shell};
 use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer};
@@ -18,6 +21,36 @@ static CAPTURING: AtomicBool = AtomicBool::new(false);
 static PENDING: AtomicBool = AtomicBool::new(false);
 /// The microphone works in recordings (off after one failed)
 static REC_AUDIO: AtomicBool = AtomicBool::new(true);
+
+/// The modes (Cam.mode)
+const PHOTO: i32 = 0;
+const VIDEO: i32 = 1;
+const NIGHT: i32 = 2;
+const SCAN: i32 = 3;
+const LAPSE: i32 = 4;
+/// Frames of a night picture, and how long it may take
+const NIGHT_FRAMES: u32 = 10;
+const NIGHT_MOST: Duration = Duration::from_secs(9);
+/// A time-lapse keeps two frames a second: 15 times faster
+const LAPSE_EVERY: Duration = Duration::from_millis(500);
+
+/// Light and filter, for the camera's own thread
+static LOOK: Mutex<Option<Arc<Look>>> = Mutex::new(None);
+/// What the eyes look for in the preview: 0 nothing, 1 codes and faces,
+/// 2 faces, 3 a sheet of paper
+static WHAT: AtomicU32 = AtomicU32::new(0);
+static TURN: AtomicU32 = AtomicU32::new(0);
+static LOOKED: Mutex<Option<Instant>> = Mutex::new(None);
+/// The time-lapse being made, its last frame, whether it waits for its first
+struct Making {
+    lapse: Option<Lapse>,
+    path: PathBuf,
+    last: Option<Instant>,
+    rot: u32,
+    mirrored: bool,
+    failed: bool,
+}
+static MAKING: Mutex<Option<Making>> = Mutex::new(None);
 
 #[derive(Default)]
 struct St {
@@ -31,6 +64,17 @@ struct St {
     retry_at: Option<Instant>,
     rec_path: Option<PathBuf>,
     rec_audio: bool,
+    /// the preview runs with large frames (time-lapse)
+    big: bool,
+    /// when a code was last seen
+    code_at: Option<Instant>,
+    /// "wait for me": the faces there were, and how often there were more
+    wait_from: Option<usize>,
+    wait_more: u32,
+    /// the sheet as last seen, how long it has been still, the one taken
+    sheet: Option<[[f32; 2]; 4]>,
+    still: u32,
+    taken: Option<[[f32; 2]; 4]>,
 }
 
 thread_local! {
@@ -42,14 +86,65 @@ fn image(w: u32, h: u32, data: &[u8]) -> Image {
     Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(data, w, h))
 }
 
-fn on_frame(w: u32, h: u32, data: Vec<u8>) {
+/// A look at the preview now and then, and the time-lapse: both on the
+/// camera's thread
+fn frame_work(w: u32, h: u32, data: &[u8], look: &Option<Arc<Look>>) {
+    let what = WHAT.load(Ordering::Relaxed);
+    if what != 0 && w <= 640 {
+        let every = Duration::from_millis(if what == 3 { 220 } else { 450 });
+        let due = LOOKED.lock().map(|mut l| { let due = l.is_none_or(|t| t.elapsed() >= every); if due { *l = Some(Instant::now()); } due }).unwrap_or(false);
+        if due {
+            eye::look(w, h, eye::grey(data), TURN.load(Ordering::Relaxed), match what { 1 => "qf", 2 => "f", _ => "p" });
+        }
+    }
+    if let Ok(mut m) = MAKING.try_lock() {
+        if let Some(m) = m.as_mut().filter(|m| w > 640 && !m.failed && m.last.is_none_or(|t| t.elapsed() >= LAPSE_EVERY)) {
+            m.last = Some(Instant::now());
+            if m.lapse.is_none() {
+                match Lapse::start(&m.path, w, h, m.rot, m.mirrored) {
+                    Ok(l) => m.lapse = Some(l),
+                    Err(e) => {
+                        eprintln!("camera: time-lapse did not start: {e}");
+                        m.failed = true;
+                    }
+                }
+            }
+            if let Some(l) = m.lapse.as_mut() {
+                let mut px = data.to_vec();
+                if let Some(k) = look {
+                    k.apply::<4>(&mut px);
+                }
+                l.push(w, h, px);
+            }
+        }
+    }
+}
+
+/// The preview's own grain filter
+static CALM: Mutex<Option<shots::Calm>> = Mutex::new(None);
+
+fn on_frame(w: u32, h: u32, mut data: Vec<u8>) {
+    // the small frames only: a video's are four times the work
+    if w <= 640 {
+        if let Ok(mut c) = CALM.try_lock() {
+            c.get_or_insert_with(Default::default).apply(&mut data);
+        }
+    }
+    let look = LOOK.lock().ok().and_then(|l| l.clone());
+    frame_work(w, h, &data, &look);
+    if LIVE_ON.load(Ordering::Relaxed) && w <= 640 {
+        live::keep(w, h, &data);
+    }
     if PENDING.swap(true, Ordering::AcqRel) {
         return;
     }
     // the picture is made here, on the camera's thread: the shell's own
     // thread only swaps it in (it copied every frame itself, and the
     // preview stuttered while the screen was busy)
-    let buf = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&data, w, h);
+    let mut buf = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&data, w, h);
+    if let Some(k) = look {
+        k.apply::<4>(buf.make_mut_bytes());
+    }
     let _ = slint::invoke_from_event_loop(move || {
         PENDING.store(false, Ordering::Release);
         if let Some(ui) = ui_handle() {
@@ -92,10 +187,232 @@ fn push_labels(ui: &AppWindow, s: &St) {
     c.set_has_flash(!cam.front && camera::torch_led().is_some());
 }
 
+/// After the mode, the camera, the light or the filter changed
+fn refresh(ui: &AppWindow) {
+    let c = ui.global::<Cam>();
+    let mode = c.get_mode();
+    // a video goes to its file as the camera gives it, a page is made white
+    let plain = mode == VIDEO || mode == SCAN;
+    let look = (!plain).then(|| Arc::new(Look::new(c.get_ev(), c.get_filter())));
+    if let Ok(mut l) = LOOK.lock() {
+        *l = look;
+    }
+    WHAT.store(match mode { SCAN => 3, PHOTO if !c.get_front() => 1, PHOTO => 2, _ => 0 }, Ordering::Relaxed);
+}
+
+/// The eyes answered (their thread)
+fn seen(s: eye::Seen) {
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(ui) = ui_handle() {
+            on_seen(&ui, s);
+        }
+    });
+}
+
+/// How far the corners moved, at most
+fn moved(a: &[[f32; 2]; 4], b: &[[f32; 2]; 4]) -> f32 {
+    a.iter().zip(b).map(|(p, q)| (p[0] - q[0]).abs().max((p[1] - q[1]).abs())).fold(0.0, f32::max)
+}
+
+/// `wide`: the picture's width for a height of 1
+fn outline(q: &[[f32; 2]; 4], wide: f32) -> String {
+    let p = |i: usize| format!("{:.0} {:.0}", q[i][0] * 1000.0 * wide, q[i][1] * 1000.0);
+    format!("M {} L {} L {} L {} Z", p(0), p(1), p(2), p(3))
+}
+
+fn on_seen(ui: &AppWindow, s: eye::Seen) {
+    let c = ui.global::<Cam>();
+    let mode = c.get_mode();
+    if !c.get_live() || c.get_busy() {
+        return;
+    }
+    if let Some(code) = s.code.filter(|_| mode == PHOTO) {
+        ST.with(|st| {
+            let mut st = st.borrow_mut();
+            if !code.is_empty() {
+                st.code_at = Some(Instant::now());
+                if c.get_code() != code.as_str() {
+                    c.set_code_link(code.starts_with("http://") || code.starts_with("https://"));
+                    c.set_code_theme(code.starts_with(crate::themes::CODE));
+                    c.set_code(code.into());
+                }
+            } else if st.code_at.is_some_and(|t| t.elapsed() > Duration::from_secs(4)) {
+                st.code_at = None;
+                c.set_code("".into());
+            }
+        });
+    }
+    if let Some(f) = s.faces.filter(|_| mode == PHOTO) {
+        let boxes: Vec<crate::CamFace> = f.iter().map(|r| crate::CamFace { x: r[0], y: r[1], w: r[2], h: r[3] }).collect();
+        if let Some(m) = crate::controller::renew(&c.get_faces(), boxes) {
+            c.set_faces(m);
+        }
+        // the picture stays with the faces, as on a call
+        if c.get_front() && c.get_follow() {
+            let (cx, cy, z) = if f.is_empty() { (0.5, 0.5, 1.0) } else { framing(&f) };
+            if (c.get_cx() - cx).abs() > 0.05 || (c.get_cy() - cy).abs() > 0.05 || (c.get_zoom() - z).abs() > 0.15 {
+                c.set_cx(cx);
+                c.set_cy(cy);
+                c.set_zoom(z);
+            }
+        }
+        // "wait for me": one more face than there was, twice in a row
+        if c.get_waiting() {
+            let go = ST.with(|st| {
+                let mut st = st.borrow_mut();
+                let from = *st.wait_from.get_or_insert(f.len());
+                st.wait_more = if f.len() > from { st.wait_more + 1 } else { 0 };
+                st.wait_more >= 2
+            });
+            if go {
+                c.set_waiting(false);
+                start_countdown(ui, 3);
+            }
+        }
+    }
+    if let Some(p) = s.page.filter(|_| mode == SCAN) {
+        let take = ST.with(|st| {
+            let mut st = st.borrow_mut();
+            let was = st.sheet;
+            st.sheet = p;
+            let Some(q) = p else {
+                st.still = 0;
+                st.taken = None;
+                return false;
+            };
+            st.still = if was.is_some_and(|w| moved(&w, &q) < 0.02) { st.still + 1 } else { 0 };
+            // the page just taken lies there still: not again
+            let same = st.taken.is_some_and(|t| moved(&t, &q) < 0.08);
+            if !same {
+                st.taken = None;
+            }
+            c.get_auto_scan() && !same && st.still >= 4
+        });
+        c.set_outline(p.map(|q| outline(&q, if c.get_turn() % 180 == 90 { 0.75 } else { 4.0 / 3.0 })).unwrap_or_default().into());
+        if take {
+            ui.global::<Shell>().invoke_haptic();
+            ST.with(|st| take_photo(ui, &mut st.borrow_mut()));
+        }
+    }
+}
+
+/// Where to look and how close, for all the faces to fit with room around:
+/// the middle, and never past the edge of the picture
+fn framing(f: &[[f32; 4]]) -> (f32, f32, f32) {
+    let x0 = f.iter().map(|r| r[0]).fold(1.0, f32::min);
+    let y0 = f.iter().map(|r| r[1]).fold(1.0, f32::min);
+    let x1 = f.iter().map(|r| r[0] + r[2]).fold(0.0, f32::max);
+    let y1 = f.iter().map(|r| r[1] + r[3]).fold(0.0, f32::max);
+    let tall = f.iter().map(|r| r[3]).fold(0.0, f32::max);
+    let need = (x1 - x0 + tall * 1.4).max(y1 - y0 + tall * 1.8).max(0.05);
+    let z = (1.0 / need).clamp(1.0, 2.2);
+    let half = 0.5 / z;
+    let at = |v: f32| v.clamp(half, 1.0 - half);
+    (at((x0 + x1) / 2.0), at((y0 + y1) / 2.0 + tall * 0.15), z)
+}
+
+/// Pages scanned and not saved yet
+fn scan_dir() -> PathBuf {
+    crate::files::home().join(".cache/noxen/scan")
+}
+
+fn scan_pages() -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(scan_dir()).map(|d| d.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "jpg")).collect()).unwrap_or_default();
+    v.sort();
+    v
+}
+
+/// The number of pages and the last one, small (reads a file: off the
+/// interface thread)
+fn show_pages() {
+    let v = scan_pages();
+    let pic = v.last().and_then(|p| image::open(p).ok()).map(|i| i.thumbnail(320, 320).to_rgba8());
+    let n = v.len() as i32;
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(ui) = ui_handle() {
+            let c = ui.global::<Cam>();
+            c.set_pages(n);
+            if let Some(t) = pic {
+                c.set_page_image(image(t.width(), t.height(), t.as_raw()));
+            }
+        }
+    });
+}
+
+fn save_scan() {
+    std::thread::spawn(|| {
+        let files = scan_pages();
+        let pages: Vec<(Vec<u8>, u32, u32)> = files.iter().filter_map(|p| Some((std::fs::read(p).ok()?, image::image_dimensions(p).ok()?))).map(|(b, (w, h))| (b, w, h)).collect();
+        let whole = !pages.is_empty() && pages.len() == files.len();
+        let path = camera::new_path("Documents", "Scan", "pdf");
+        let ok = whole && std::fs::write(&path, shots::pdf(&pages)).is_ok();
+        if ok {
+            for p in &files {
+                let _ = std::fs::remove_file(p);
+            }
+        } else {
+            let _ = std::fs::remove_file(&path);
+        }
+        let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = ui_handle() {
+                let t = if ok { format!("{} · {name}", crate::i18n::tr("Saved in Documents")) } else { crate::i18n::tr("The PDF could not be saved").to_string() };
+                crate::controller::toast(&ui, &t);
+            }
+        });
+        show_pages();
+    });
+}
+
+fn start_lapse(ui: &AppWindow, s: &mut St) {
+    let Some(cam) = s.cams.get(s.idx) else { return };
+    let rot = total_rot(cam, s.ui_rot);
+    let path = camera::new_path("Videos", "VID", "mp4");
+    if let Ok(mut m) = MAKING.lock() {
+        *m = Some(Making { lapse: None, path, last: None, rot, mirrored: cam.front, failed: false });
+    }
+    let c = ui.global::<Cam>();
+    c.set_recording(true);
+    c.set_rec_time("0:00".into());
+}
+
+fn lapse_on() -> bool {
+    MAKING.lock().map(|m| m.is_some()).unwrap_or(false)
+}
+
+fn stop_lapse(ui: &AppWindow) {
+    let Some(m) = MAKING.lock().ok().and_then(|mut m| m.take()) else { return };
+    ui.global::<Cam>().set_recording(false);
+    keep_frame_as_last(ui);
+    std::thread::spawn(move || {
+        let path = m.path;
+        let ok = m.lapse.is_some_and(|l| l.finish());
+        if ok {
+            eprintln!("camera: saved {}", path.display());
+            return;
+        }
+        let _ = std::fs::remove_file(&path);
+        let _ = slint::invoke_from_event_loop(|| {
+            if let Some(ui) = ui_handle() {
+                crate::controller::toast(&ui, &crate::i18n::tr("The video could not be saved"));
+            }
+        });
+    });
+}
+
 /// A camera being opened on its own thread right now
 static STARTING: AtomicBool = AtomicBool::new(false);
 /// The last camera being closed on its own thread: the next one opens after it
 static CLOSING: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> = std::sync::Mutex::new(None);
+
+/// Until the camera closed just before is really free. Taking a photo and
+/// recording did not wait for it: "did not start" after 4 ms, and no photo.
+/// Not on the interface's thread: it can take a second
+fn wait_free() {
+    if let Some(h) = CLOSING.lock().ok().and_then(|mut c| c.take()) {
+        let _ = h.join();
+    }
+}
 
 /// Opening and closing the sensor take up to a second each in libcamera:
 /// on the shell's own thread the screen froze while the camera opened and
@@ -118,12 +435,21 @@ fn stop_preview(s: &mut St) {
 
 /// Leaving the app or switching camera: a recording ends and is kept
 fn stop_all(ui: &AppWindow, s: &mut St) {
+    stop_lapse(ui);
+    eye::close();
     if s.preview.as_ref().is_some_and(|p| p.recording) {
         stop_recording(ui, s);
     }
     stop_preview(s);
     camera::set_torch(false);
-    ui.global::<Cam>().set_live(false);
+    let c = ui.global::<Cam>();
+    c.set_live(false);
+    c.set_waiting(false);
+    c.set_code("".into());
+    c.set_outline("".into());
+    c.set_faces(Default::default());
+    s.sheet = None;
+    s.taken = None;
 }
 
 fn start_preview(ui: &AppWindow, s: &mut St) {
@@ -134,18 +460,22 @@ fn start_preview(ui: &AppWindow, s: &mut St) {
         s.retry_at = Some(Instant::now() + Duration::from_secs(3));
         return;
     }
+    crate::flow::used("Camera", "camera");
     s.ui_rot = crate::ctl_rotate::current();
     let rot = total_rot(&cam, s.ui_rot);
     ui.global::<Cam>().set_turn(rot as i32);
+    TURN.store(rot, Ordering::Relaxed);
+    let big = ui.global::<Cam>().get_mode() == LAPSE;
+    s.big = big;
+    refresh(ui);
+    eye::open(seen);
     if STARTING.swap(true, Ordering::AcqRel) {
         return;
     }
     std::thread::spawn(move || {
         // the camera closed just before must be free first
-        if let Some(h) = CLOSING.lock().ok().and_then(|mut c| c.take()) {
-            let _ = h.join();
-        }
-        let r = Preview::start(&cam, rot, cam.front, None, on_frame);
+        wait_free();
+        let r = Preview::start_sized(&cam, rot, cam.front, None, big, on_frame);
         let front = cam.front;
         // a failed start's message only: the preview itself stays here when
         // the app is gone (Preview is not handed across), it is let go below
@@ -197,9 +527,30 @@ fn start_recording(ui: &AppWindow, s: &mut St) {
     s.ui_rot = crate::ctl_rotate::current();
     let rot = total_rot(&cam, s.ui_rot);
     let audio = REC_AUDIO.load(Ordering::Relaxed) && crate::perms::allowed("camera", "mic");
-    let rec = Rec { path: &path, rot, audio };
+    if audio {
+        crate::flow::used("Microphone", "camera");
+    }
     ui.global::<Cam>().set_turn(rot as i32);
-    match Preview::start(&cam, rot, cam.front, Some(rec), on_frame) {
+    if STARTING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    std::thread::spawn(move || {
+        wait_free();
+        let r = Preview::start(&cam, rot, cam.front, Some(Rec { path: &path, rot, audio }), on_frame);
+        let keep = Arc::new(Mutex::new(Some(r)));
+        let k2 = keep.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            STARTING.store(false, Ordering::Release);
+            let (Some(ui), Some(r)) = (ui_handle(), k2.lock().ok().and_then(|mut r| r.take())) else { return };
+            ST.with(|st| recording_started(&ui, &mut st.borrow_mut(), r, path, audio));
+        });
+        // not taken by the interface (shell closing): closed here
+        drop(keep);
+    });
+}
+
+fn recording_started(ui: &AppWindow, s: &mut St, r: Result<Preview, String>, path: PathBuf, audio: bool) {
+    match r {
         Ok(p) => {
             eprintln!("camera: recording {} (audio {audio})", path.display());
             s.preview = Some(p);
@@ -225,21 +576,8 @@ fn start_recording(ui: &AppWindow, s: &mut St) {
 
 fn stop_recording(ui: &AppWindow, s: &mut St) {
     let Some(p) = s.preview.take() else { return };
-    let c = ui.global::<Cam>();
-    c.set_recording(false);
-    // the last preview frame stands for the video in the thumbnail, turned
-    // as the screen showed it (the preview frames come unturned)
-    let turn = c.get_turn();
-    let thumb = c.get_frame().to_rgba8().and_then(|b| image::RgbaImage::from_raw(b.width(), b.height(), b.as_bytes().to_vec())).map(|i| {
-        let t = image::DynamicImage::ImageRgba8(i).thumbnail(160, 160);
-        let t = match turn { 90 => t.rotate90(), 180 => t.rotate180(), 270 => t.rotate270(), _ => t };
-        t.to_rgba8()
-    });
-    match thumb {
-        Some(t) => c.set_last(image(t.width(), t.height(), t.as_raw())),
-        None => c.set_last(c.get_frame()),
-    }
-    c.set_has_last(true);
+    ui.global::<Cam>().set_recording(false);
+    keep_frame_as_last(ui);
     let path = s.rec_path.take();
     // closing the file takes a moment: off the interface thread, and the
     // preview waits until the camera is free again
@@ -253,34 +591,89 @@ fn stop_recording(ui: &AppWindow, s: &mut St) {
     });
 }
 
+fn keep_frame_as_last(ui: &AppWindow) {
+    let c = ui.global::<Cam>();
+    // the last preview frame stands for the video in the thumbnail, turned
+    // as the screen showed it (the preview frames come unturned)
+    let turn = c.get_turn();
+    let thumb = c.get_frame().to_rgba8().and_then(|b| image::RgbaImage::from_raw(b.width(), b.height(), b.as_bytes().to_vec())).map(|i| {
+        let t = image::DynamicImage::ImageRgba8(i).thumbnail(160, 160);
+        let t = match turn { 90 => t.rotate90(), 180 => t.rotate180(), 270 => t.rotate270(), _ => t };
+        t.to_rgba8()
+    });
+    match thumb {
+        Some(t) => c.set_last(image(t.width(), t.height(), t.as_raw())),
+        None => c.set_last(c.get_frame()),
+    }
+    c.set_has_last(true);
+}
+
+/// The photo in the corner, and over the preview to line up the next one
+fn show_last(c: &Cam, w: u32, h: u32, px: &[u8]) {
+    if let Some(i) = image::RgbaImage::from_raw(w, h, px.to_vec()) {
+        let t = image::DynamicImage::ImageRgba8(i).thumbnail(160, 160).to_rgba8();
+        c.set_last(image(t.width(), t.height(), t.as_raw()));
+    }
+    c.set_ghost_image(image(w, h, px));
+    c.set_has_last(true);
+}
+
 fn take_photo(ui: &AppWindow, s: &mut St) {
     let Some(cam) = s.cams.get(s.idx).cloned() else { return };
     let c = ui.global::<Cam>();
-    if c.get_busy() {
+    // being opened right now: a photo would find it taken
+    if c.get_busy() || STARTING.load(Ordering::Acquire) {
         return;
     }
     c.set_busy(true);
     CAPTURING.store(true, Ordering::Release);
     stop_preview(s);
     let rot = total_rot(&cam, crate::ctl_rotate::current());
-    let wide = c.get_aspect() == 1;
+    let mode = c.get_mode();
+    let ratio = if c.get_aspect() == 1 && mode != SCAN { 16.0 / 9.0 } else { 4.0 / 3.0 };
+    // the front picture is a mirror on the screen, not in the photo
+    let cx = if cam.front { 1.0 - c.get_cx() } else { c.get_cx() };
+    let (zoom, at) = if mode == SCAN { (1.0, (0.5, 0.5)) } else { (c.get_zoom(), (cx, c.get_cy())) };
+    let look = if mode == SCAN { Look::new(0.0, 0) } else { Look::new(c.get_ev(), c.get_filter()) };
+    let dev = Dev { rot, ratio, zoom, at, look };
+    c.set_progress(0.0);
+    s.taken = s.sheet;
+    s.still = 0;
     let flash = c.get_flash() == 1 && !cam.front;
     let torch = c.get_flash() == 2 && !cam.front;
+    let before = if mode == PHOTO && LIVE_ON.load(Ordering::Relaxed) { live::take() } else { Vec::new() };
     std::thread::spawn(move || {
+        wait_free();
         if flash {
             camera::set_torch(true);
         }
-        let got = Still::grab(&cam, 8);
+        let t0 = Instant::now();
+        let take = || if mode == NIGHT { grab_night(&cam) } else if mode == SCAN { grab_sharpest(&cam, 2) } else { grab_calm(&cam) };
+        // the sensor's driver may need a moment more: once again before
+        // saying that there is no photo
+        let got = take().or_else(|e| {
+            eprintln!("camera: {e}, once more");
+            std::thread::sleep(Duration::from_millis(400));
+            take()
+        });
+        eprintln!("camera: frames in {} ms", t0.elapsed().as_millis());
         if flash {
             camera::set_torch(false);
         }
         // the camera is free: the preview comes back while the photo is saved
         CAPTURING.store(false, Ordering::Release);
+        if mode == SCAN {
+            finish_scan(got, &dev);
+            return;
+        }
         let res = got.and_then(|(w, h, data)| {
             let path = camera::new_path("Pictures", "IMG", "jpg");
-            let (w, h, data) = if wide { camera::crop_16_9(w, h, data) } else { (w, h, data) };
-            camera::save_jpeg(w, h, data, rot, &path).map(|thumb| (path, thumb))
+            camera::develop(w, h, data, &dev, &path).map(|thumb| (path, thumb))
         });
+        eprintln!("camera: photo in {} ms", t0.elapsed().as_millis());
+        if let (Ok((path, _)), false) = (&res, before.is_empty()) {
+            live::save(path.clone(), before, rot);
+        }
         let _ = slint::invoke_from_event_loop(move || {
             let Some(ui) = ui_handle() else { return };
             let c = ui.global::<Cam>();
@@ -288,12 +681,11 @@ fn take_photo(ui: &AppWindow, s: &mut St) {
             match res {
                 Ok((path, (tw, th, td))) => {
                     eprintln!("camera: saved {}", path.display());
-                    c.set_last(image(tw, th, &td));
-                    c.set_has_last(true);
+                    show_last(&c, tw, th, &td);
                 }
                 Err(e) => {
                     eprintln!("camera: photo failed: {e}");
-                    c.set_message(crate::i18n::tr("The photo could not be taken").into());
+                    crate::controller::toast(&ui, &crate::i18n::tr("The photo could not be taken"));
                 }
             }
             if torch {
@@ -301,6 +693,225 @@ fn take_photo(ui: &AppWindow, s: &mut St) {
             }
         });
     });
+}
+
+/// Live photos: the preview's last second and a half is kept in memory
+/// while the switch is on, and with a photo it goes beside it with the
+/// second after. Small JPEGs one after another, each with its length
+static LIVE_ON: AtomicBool = AtomicBool::new(false);
+mod live {
+    use super::*;
+    const EVERY: Duration = Duration::from_millis(100);
+    const BEFORE: usize = 15;
+    const AFTER: usize = 10;
+    pub type Shot = (u32, u32, Vec<u8>);
+    static RING: Mutex<(Option<Instant>, std::collections::VecDeque<Shot>)> = Mutex::new((None, std::collections::VecDeque::new()));
+
+    pub fn path(photo: &std::path::Path) -> PathBuf {
+        let name = photo.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        photo.with_file_name(".live").join(format!("{name}.live"))
+    }
+
+    /// On the camera's thread
+    pub fn keep(w: u32, h: u32, px: &[u8]) {
+        let Ok(mut r) = RING.try_lock() else { return };
+        if r.0.is_some_and(|t| t.elapsed() < EVERY) {
+            return;
+        }
+        r.0 = Some(Instant::now());
+        // half the size: a moving thumbnail, not a second photo
+        let (hw, hh) = (w / 2, h / 2);
+        let mut out = Vec::with_capacity((hw * hh * 3) as usize);
+        for y in 0..hh {
+            for x in 0..hw {
+                let i = ((y * 2 * w + x * 2) * 4) as usize;
+                out.extend_from_slice(px.get(i..i + 3).unwrap_or(&[0; 3]));
+            }
+        }
+        if r.1.len() >= BEFORE {
+            r.1.pop_front();
+        }
+        r.1.push_back((hw, hh, out));
+    }
+
+    pub fn take() -> Vec<Shot> {
+        RING.lock().map(|mut r| r.1.drain(..).collect()).unwrap_or_default()
+    }
+
+    pub fn forget() {
+        take();
+    }
+
+    pub fn write(shots: &[Shot], rot: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        for (w, h, px) in shots {
+            let Some(i) = image::RgbImage::from_raw(*w, *h, px.clone()).map(image::DynamicImage::ImageRgb8) else { continue };
+            let i = match rot { 90 => i.rotate90(), 180 => i.rotate180(), 270 => i.rotate270(), _ => i };
+            let mut j = Vec::new();
+            if image::codecs::jpeg::JpegEncoder::new_with_quality(&mut j, 72).encode_image(&i.to_rgb8()).is_ok() {
+                out.extend_from_slice(&(j.len() as u32).to_le_bytes());
+                out.extend_from_slice(&j);
+            }
+        }
+        out
+    }
+
+    pub fn read(mut b: &[u8]) -> Vec<Vec<u8>> {
+        let mut v = Vec::new();
+        while b.len() > 4 && v.len() < 64 {
+            let n = u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize;
+            let Some(j) = b.get(4..4 + n) else { break };
+            v.push(j.to_vec());
+            b = &b[4 + n..];
+        }
+        v
+    }
+
+    /// Waits for the second after the photo, when the preview is back
+    pub fn save(photo: PathBuf, mut shots: Vec<Shot>, rot: u32) {
+        std::thread::spawn(move || {
+            let t = Instant::now();
+            while t.elapsed() < Duration::from_secs(4) && RING.lock().map(|r| r.1.len()).unwrap_or(AFTER) < AFTER {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            shots.extend(take());
+            let p = path(&photo);
+            let ok = p.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok()) && std::fs::write(&p, write(&shots, rot)).is_ok();
+            eprintln!("camera: live photo of {} pictures, saved {ok}", shots.len());
+        });
+    }
+
+    /// Once through, then the photo again
+    pub fn play(photo: &std::path::Path) {
+        static PLAYING: AtomicBool = AtomicBool::new(false);
+        let Ok(b) = std::fs::read(path(photo)) else { return };
+        if PLAYING.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        std::thread::spawn(move || {
+            let still: Arc<Mutex<Option<slint::SharedPixelBuffer<Rgba8Pixel>>>> = Arc::default();
+            let k = still.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                if let (Some(ui), Ok(mut k)) = (ui_handle(), k.lock()) {
+                    *k = ui.global::<Cam>().get_review_image().to_rgba8();
+                }
+            });
+            for j in read(&b) {
+                let t = Instant::now();
+                if let Ok(i) = image::load_from_memory(&j) {
+                    let i = i.to_rgba8();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(c) = ui_handle().filter(|ui| ui.global::<Cam>().get_review()) {
+                            c.global::<Cam>().set_review_image(image(i.width(), i.height(), i.as_raw()));
+                        }
+                    });
+                }
+                std::thread::sleep(EVERY.saturating_sub(t.elapsed()));
+            }
+            let _ = slint::invoke_from_event_loop(move || {
+                PLAYING.store(false, Ordering::Release);
+                if let (Some(ui), Some(b)) = (ui_handle(), still.lock().ok().and_then(|mut k| k.take())) {
+                    ui.global::<Cam>().set_review_image(Image::from_rgba8(b));
+                }
+            });
+        });
+    }
+}
+
+type Frame = (u32, u32, Vec<u8>);
+
+/// The sharpest of `n` frames in a row: a hand shakes, a child moves
+fn grab_sharpest(cam: &CamInfo, n: u32) -> Result<Frame, String> {
+    let mut best: Option<(u64, Frame)> = None;
+    let mut k = 0;
+    Still::grab_each(cam, 8, Duration::from_secs(4), |w, h, px| {
+        let s = shots::sharpness(w, h, &px);
+        if best.as_ref().is_none_or(|(b, _)| s > *b) {
+            best = Some((s, (w, h, px)));
+        }
+        k += 1;
+        k < n
+    })?;
+    best.map(|(_, f)| f).ok_or_else(|| "no frame".into())
+}
+
+/// A photo: as many frames laid over each other as its grain asks for. The
+/// Tab's small sensor is grainy in every room; six frames have two and a
+/// half times less of it than one
+fn grab_calm(cam: &CamInfo) -> Result<Frame, String> {
+    let t0 = Instant::now();
+    let mut m: Option<(u32, u32, shots::Merge, u32)> = None;
+    let mut k = 0;
+    Still::grab_each(cam, 8, Duration::from_secs(6), |w, h, px| {
+        let (_, _, merge, want) = m.get_or_insert_with(|| (w, h, shots::Merge::new(w, h), shots::frames_for(shots::grain(w, h, &px))));
+        merge.add(w, h, &px);
+        k += 1;
+        // nobody holds still for long
+        k < *want && t0.elapsed() < Duration::from_millis(4500)
+    })?;
+    let (w, h, m, want) = m.ok_or("no frame")?;
+    eprintln!("camera: photo of {} frames, {want} wanted", m.count());
+    if m.count() == 0 {
+        return Err("no frame fits".into());
+    }
+    Ok((w, h, m.mean()))
+}
+
+/// Many frames, laid over each other
+fn grab_night(cam: &CamInfo) -> Result<Frame, String> {
+    let mut m: Option<(u32, u32, shots::Merge)> = None;
+    let mut k = 0;
+    Still::grab_each(cam, 8, NIGHT_MOST, |w, h, px| {
+        let (_, _, merge) = m.get_or_insert_with(|| (w, h, shots::Merge::new(w, h)));
+        merge.add(w, h, &px);
+        k += 1;
+        let p = k as f32 / NIGHT_FRAMES as f32;
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = ui_handle() {
+                ui.global::<Cam>().set_progress(p);
+            }
+        });
+        k < NIGHT_FRAMES
+    })?;
+    let (w, h, m) = m.ok_or("no frame")?;
+    eprintln!("camera: night picture of {} frames, {k} taken", m.count());
+    if m.count() == 0 {
+        return Err("no frame fits".into());
+    }
+    Ok((w, h, m.finish()))
+}
+
+/// A photo of paper becomes a flat page (on the thread of the photo)
+fn finish_scan(got: Result<Frame, String>, dev: &Dev) {
+    let done = |found: Option<bool>| {
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = ui_handle() {
+                ui.global::<Cam>().set_busy(false);
+                if found != Some(true) {
+                    let t = if found.is_none() { "The page could not be scanned" } else { "No edges found: the whole picture was kept" };
+                    crate::controller::toast(&ui, &crate::i18n::tr(t));
+                }
+            }
+        });
+        show_pages();
+    };
+    let dir = scan_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let raw = dir.join("photo.tmp");
+    let page = dir.join(format!("{}.jpg", chrono::Local::now().format("%Y%m%d%H%M%S%3f")));
+    match got.and_then(|(w, h, d)| camera::develop(w, h, d, dev, &raw)) {
+        Ok(_) => {
+            let r2 = raw.clone();
+            eye::page(&raw, &page, move |found| {
+                let _ = std::fs::remove_file(&r2);
+                done(found);
+            });
+        }
+        Err(e) => {
+            eprintln!("camera: scan failed: {e}");
+            done(None);
+        }
+    }
 }
 
 fn pref_i(key: &str) -> i32 {
@@ -402,11 +1013,20 @@ fn tick() {
                 }
                 return;
             }
+            let mode = c.get_mode();
+            if let Ok(m) = MAKING.try_lock() {
+                if let Some(m) = m.as_ref() {
+                    let n = m.lapse.as_ref().map(|l| l.frames).unwrap_or(0);
+                    // how long the video is by now
+                    c.set_rec_time(format!("{}:{:02}.{}", n / 1800, n / 30 % 60, n % 30 / 3).into());
+                }
+            }
             if recording {
                 let t = elapsed.as_secs();
                 c.set_rec_time(format!("{}:{:02}", t / 60, t % 60).into());
-            } else if crate::ctl_rotate::current() != s.ui_rot {
-                // the phone turned: the picture turns with it
+            } else if !lapse_on() && (crate::ctl_rotate::current() != s.ui_rot || s.big != (mode == LAPSE)) {
+                // the phone turned: the picture turns with it. Or a mode with
+                // frames of another size
                 stop_preview(&mut s);
             }
             return;
@@ -421,7 +1041,7 @@ fn tick() {
 fn switch_to(ui: &AppWindow, idx: usize) {
     ST.with(|st| {
         let mut s = st.borrow_mut();
-        if idx == s.idx || idx >= s.cams.len() || s.preview.as_ref().is_some_and(|p| p.recording) {
+        if idx == s.idx || idx >= s.cams.len() || lapse_on() || s.preview.as_ref().is_some_and(|p| p.recording) {
             return;
         }
         stop_preview(&mut s);
@@ -431,9 +1051,30 @@ fn switch_to(ui: &AppWindow, idx: usize) {
             s.rear = idx;
         }
         s.retry_at = None;
-        ui.global::<Cam>().set_live(false);
+        let c = ui.global::<Cam>();
+        c.set_live(false);
+        c.set_zoom(1.0);
+        c.set_cx(0.5);
+        c.set_cy(0.5);
+        c.set_faces(Default::default());
+        c.set_waiting(false);
         push_labels(ui, &s);
+        refresh(ui);
     });
+}
+
+/// A volume key while the camera shows: the shutter. false: not here
+pub fn volume_shutter(ui: &AppWindow) -> bool {
+    let (sh, c) = (ui.global::<Shell>(), ui.global::<Cam>());
+    let here = sh.get_app_open() && sh.get_app_id() == "camera" && c.get_live() && !c.get_review() && !sh.get_screen_off();
+    if here {
+        slint::Timer::single_shot(Duration::ZERO, || {
+            if let Some(ui) = ui_handle() {
+                ui.global::<Cam>().invoke_shutter();
+            }
+        });
+    }
+    here
 }
 
 /// `live`: on the phone (not the demo)
@@ -445,7 +1086,15 @@ pub fn wire(ui: &AppWindow, live: bool) {
     let c = ui.global::<Cam>();
     c.set_available(!cams.is_empty());
     // a tap on the picture focuses again
-    c.on_focus(af::begin);
+    c.on_focus(|x, y| {
+        // where that is in the frame as the camera gives it
+        let (u, v) = (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
+        let at = match TURN.load(Ordering::Relaxed) { 90 => (v, 1.0 - u), 180 => (1.0 - u, 1.0 - v), 270 => (1.0 - v, u), _ => (u, v) };
+        let rear = ui_handle().is_some_and(|ui| !ui.global::<Cam>().get_front());
+        if rear {
+            af::begin_at(at);
+        }
+    });
     ST.with(|st| {
         let mut s = st.borrow_mut();
         s.cams = cams;
@@ -455,14 +1104,13 @@ pub fn wire(ui: &AppWindow, live: bool) {
         // the thumbnail of the newest photo, small, off the interface thread
         std::thread::spawn(move || {
             let Ok(img) = image::open(&p) else { return };
-            let t = img.thumbnail(160, 160).to_rgba8();
+            let t = img.thumbnail(640, 640).to_rgba8();
             let (w, h) = (t.width(), t.height());
             let data = t.into_raw();
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(ui) = ui_handle() {
                     let c = ui.global::<Cam>();
-                    c.set_last(image(w, h, &data));
-                    c.set_has_last(true);
+                    show_last(&c, w, h, &data);
                 }
             });
         });
@@ -472,7 +1120,14 @@ pub fn wire(ui: &AppWindow, live: bool) {
         let Some(ui) = ui_handle() else { return };
         ST.with(|st| {
             let mut s = st.borrow_mut();
-            if ui.global::<Cam>().get_mode() == 1 {
+            let mode = ui.global::<Cam>().get_mode();
+            if mode == LAPSE {
+                if lapse_on() {
+                    stop_lapse(&ui);
+                } else if s.preview.is_some() && s.big {
+                    start_lapse(&ui, &mut s);
+                }
+            } else if mode == VIDEO {
                 if s.preview.as_ref().is_some_and(|p| p.recording) {
                     stop_recording(&ui, &mut s);
                 } else if !CAPTURING.load(Ordering::Acquire) {
@@ -482,6 +1137,12 @@ pub fn wire(ui: &AppWindow, live: bool) {
                 let c = ui.global::<Cam>();
                 if c.get_counting() > 0 {
                     stop_countdown(&ui);
+                } else if c.get_waiting() {
+                    c.set_waiting(false);
+                } else if c.get_timer() < 0 && mode == PHOTO && !c.get_busy() {
+                    s.wait_from = None;
+                    s.wait_more = 0;
+                    c.set_waiting(true);
                 } else if c.get_timer() > 0 && !c.get_busy() {
                     start_countdown(&ui, c.get_timer());
                 } else {
@@ -490,14 +1151,78 @@ pub fn wire(ui: &AppWindow, live: bool) {
             }
         });
     });
-    c.set_timer(match pref_i("cam_timer") { 3 => 3, 10 => 10, _ => 0 });
+    c.set_timer(match pref_i("cam_timer") { 3 => 3, 10 => 10, -1 => -1, _ => 0 });
+    c.set_filters(slint::ModelRc::new(slint::VecModel::from(shots::FILTERS.map(|f| crate::i18n::tr(f).into()).to_vec())));
+    c.set_auto_scan(true);
+    c.on_look_changed(|| {
+        if let Some(ui) = ui_handle() {
+            refresh(&ui);
+        }
+    });
+    c.on_scan_save(save_scan);
+    c.on_scan_undo(|| {
+        std::thread::spawn(|| {
+            if let Some(p) = scan_pages().last() {
+                let _ = std::fs::remove_file(p);
+            }
+            show_pages();
+        });
+    });
+    if live {
+        std::thread::spawn(show_pages);
+    }
+    c.on_use_code(|| {
+        let Some(ui) = ui_handle() else { return };
+        let c = ui.global::<Cam>();
+        let t = c.get_code().to_string();
+        if c.get_code_theme() {
+            let ok = crate::themes::from_code(&ui, &t);
+            crate::controller::toast(&ui, &crate::i18n::tr(if ok { "The theme is on" } else { "This tablet does not know that theme" }));
+        } else if c.get_code_link() {
+            crate::ctl_wl::open_url(&ui, &t);
+        } else {
+            crate::controller::clip_copied(&t);
+            crate::controller::toast(&ui, &crate::i18n::tr("Copied: paste it from the keyboard"));
+        }
+        c.set_code("".into());
+    });
+    c.on_palette_last(|| {
+        let (Some(ui), Some(p)) = (ui_handle(), camera::latest()) else { return };
+        ui.global::<Cam>().set_review(false);
+        ui.global::<Shell>().invoke_open_app("studio".into(), 200.0, 200.0, 56.0);
+        crate::studio::colours_of(&ui, &p);
+    });
+    c.set_live_photo(pref_i("cam_live") == 1);
+    LIVE_ON.store(pref_i("cam_live") == 1, Ordering::Relaxed);
+    c.on_live_photo_toggle(|| {
+        let Some(ui) = ui_handle() else { return };
+        let c = ui.global::<Cam>();
+        let on = !c.get_live_photo();
+        c.set_live_photo(on);
+        LIVE_ON.store(on, Ordering::Relaxed);
+        live::forget();
+        set_pref_i("cam_live", on as i32);
+    });
+    c.on_play_live(|| {
+        if let Some(p) = camera::latest() {
+            live::play(&p);
+        }
+    });
+    c.on_edit_last(|| {
+        let (Some(ui), Some(p)) = (ui_handle(), camera::latest()) else { return };
+        ui.global::<Cam>().set_review(false);
+        ui.global::<Shell>().invoke_open_app("studio".into(), 200.0, 200.0, 56.0);
+        let s = ui.global::<crate::StudioG>();
+        s.set_purpose(0);
+        s.invoke_pick(p.to_string_lossy().to_string().into());
+    });
     c.set_aspect(pref_i("cam_aspect").clamp(0, 1));
     c.set_grid(pref_i("cam_grid") == 1);
     c.set_level(pref_i("cam_level") == 1);
     c.on_timer_next(|| {
         let Some(ui) = ui_handle() else { return };
         let c = ui.global::<Cam>();
-        let t = match c.get_timer() { 0 => 3, 3 => 10, _ => 0 };
+        let t = match c.get_timer() { 0 => 3, 3 => 10, 10 => -1, _ => 0 };
         c.set_timer(t);
         set_pref_i("cam_timer", t);
     });
@@ -564,14 +1289,27 @@ pub fn wire(ui: &AppWindow, live: bool) {
     c.on_set_mode(|m| {
         let Some(ui) = ui_handle() else { return };
         let c = ui.global::<Cam>();
-        if !c.get_recording() && !c.get_busy() {
+        if !c.get_recording() && !c.get_busy() && c.get_mode() != m {
+            stop_countdown(&ui);
+            c.set_waiting(false);
+            c.set_code("".into());
+            c.set_outline("".into());
+            c.set_faces(Default::default());
+            // a video and a page are the whole picture
+            if m != PHOTO && m != NIGHT {
+                c.set_zoom(1.0);
+                c.set_cx(0.5);
+                c.set_cy(0.5);
+            }
             c.set_mode(m);
+            refresh(&ui);
         }
     });
     c.on_open_last(|| {
         let Some(p) = camera::latest() else { return };
         let title = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         std::thread::spawn(move || {
+            let has_live = live::path(&p).is_file();
             let is_video = p.extension().is_some_and(|e| e == "mp4");
             let img = if is_video {
                 let dst = crate::media::thumb_path(&p);
@@ -587,6 +1325,8 @@ pub fn wire(ui: &AppWindow, live: bool) {
                     c.set_review_image(image(w, h, &d));
                 }
                 c.set_review_title(if is_video { format!("{title} · in Videos").into() } else { format!("{title} · in Pictures").into() });
+                c.set_review_photo(!is_video);
+                c.set_review_live(!is_video && has_live);
                 c.set_review(true);
             });
         });
@@ -689,22 +1429,35 @@ mod af {
         }
     }
 
-    /// Start (or restart) a focus sweep over the whole range
+    thread_local! {
+        /// the middle of what has to be sharp, 0..1 of the frame
+        static AT: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0.5, 0.5)) };
+    }
+
     pub fn begin() {
+        begin_at((0.5, 0.5));
+    }
+
+    /// Start (or restart) a focus sweep over the whole range
+    pub fn begin_at(at: (f32, f32)) {
+        AT.with(|a| a.set(at));
         let Some(fd) = open_lens() else { return };
         let steps: Vec<i32> = (0..=12).map(|i| i * MAX_POS / 12).collect();
         move_lens(&fd, steps[0]);
         AF.with(|a| *a.borrow_mut() = Some(Sweep { fd, steps, scores: Vec::new(), at: 0, wait: SETTLE + 2, fine: false }));
     }
 
-    /// Sharpness of the middle third: summed green differences two pixels
+    /// Sharpness of a third of the picture around the place: summed green differences two pixels
     /// apart, on every fourth row
     fn score(data: &[u8], w: u32, h: u32) -> u64 {
         let (w, h) = (w as usize, h as usize);
+        let (ax, ay) = AT.with(|a| a.get());
+        let x0 = ((ax * w as f32) as usize).saturating_sub(w / 6).min(w - w / 3);
+        let y0 = ((ay * h as f32) as usize).saturating_sub(h / 6).min(h - h / 3);
         let mut s = 0u64;
-        for y in (h / 3..2 * h / 3).step_by(4) {
+        for y in (y0..y0 + h / 3).step_by(4) {
             let row = &data[y * w * 4..(y + 1) * w * 4];
-            for x in (w / 3..2 * w / 3 - 2).step_by(2) {
+            for x in (x0..x0 + w / 3 - 2).step_by(2) {
                 let a = row[x * 4 + 1] as i32;
                 let b = row[(x + 2) * 4 + 1] as i32;
                 s += (a - b).unsigned_abs() as u64;
@@ -749,5 +1502,42 @@ mod af {
     /// Camera off: no sweep left half way
     pub fn cancel() {
         AF.with(|a| a.borrow_mut().take());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_live_photo_is_read_back() {
+        let shots: Vec<live::Shot> = (0..3).map(|k| (32, 24, vec![k * 40; 32 * 24 * 3])).collect();
+        let b = live::write(&shots, 90);
+        let v = live::read(&b);
+        assert_eq!(v.len(), 3);
+        let i = image::load_from_memory(&v[1]).unwrap();
+        assert_eq!((i.width(), i.height()), (24, 32));
+        // cut short: what is whole comes back
+        assert_eq!(live::read(&b[..b.len() - 5]).len(), 2);
+    }
+
+    #[test]
+    fn faces_are_framed_inside_the_picture() {
+        for f in [vec![[0.0, 0.0, 0.1, 0.15]], vec![[0.45, 0.4, 0.1, 0.13]], vec![[0.1, 0.4, 0.1, 0.1], [0.8, 0.4, 0.1, 0.1]], vec![[0.2, 0.1, 0.6, 0.8]]] {
+            let (x, y, z) = framing(&f);
+            let half = 0.5 / z;
+            assert!((1.0..=2.2).contains(&z) && x - half > -0.001 && x + half < 1.001 && y - half > -0.001 && y + half < 1.001);
+            for r in &f {
+                assert!(r[0] >= x - half - 0.001 && r[0] + r[2] <= x + half + 0.001, "{r:?} {x} {z}");
+            }
+        }
+        assert!(framing(&[[0.45, 0.4, 0.1, 0.13]]).2 > 2.0);
+    }
+    #[test]
+    fn a_sheet_is_drawn_and_compared() {
+        let a = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]];
+        let mut b = a;
+        b[2][1] = 0.95;
+        assert!((moved(&a, &b) - 0.05).abs() < 1e-4);
+        assert_eq!(outline(&a, 1.0), "M 100 100 L 900 100 L 900 900 L 100 900 Z");
     }
 }

@@ -286,7 +286,20 @@ mod imp {
     pub fn vibrate(_ms: u16) {}
 }
 
-pub use imp::{play, vibrate};
+pub use imp::play;
+
+/// Percent of the usual length (Settings, Gestures)
+static STRENGTH: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(100);
+
+pub fn set_strength(percent: u16) {
+    STRENGTH.store(percent.clamp(20, 300), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The motor knows only on and off: stronger is longer
+pub fn vibrate(ms: u16) {
+    let p = STRENGTH.load(std::sync::atomic::Ordering::Relaxed) as u32;
+    imp::vibrate((ms as u32 * p / 100).clamp(1, u16::MAX as u32) as u16);
+}
 
 #[cfg(test)]
 mod tests {

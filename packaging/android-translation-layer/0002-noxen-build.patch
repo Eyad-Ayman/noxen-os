@@ -1,0 +1,198 @@
+diff --git a/meson.build b/meson.build
+index c68eead..75f952d 100644
+--- a/meson.build
++++ b/meson.build
+@@ -243,7 +243,7 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
+                                                                         extra_deps,
+                                                                   	dependency('gtk4', version: '>=4.14'), dependency('gl'), dependency('egl'), dependency('wayland-client'), dependency('jni'),
+                                                                   	dependency('libportal'), dependency('sqlite3'), dependency('libavcodec', version: '>=59'), dependency('libdrm'),
+-                                                                  	dependency('gudev-1.0'), dependency('libswscale'), dependency('webkitgtk-6.0'), dependency('libsecret-1'), dependency('speech-dispatcher'),
++                                                                  	dependency('gudev-1.0'), dependency('libswscale'), dependency('webkitgtk-6.0'), dependency('libsecret-1'), dependency('speech-dispatcher').partial_dependency(includes: true, compile_args: true),
+                                                                         libart_dep, wayland_protos_dep, upcalls_header
+                                                                   ],
+                                                                   link_with: [ libandroid_so ],
+diff --git a/src/api-impl-jni/android_speech_tts_TextToSpeech.c b/src/api-impl-jni/android_speech_tts_TextToSpeech.c
+index 628f748..601d005 100644
+--- a/src/api-impl-jni/android_speech_tts_TextToSpeech.c
++++ b/src/api-impl-jni/android_speech_tts_TextToSpeech.c
+@@ -1,3 +1,4 @@
++#include <dlfcn.h>
+ #include <libspeechd.h>
+ 
+ #include "defines.h"
+@@ -5,6 +6,35 @@
+ 
+ #include "generated_headers/android_speech_tts_TextToSpeech.h"
+ 
++/* libspeechd is optional: it is opened when an application first asks for speech */
++static struct {
++	typeof(&spd_open2) open2;
++	typeof(&spd_get_client_id) get_client_id;
++	typeof(&spd_set_notification_on) set_notification_on;
++	typeof(&spd_set_language) set_language;
++	typeof(&spd_say) say;
++} spd;
++
++static gboolean spd_load(void)
++{
++	static gsize state = 0;
++	if (g_once_init_enter(&state)) {
++		gsize result = 2;
++		void *lib = dlopen("libspeechd.so.2", RTLD_NOW | RTLD_LOCAL);
++		if (lib) {
++			spd.open2 = dlsym(lib, "spd_open2");
++			spd.get_client_id = dlsym(lib, "spd_get_client_id");
++			spd.set_notification_on = dlsym(lib, "spd_set_notification_on");
++			spd.set_language = dlsym(lib, "spd_set_language");
++			spd.say = dlsym(lib, "spd_say");
++			if (spd.open2 && spd.get_client_id && spd.set_notification_on && spd.set_language && spd.say)
++				result = 1;
++		}
++		g_once_init_leave(&state, result);
++	}
++	return state == 1;
++}
++
+ /* the callback doesn't take user data, so we look ip up via the client id */
+ static GHashTable *clientid_to_listener = NULL;
+ static GHashTable *msgid_to_javaid = NULL;
+@@ -40,8 +70,11 @@ JNIEXPORT jlong JNICALL Java_android_speech_tts_TextToSpeech_native_1initializer
+ {
+ 	char *error = NULL;
+ 
++	if (!spd_load())
++		return _INTPTR(NULL);
++
+ 	/* TODO - s/"ATL"/package_name/ */
+-	SPDConnection *connection = spd_open2(_CSTRING(package_name), NULL, NULL, SPD_MODE_THREADED, NULL, /* autospawn = */ true, &error);
++	SPDConnection *connection = spd.open2(_CSTRING(package_name), NULL, NULL, SPD_MODE_THREADED, NULL, /* autospawn = */ true, &error);
+ 	if (connection == NULL) {
+ 		android_log_printf(ANDROID_LOG_ERROR, "Failed to connect to speechd: error: %s\n", error);
+ 		free(error);
+@@ -55,6 +88,9 @@ JNIEXPORT void JNICALL Java_android_speech_tts_TextToSpeech_native_1setOnUtteran
+ {
+ 	SPDConnection *connection = _PTR(connection_ptr);
+ 
++	if (!connection)
++		return;
++
+ 	if (!clientid_to_listener)
+ 		clientid_to_listener = g_hash_table_new(NULL, NULL);
+ 
+@@ -62,26 +98,29 @@ JNIEXPORT void JNICALL Java_android_speech_tts_TextToSpeech_native_1setOnUtteran
+ 		msgid_to_javaid = g_hash_table_new(NULL, NULL);
+ 
+ 	jobject old_listener;
+-	if ((old_listener = g_hash_table_lookup(clientid_to_listener, GSIZE_TO_POINTER(spd_get_client_id(connection)))))
++	if ((old_listener = g_hash_table_lookup(clientid_to_listener, GSIZE_TO_POINTER(spd.get_client_id(connection)))))
+ 		_UNREF(old_listener);
+ 
+-	g_hash_table_replace(clientid_to_listener, GINT_TO_POINTER(spd_get_client_id(connection)), _REF(listener));
++	g_hash_table_replace(clientid_to_listener, GINT_TO_POINTER(spd.get_client_id(connection)), _REF(listener));
+ 
+ 	connection->callback_end = on_finished;
+ 	connection->callback_cancel = on_finished;
+ 
+-	spd_set_notification_on(connection, SPD_END);
+-	spd_set_notification_on(connection, SPD_CANCEL);
++	spd.set_notification_on(connection, SPD_END);
++	spd.set_notification_on(connection, SPD_CANCEL);
+ }
+ 
+ JNIEXPORT jboolean JNICALL Java_android_speech_tts_TextToSpeech_native_1setLanguage(JNIEnv *env, jclass this, jlong connection, jstring lang)
+ {
+-	return spd_set_language(_PTR(connection), _CSTRING(lang)) == 0;
++	return connection && spd.set_language(_PTR(connection), _CSTRING(lang)) == 0;
+ }
+ 
+ JNIEXPORT jboolean JNICALL Java_android_speech_tts_TextToSpeech_native_1speak(JNIEnv *env, jclass this, jlong connection, jstring text, jstring utterance_id)
+ {
+-	size_t msg_id = spd_say(_PTR(connection), SPD_TEXT, _CSTRING(text));
++	if (!connection)
++		return JNI_FALSE;
++
++	size_t msg_id = spd.say(_PTR(connection), SPD_TEXT, _CSTRING(text));
+ 
+ 	if (utterance_id)
+ 		g_hash_table_insert(msgid_to_javaid, GSIZE_TO_POINTER(msg_id), _REF(utterance_id));
+diff --git a/src/libandroid/native_window.c b/src/libandroid/native_window.c
+index 6866497..f9e2feb 100644
+--- a/src/libandroid/native_window.c
++++ b/src/libandroid/native_window.c
+@@ -491,21 +491,18 @@ PFN_vkVoidFunction bionic_vkGetInstanceProcAddr(VkInstance instance, const char
+ 
+ // FIXME 2: this BLATANTLY belongs elsewhere
+ 
+-typedef XrResult (*xr_func)(...);
++typedef XrResult (*xr_func)();
+ 
+ /* avoid hard dependency on libopenxr_loader for the three functions that we only ever call when running a VR app */
+-/* NOTE: our use of __builtin_va_arg_pack means this only works as long as we don't need to call a function
+- * that takes an integer type shorter than int or a floating point type shorter than double */
+ static void *openxr_loader_handle = NULL;
+-static inline __attribute__((__always_inline__)) XrResult xr_lazy_call(char *func_name, ...)
++static xr_func xr_lazy_func(const char *func_name)
+ {
+-	if (!openxr_loader_handle) {
++	if (!openxr_loader_handle)
+ 		openxr_loader_handle = dlopen("libopenxr_loader.so.1", RTLD_LAZY);
+-	}
+ 
+-	xr_func func = dlsym(openxr_loader_handle, func_name);
+-	return func(__builtin_va_arg_pack());
++	return (xr_func)dlsym(openxr_loader_handle, func_name);
+ }
++#define xr_lazy_call(func_name, ...) xr_lazy_func(func_name)(__VA_ARGS__)
+ 
+ static XrResult bionic_xrInitializeLoaderKHR(void *loaderInitInfo)
+ {
+diff --git a/src/main-executable/main.c b/src/main-executable/main.c
+index f88cbd5..2eaf834 100644
+--- a/src/main-executable/main.c
++++ b/src/main-executable/main.c
+@@ -504,11 +504,23 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+ 	/* extract native libraries from apk*/
+ 	if (!getenv("ATL_SKIP_NATIVES_EXTRACTION"))
+ 		extract_from_apk("lib/" NATIVE_ARCH "/", "lib/");
++	// an APK that cannot be read: say so, a pending exception would abort ART in
++	// the next call and its crash handler may never end
++	if ((*env)->ExceptionCheck(env)) {
++		(*env)->ExceptionDescribe(env);
++		(*env)->ExceptionClear(env);
++	}
+ 
+ 	// construct Application
+ 	application_object = J__Context__createApplication(env, _INTPTR(window));
+-	if ((*env)->ExceptionCheck(env))
++	if ((*env)->ExceptionCheck(env)) {
+ 		(*env)->ExceptionDescribe(env);
++		(*env)->ExceptionClear(env);
++	}
++	if (!application_object) {
++		fprintf(stderr, "error: there is no app in %s\n", apk_classpath);
++		_exit(1);
++	}
+ 
+ 	J__ContentProvider__createContentProviders(env);
+ 	if ((*env)->ExceptionCheck(env))
+@@ -867,4 +879,4 @@ int main(int argc, char **argv)
+ }
+ 
+ /* TODO: recall what this is doing here */
+-const char dl_loader[] __attribute__((section(".interp"))) = "/lib/ld-linux.so.2";
++const char dl_loader[] __attribute__((section(".interp"))) = "/lib/ld-musl-aarch64.so.1";
+diff --git a/tools/jni_upcall_gen/src/JNIUpcallWrapperGenerator.java b/tools/jni_upcall_gen/src/JNIUpcallWrapperGenerator.java
+index 6e0846a..575d1ac 100644
+--- a/tools/jni_upcall_gen/src/JNIUpcallWrapperGenerator.java
++++ b/tools/jni_upcall_gen/src/JNIUpcallWrapperGenerator.java
+@@ -199,8 +199,8 @@ public class JNIUpcallWrapperGenerator {
+ 
+ 		if (destPath != null) {
+ 			out.close();
+-			Path _destPath = Path.of(destPath);
+-			if (Files.notExists(_destPath) || Files.mismatch(tempPath, _destPath) != -1)
++			Path _destPath = Paths.get(destPath);
++			if (Files.notExists(_destPath) || !java.util.Arrays.equals(Files.readAllBytes(tempPath), Files.readAllBytes(_destPath)))
+ 				Files.move(tempPath, _destPath, StandardCopyOption.REPLACE_EXISTING);
+ 		}
+ 	}

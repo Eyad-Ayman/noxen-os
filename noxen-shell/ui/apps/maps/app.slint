@@ -98,6 +98,8 @@ export global Maps {
     callback zoom-by(float, float, float);
     callback locate();
     callback gps-allow();
+    // the widget on the home: the last place, if nothing is drawn yet
+    callback peek();
     callback search(string);
     callback pick(int);
     // a kind of place around you: restaurants, cafés... (index of the chip)
@@ -127,31 +129,35 @@ export global Maps {
 }
 
 component Round inherits Rectangle {
+    transform-scale: ta.pressed ? 0.88 : 1;
+    animate transform-scale { duration: ta.pressed ? 90ms : 300ms; easing: Theme.spring; }
     in property <string> icon;
     in property <color> tint: Theme.on-surface;
     in property <bool> on;
     callback clicked();
     width: 48px; height: 48px; border-radius: 24px;
-    background: ta.pressed ? Theme.container-highest : root.on ? Theme.primary-container : Theme.container-high;
+    background: ta.pressed ? Theme.container-highest : root.on ? Theme.primary-container : Theme.container-high; animate background { duration: ta.pressed ? 0ms : 240ms; easing: ease-out; }
     drop-shadow-blur: Theme.flat ? 0px : (8px); drop-shadow-offset-y: 2px; drop-shadow-color: #00000040;
     Ic { d: root.icon; size: 24px; tint: root.on ? Theme.on-primary-container : root.tint; }
-    ta := TouchArea { clicked => { root.clicked(); } }
+    ta := TouchArea { x: self.pressed ? -root.width * 0.06 : 0px; y: self.pressed ? -root.height * 0.06 : 0px; width: root.width * (self.pressed ? 1.12 : 1); height: root.height * (self.pressed ? 1.12 : 1); clicked => { root.clicked(); } }
 }
 
 component Pill inherits Rectangle {
+    transform-scale: ta.pressed ? 0.94 : 1;
+    animate transform-scale { duration: ta.pressed ? 90ms : 300ms; easing: Theme.spring; }
     in property <string> label;
     in property <string> icon;
     in property <bool> solid: true;
     callback clicked();
     height: 44px; border-radius: 22px;
     width: (root.icon != "" ? 30px : 0px) + t.preferred-width + 36px;
-    background: root.solid ? (ta.pressed ? Theme.primary.darker(0.15) : Theme.primary) : (ta.pressed ? Theme.container-highest : Theme.container-high);
+    background: root.solid ? (ta.pressed ? Theme.primary.darker(0.15) : Theme.primary) : (ta.pressed ? Theme.container-highest : Theme.container-high); animate background { duration: ta.pressed ? 0ms : 240ms; easing: ease-out; }
     HorizontalLayout {
         padding-left: 18px; padding-right: 18px; spacing: 8px; alignment: center;
         if root.icon != "": Ic { y: (parent.height - self.height) / 2; d: root.icon; size: 20px; tint: root.solid ? Theme.on-primary : Theme.on-surface; }
         t := Text { text: root.label; vertical-alignment: center; color: root.solid ? Theme.on-primary : Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600; }
     }
-    ta := TouchArea { clicked => { root.clicked(); } }
+    ta := TouchArea { x: self.pressed ? -root.width * 0.06 : 0px; y: self.pressed ? -root.height * 0.06 : 0px; width: root.width * (self.pressed ? 1.12 : 1); height: root.height * (self.pressed ? 1.12 : 1); clicked => { root.clicked(); } }
 }
 
 // The map itself: the tiles, the names, the way, you and the pin. One finger
@@ -318,7 +324,7 @@ component Kinds inherits Flickable {
             { icon: MapIcons.hotel, label: @tr("Hotels") },
         ]: Rectangle {
             width: kt.preferred-width + 50px; height: 36px; border-radius: 18px;
-            background: Maps.near-kind == ki ? Theme.secondary-container : kta.pressed ? Theme.container-highest : Theme.container-high;
+            background: Maps.near-kind == ki ? Theme.secondary-container : kta.pressed ? Theme.container-highest : Theme.container-high; animate background { duration: kta.pressed ? 0ms : 240ms; easing: ease-out; }
             drop-shadow-blur: Theme.flat ? 0px : (root.raised ? 6px : 0px); drop-shadow-offset-y: 1px; drop-shadow-color: #00000035;
             Ic { x: 12px; d: k.icon; size: 18px; tint: Theme.on-surface-variant; }
             kt := Text { x: 36px; text: k.label; color: Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 500; vertical-alignment: center; }
@@ -338,6 +344,9 @@ component ModeChip inherits Rectangle {
 }
 
 export component MapsApp inherits Rectangle {
+    property <bool> ga-on: Maps.gps-ask;
+    property <float> ga-t: self.ga-on ? 1 : 0;
+    animate ga-t { duration: root.ga-on ? Theme.pop : Theme.pop-out; easing: root.ga-on ? Theme.decel : Theme.ease; }
     background: Theme.surface;
     // sideways or on a tablet: the search, the place and the way sit in a
     // panel on the left, the map stays free on the right
@@ -367,12 +376,12 @@ export component MapsApp inherits Rectangle {
         }
         TouchArea { clicked => { Maps.searching = true; } }
         if Maps.place-open || Maps.route-shown: Rectangle {
-            x: parent.width - 48px; width: 44px; height: 44px; border-radius: 22px; background: cl.pressed ? Theme.container-highest : transparent;
+            x: parent.width - 48px; width: 44px; height: 44px; border-radius: 22px; background: cl.pressed ? Theme.container-highest : transparent; animate background { duration: cl.pressed ? 0ms : 240ms; easing: ease-out; }
             Ic { d: MapIcons.close; size: 22px; tint: Theme.on-surface-variant; }
             cl := TouchArea { clicked => { Maps.clear(); Maps.query = ""; } }
         }
         if !(Maps.place-open || Maps.route-shown): Rectangle {
-            x: parent.width - 48px; width: 44px; height: 44px; border-radius: 22px; background: st.pressed ? Theme.container-highest : transparent;
+            x: parent.width - 48px; width: 44px; height: 44px; border-radius: 22px; background: st.pressed ? Theme.container-highest : transparent; animate background { duration: st.pressed ? 0ms : 240ms; easing: ease-out; }
             Ic { d: MapIcons.settings; size: 22px; tint: Theme.on-surface-variant; }
             st := TouchArea { clicked => { Maps.settings(); } }
         }
@@ -406,7 +415,7 @@ export component MapsApp inherits Rectangle {
     }
 
     // a place picked: its name, how far, the way there
-    if Maps.place-open && !Maps.route-shown && !Maps.searching: Sheet {
+    if Maps.place-open && !Maps.route-shown && !Maps.searching: Sheet { property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear;
         x: root.px; width: root.pw; y: parent.height - self.height - (root.wide ? 12px : 0px); height: 170px;
         border-bottom-left-radius: root.wide ? 28px : 0px; border-bottom-right-radius: root.wide ? 28px : 0px;
         Text { x: 24px; y: 28px; width: parent.width - 48px; text: Maps.place-name; overflow: elide; color: Theme.on-surface; font-family: Theme.display; font-size: 22px; }
@@ -419,7 +428,7 @@ export component MapsApp inherits Rectangle {
     }
 
     // the way: how long by car, on foot, by bike, then Start
-    if Maps.route-shown && !Maps.navigating && !Maps.searching: Sheet {
+    if Maps.route-shown && !Maps.navigating && !Maps.searching: Sheet { property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear;
         x: root.px; width: root.pw; y: parent.height - self.height - (root.wide ? 12px : 0px); height: root.sheet-h;
         border-bottom-left-radius: root.wide ? 28px : 0px; border-bottom-right-radius: root.wide ? 28px : 0px;
         animate height { duration: 250ms; easing: Theme.ease; }
@@ -474,13 +483,13 @@ export component MapsApp inherits Rectangle {
         Text { x: 24px; y: 58px; width: parent.width - 210px; overflow: elide; text: Maps.nav-left; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; }
         Rectangle {
             x: parent.width - 180px; y: 28px; width: 48px; height: 48px; border-radius: 24px;
-            background: v3.pressed ? Theme.container-highest : Theme.container-high;
+            background: v3.pressed ? Theme.container-highest : Theme.container-high; animate background { duration: v3.pressed ? 0ms : 240ms; easing: ease-out; }
             Text { text: Maps.view-3d ? "2D" : "3D"; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 700; }
             v3 := TouchArea { clicked => { Maps.view-3d = !Maps.view-3d; } }
         }
         Round { x: parent.width - 124px; y: 28px; icon: Maps.voice ? MapIcons.volume-up : MapIcons.volume-off; clicked => { Maps.voice = !Maps.voice; } }
         Rectangle {
-            x: parent.width - 68px; y: 28px; width: 48px; height: 48px; border-radius: 24px; background: sp.pressed ? #b3261e : #d93a3a;
+            x: parent.width - 68px; y: 28px; width: 48px; height: 48px; border-radius: 24px; background: sp.pressed ? #b3261e : #d93a3a; animate background { duration: sp.pressed ? 0ms : 240ms; easing: ease-out; }
             Ic { d: MapIcons.close; size: 24px; tint: #ffffff; }
             sp := TouchArea { clicked => { Maps.stop(); } }
         }
@@ -495,14 +504,14 @@ export component MapsApp inherits Rectangle {
         Rectangle {
             x: 12px; y: 40px; width: parent.width - 24px; height: 52px; border-radius: 26px; background: Theme.container-high;
             Rectangle {
-                x: 4px; width: 44px; height: 44px; border-radius: 22px; background: bk.pressed ? Theme.container-highest : transparent;
+                x: 4px; width: 44px; height: 44px; border-radius: 22px; background: bk.pressed ? Theme.container-highest : transparent; animate background { duration: bk.pressed ? 0ms : 240ms; easing: ease-out; }
                 Ic { d: MapIcons.arrow-back; size: 22px; }
                 bk := TouchArea { clicked => { Maps.searching = false; } }
             }
             Text { x: 56px; text: @tr("Places, addresses, streets"); visible: q.text == ""; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 16px; vertical-alignment: center; }
             // the X empties the box, ready to write again
             if Maps.query != "": Rectangle {
-                x: parent.width - 48px; width: 44px; height: 44px; y: 4px; border-radius: 22px; background: qx.pressed ? Theme.container-highest : transparent;
+                x: parent.width - 48px; width: 44px; height: 44px; y: 4px; border-radius: 22px; background: qx.pressed ? Theme.container-highest : transparent; animate background { duration: qx.pressed ? 0ms : 240ms; easing: ease-out; }
                 Ic { d: MapIcons.close; size: 22px; tint: Theme.on-surface-variant; }
                 qx := TouchArea { clicked => { Maps.query = ""; q.focus(); } }
             }
@@ -522,7 +531,7 @@ export component MapsApp inherits Rectangle {
             y: 104px; height: parent.height - 104px;
             viewport-height: Maps.results.length * 72px + 24px;
             for p[i] in Maps.results: Rectangle {
-                y: i * 72px; height: 72px; background: pa.pressed ? Theme.container : transparent;
+                y: i * 72px; height: 72px; background: pa.pressed ? Theme.container : transparent; animate background { duration: pa.pressed ? 0ms : 240ms; easing: ease-out; }
                 Rectangle { x: 16px; y: 14px; width: 44px; height: 44px; border-radius: 22px; background: Theme.secondary-container; Ic { d: MapIcons.location-on; size: 22px; tint: Theme.on-secondary-container; } }
                 Text { x: 76px; y: 14px; width: parent.width - 150px; text: p.name; overflow: elide; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 600; }
                 Text { x: 76px; y: 38px; width: parent.width - 150px; text: p.sub; overflow: elide; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; }
@@ -533,7 +542,7 @@ export component MapsApp inherits Rectangle {
     }
 
     // the location is off: ask before turning it on
-    if Maps.gps-ask: Rectangle {
+    if root.ga-t > 0.002: Rectangle { opacity: root.ga-t;
         background: #00000090;
         TouchArea { clicked => { Maps.gps-ask = false; } }
         Rectangle {
@@ -550,4 +559,5 @@ export component MapsApp inherits Rectangle {
         tt := Text { x: 16px; width: parent.width - 32px; text: Maps.toast; wrap: word-wrap; color: Theme.inverse-on-surface; font-family: Theme.body; font-size: 14px; }
         TouchArea { clicked => { Maps.toast = ""; } }
     }
+    if !root.ga-on && root.ga-t > 0.002: TouchArea { }
 }

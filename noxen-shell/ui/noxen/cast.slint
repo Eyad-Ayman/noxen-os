@@ -18,28 +18,42 @@ export global CastG {
     in property <image> frame;
     in property <bool> live: false;
     in property <string> pc-url: "";
+    // the Wi-Fi the tablet is on
+    in property <string> wifi: "";
+    in property <string> pc-url2: "";
     in property <string> pc-code: "";
+    // the code a phone scans once to be paired
+    in property <image> pair-image;
+    in property <bool> pair-shown: false;
     in-out property <string> phone-addr: "";
     in-out property <string> pair-addr: "";
     in-out property <string> pair-code: "";
     // 0 the list, 1 phone, 2 laptop, 3 iPhone, 4 Windows
     in-out property <int> page: 0;
     callback start(string);
+    // Miracast: 720p, sooner here, or the sharper 1080p; that at 60 pictures
+    // a second too where the video chip decodes
+    in property <bool> sixty: false;
+    in property <bool> quick: false;
+    callback choose-quick(bool);
     callback stop();
     callback pair();
+    callback scan();
     callback install();
     // the app came on screen: what is installed now, no old message
     callback refresh();
 }
 
 component Source inherits Rectangle {
+    transform-scale: ta.pressed ? 0.97 : 1;
+    animate transform-scale { duration: ta.pressed ? 90ms : 300ms; easing: Theme.spring; }
     in property <string> title;
     in property <string> hint;
     in property <string> icon;
     in property <bool> ready: true;
     callback clicked;
     height: 88px; border-radius: 26px;
-    background: ta.pressed ? Theme.container-high : Theme.container;
+    background: ta.pressed ? Theme.container-high : Theme.container; animate background { duration: ta.pressed ? 0ms : 240ms; easing: ease-out; }
     Rectangle {
         x: 16px; width: 52px; height: 52px; border-radius: 18px; background: Theme.primary-container;
         Icon { d: root.icon; size: 28px; tint: Theme.on-primary-container; }
@@ -47,7 +61,7 @@ component Source inherits Rectangle {
     Text { x: 84px; y: 18px; width: parent.width - 120px; text: root.title; color: Theme.on-surface; font-family: Theme.body; font-size: 17px; font-weight: 600; overflow: elide; }
     Text { x: 84px; y: 44px; width: parent.width - 120px; text: root.hint; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
     Icon { x: parent.width - 36px; d: Icons.chevron; size: 20px; tint: Theme.on-surface-variant; }
-    ta := TouchArea { clicked => { root.clicked(); } }
+    ta := TouchArea { x: self.pressed ? -root.width * 0.06 : 0px; y: self.pressed ? -root.height * 0.06 : 0px; width: root.width * (self.pressed ? 1.12 : 1); height: root.height * (self.pressed ? 1.12 : 1); clicked => { root.clicked(); } }
 }
 
 component Line inherits Text {
@@ -55,12 +69,13 @@ component Line inherits Text {
 }
 
 export component CastApp inherits Rectangle {
-    background: Theme.surface;
+    // one layer under the pictures, not two: 60 of them a second
+    background: CastG.live ? #000000 : Theme.surface;
     init => { CastG.refresh(); }
     property <bool> wide: root.width > 640px;
     property <length> pad: root.wide ? 40px : 20px;
     property <bool> controls: true;
-    StatusBar { y: 0; width: root.width; }
+    if !CastG.live: StatusBar { y: 0; width: root.width; }
     Flickable {
         y: 28px; height: root.height - 28px;
         visible: !CastG.live;
@@ -72,7 +87,7 @@ export component CastApp inherits Rectangle {
                 spacing: 16px;
                 if CastG.page != 0: Rectangle {
                     width: 44px; height: 44px; border-radius: 22px;
-                    background: bk.pressed ? Theme.container-high : transparent;
+                    background: bk.pressed ? Theme.container-high : transparent; animate background { duration: bk.pressed ? 0ms : 240ms; easing: ease-out; }
                     Icon { d: Icons.back; size: 24px; tint: Theme.on-surface; }
                     bk := TouchArea { clicked => { CastG.page = 0; } }
                 }
@@ -92,7 +107,7 @@ export component CastApp inherits Rectangle {
                 inst := VerticalLayout {
                     padding: 20px; spacing: 10px;
                     Text { text: @tr("Add the screen receivers"); color: Theme.on-secondary-container; font-family: Theme.body; font-size: 16px; font-weight: 600; }
-                    Text { text: @tr("scrcpy for Android, UxPlay for iPhone, Miracast for Windows. About 25 MB from the Alpine repositories."); color: Theme.on-secondary-container; font-family: Theme.body; font-size: 13px; wrap: word-wrap; }
+                    Text { text: @tr("scrcpy for Android and UxPlay for iPhone. About 25 MB from the Alpine repositories."); color: Theme.on-secondary-container; font-family: Theme.body; font-size: 13px; wrap: word-wrap; }
                     HorizontalLayout {
                         alignment: start;
                         PillButton { label: CastG.busy ? @tr("Installing…") : @tr("Install"); solid: true; height: 40px; pad: 20px; clicked => { if !CastG.busy { CastG.install(); } } }
@@ -111,11 +126,11 @@ export component CastApp inherits Rectangle {
             if CastG.page == 0: Source { title: @tr("Laptop or computer"); hint: @tr("Windows, Mac, Linux: Chrome or Edge shares its screen"); icon: NoxIcons.window; clicked => { CastG.page = 2; } }
             if CastG.page == 0: Source { title: @tr("Android phone"); hint: @tr("Over Wi-Fi with Wireless debugging, with touch control"); icon: Icons.phone; clicked => { CastG.page = 1; } }
             if CastG.page == 0: Source { title: @tr("iPhone, iPad or Mac"); hint: @tr("AirPlay: Screen Mirroring from Control Center"); icon: Icons.apps-f; clicked => { CastG.page = 3; } }
-            if CastG.page == 0: Source { title: @tr("Windows PC (Miracast)"); hint: @tr("Win+K, Connect. Experimental: Wi-Fi pauses while it runs"); icon: Icons.cast; clicked => { CastG.page = 4; } }
+            if CastG.page == 0: Source { title: @tr("Windows or Android (Miracast)"); hint: @tr("Win+K on Windows, Cast or Smart View on a phone. Nothing to install there"); icon: Icons.cast; clicked => { CastG.page = 4; } }
             // ---- laptop ----
             if CastG.page == 2 && CastG.running != "pc": VerticalLayout {
                 spacing: 12px;
-                Line { text: @tr("The computer and the tablet must be on the same Wi-Fi. Nothing to install on the computer."); }
+                Line { text: @tr("On the same Wi-Fi, or with the USB cable between them. Nothing to install on the computer."); }
                 HorizontalLayout {
                     alignment: start;
                     PillButton { label: @tr("Start"); solid: true; height: 44px; pad: 28px; clicked => { CastG.start("pc"); } }
@@ -128,6 +143,7 @@ export component CastApp inherits Rectangle {
                     height: 64px; border-radius: 20px; background: Theme.primary-container;
                     Text { text: CastG.pc-url; color: Theme.on-primary-container; font-family: Theme.body; font-size: 22px; font-weight: 600; }
                 }
+                if CastG.pc-url2 != "": Line { text: @tr("Over the USB cable: {}", CastG.pc-url2); }
                 Line { text: @tr("2. The browser warns about the tablet's own certificate: Advanced, then Continue."); }
                 Line { text: @tr("3. Type this code and tap Share screen:"); }
                 Rectangle {
@@ -139,7 +155,22 @@ export component CastApp inherits Rectangle {
             if CastG.page == 1: VerticalLayout {
                 spacing: 12px;
                 Line { text: @tr("On the phone: Settings, About phone, tap Build number 7 times. Then Developer options, Wireless debugging: on."); }
-                Text { text: @tr("Once: pair"); color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 600; }
+                Text { text: @tr("Show the phone's screen"); color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 600; }
+                Line { text: @tr("The first time, let the phone scan the code: Wireless debugging, Pair device with QR code. After that Show finds it by itself."); }
+                HorizontalLayout {
+                    alignment: start; spacing: 10px;
+                    PillButton { label: @tr("Show"); solid: true; height: 44px; pad: 28px; clicked => { CastG.phone-addr = ""; CastG.start("phone"); } }
+                    PillButton { label: @tr("Pair with a code"); active: true; height: 44px; pad: 22px; clicked => { CastG.scan(); } }
+                }
+                if CastG.pair-shown: Rectangle {
+                    property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999;
+                    height: 280px;
+                    Rectangle {
+                        x: 0; width: 280px; height: 280px; border-radius: 26px; background: #ffffff;
+                        Image { x: 18px; y: 18px; width: 244px; height: 244px; source: CastG.pair-image; image-rendering: pixelated; }
+                    }
+                }
+                Text { text: @tr("If the phone has no QR code"); color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 600; }
                 Line { text: @tr("Tap Pair device with pairing code on the phone, then type what it shows:"); }
                 Field { height: 48px; placeholder: @tr("Pairing address, like 192.168.1.20:41235"); text <=> CastG.pair-addr; }
                 Field { height: 48px; placeholder: @tr("6-digit code"); text <=> CastG.pair-code; }
@@ -147,7 +178,6 @@ export component CastApp inherits Rectangle {
                     alignment: start;
                     PillButton { label: @tr("Pair"); active: true; height: 42px; pad: 22px; clicked => { CastG.pair(); } }
                 }
-                Text { text: @tr("Show the phone's screen"); color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 600; }
                 Line { text: @tr("Type the address at the top of the Wireless debugging page:"); }
                 Field { height: 48px; placeholder: @tr("IP address and port, like 192.168.1.20:37155"); text <=> CastG.phone-addr; }
                 HorizontalLayout {
@@ -159,6 +189,11 @@ export component CastApp inherits Rectangle {
             if CastG.page == 3: VerticalLayout {
                 spacing: 12px;
                 Line { text: @tr("The iPhone and the tablet must be on the same Wi-Fi."); }
+                if CastG.wifi != "": Rectangle {
+                    height: 64px; border-radius: 20px; background: Theme.primary-container;
+                    Text { x: 18px; width: parent.width - 36px; text: @tr("Join this Wi-Fi on the iPhone: {}", CastG.wifi); color: Theme.on-primary-container; font-family: Theme.body; font-size: 18px; font-weight: 600; overflow: elide; }
+                }
+                if CastG.wifi == "": Line { text: @tr("The tablet is not on a Wi-Fi now."); }
                 Line { text: @tr("Tap Start, then on the iPhone open Control Center, Screen Mirroring, and choose NOXEN Tablet."); }
                 HorizontalLayout {
                     alignment: start;
@@ -168,18 +203,24 @@ export component CastApp inherits Rectangle {
             // ---- Windows Miracast ----
             if CastG.page == 4: VerticalLayout {
                 spacing: 12px;
-                Line { text: @tr("Experimental. The tablet uses Wi-Fi Direct for Miracast, so its Wi-Fi disconnects until you tap Stop. If it doesn't show up on the PC, use Laptop or computer instead: it works on any Wi-Fi."); }
-                Line { text: @tr("Tap Start, then on the Windows PC press Win+K and choose NOXEN Tablet."); }
+                Line { text: @tr("They join the tablet directly, without a router. Your Wi-Fi stays connected, a little slower until you tap Stop."); }
+                Line { text: @tr("Tap Start, then press Win+K on Windows, or open Cast or Smart View on the phone, and choose NOXEN Tablet."); }
                 HorizontalLayout {
                     alignment: start;
                     PillButton { label: @tr("Start"); solid: true; height: 44px; pad: 28px; clicked => { CastG.start("miracast"); } }
                 }
+                Line { text: CastG.quick ? @tr("Quick: 720p at 60 pictures a second, for a weak Wi-Fi.") : CastG.sixty ? @tr("Sharp: 1080p at 60 pictures a second.") : @tr("Sharp: 1080p at 30 pictures a second, a little later."); }
+                HorizontalLayout {
+                    alignment: start; spacing: 10px;
+                    PillButton { label: @tr("Quick"); active: CastG.quick; height: 42px; pad: 22px; clicked => { CastG.choose-quick(true); } }
+                    PillButton { label: @tr("Sharp"); active: !CastG.quick; height: 42px; pad: 22px; clicked => { CastG.choose-quick(false); } }
+                }
+                Line { text: @tr("A change counts from the next connection."); }
             }
         }
     }
     // the computer's screen, as big as it fits; a tap shows Stop
     if CastG.live: Rectangle {
-        background: #000000;
         Image { width: parent.width; height: parent.height; source: CastG.frame; image-fit: contain; }
         TouchArea { clicked => { root.controls = !root.controls; } }
         if root.controls: Rectangle {

@@ -1,0 +1,785 @@
+// The widgets: the glass they stand on, every kind of card, and the tile that
+// places one on the home. A card follows its size in cells (its fewest and
+// most are in src/wm/widgets.rs), is drawn once into a picture and only moves
+// after that: a page turned costs one ready picture a card
+
+import { Theme } from "../theme.slint";
+import { Settings, Sys, Shell, Style, AppEntry, Weather, Audio, Cal, Clock, Plus, Files, Notes, Radio } from "../data.slint";
+import { Icon, Icons, AppIcon } from "../components.slint";
+import { Maps } from "../apps/maps/app.slint";
+import { Wm, NoxIcons, Perf, Nx, WItem } from "wm.slint";
+
+// Frosted glass: the blurred wallpaper under it, plus a tint. sw/sh: the
+// screen size, so the blurred picture lines up with the real one
+export component Glass inherits Rectangle {
+    in property <length> sw;
+    in property <length> sh;
+    in property <float> tint: 0.55;
+    // a card lying on the wallpaper, not over other things
+    in property <bool> card: false;
+    // where it rests, for one that moves with a page: read from its real
+    // place the picture under it would be drawn again in every frame
+    in property <bool> rests: false;
+    in property <length> gx;
+    in property <length> gy;
+    // Settings > Themes > Transparency strength. Dark glass on a light
+    // wallpaper is thicker: its words are white
+    property <float> t: Math.max(0.15, Math.min(0.96, root.tint + Nx.glass-add + (Theme.dark && Style.wp-light ? 0.5 : 0)));
+    clip: true;
+    // no glass in lite, AMOLED or with no wallpaper: a solid surface
+    property <bool> solid: Theme.lite || Style.amoled || Sys.no-wallpaper || !Wm.glass;
+    // where pictures can't be clipped round: a see-through tint, round anyway
+    // (one with square corners, a whole screen of glass, always can)
+    property <bool> plain: !root.solid && !Sys.round-clip && root.border-radius > 0px;
+    background: root.solid ? Theme.container-high : root.plain ? Theme.glass.with-alpha(Math.min(0.96, root.t + (root.tint >= 0.6 && !root.card ? 0.35 : Theme.dark ? 0.06 : 0.16))) : transparent;
+    if !root.solid && !root.plain: Image {
+        x: root.rests ? -root.gx : -root.absolute-position.x; y: root.rests ? -root.gy : -root.absolute-position.y;
+        width: root.sw; height: root.sh;
+        source: Style.wp-blur;
+        image-fit: fill;
+    }
+    if !root.solid && !root.plain: Rectangle { border-radius: root.border-radius; background: Theme.glass.with-alpha(root.t * 0.86); }
+    // a dark line outside, the light just inside it
+    border-width: 1px;
+    border-color: Theme.dark ? #00000059 : #0000001f;
+    if root.border-width > 0px: Rectangle {
+        x: 1px; y: 1px; width: root.width - 2px; height: root.height - 2px;
+        border-radius: max(0px, root.border-radius - 1px);
+        border-width: 1px; border-color: Theme.rim;
+    }
+}
+
+// A widget card on the home
+component WCard inherits Rectangle {
+    in property <length> sw;
+    in property <length> sh;
+    in property <length> gx;
+    in property <length> gy;
+    // the app grows out of the card
+    public function go(id: string) { Shell.grow-h = self.height; Shell.open-app(id, self.absolute-position.x, self.absolute-position.y, self.width); }
+    callback tap();
+    // a colour of its own instead of glass
+    in property <brush> paint;
+    in property <bool> painted;
+    // its paint only follows day and night: any other look may replace it
+    in property <bool> themed: false;
+    // white words on its own colour: under another look a dark glass stays
+    // behind them
+    property <bool> inked: root.painted && !root.themed && Theme.widget-look > 0;
+    property <bool> own: root.painted && Theme.widget-look == 0;
+    border-radius: 28px * Theme.round;
+    if root.inked: Rectangle { width: root.width; height: root.height; border-radius: root.border-radius; background: #171920.with-alpha(Theme.widget-look == 2 ? 1 : Style.wp-light ? 0.72 : Theme.widget-look == 1 ? 0.6 : 0.22); border-width: Theme.widget-look == 3 ? 0px : 1px; border-color: Theme.rim; }
+    if root.own: Rectangle { width: root.width; height: root.height; border-radius: root.border-radius; background: root.paint; border-width: 1px; border-color: Theme.rim; }
+    if !root.own && !root.inked && Theme.widget-look == 2: Rectangle { width: root.width; height: root.height; border-radius: root.border-radius; background: Theme.container-high; }
+    if !root.own && !root.inked && Theme.widget-look != 2: Glass { card: true; rests: true; gx: root.gx; gy: root.gy; tint: Theme.widget-look == 3 ? 0.18 : Theme.dark ? 0.38 : 0.62; sw: root.sw; sh: root.sh; border-radius: root.border-radius; width: root.width; height: root.height; }
+    @children
+    // a long press arranges the home, and the finger still down carries the
+    // card (the tile around it follows Wm.hand)
+    ta := TouchArea {
+        clicked => { if (!self.held) { root.tap(); } }
+        property <bool> held: false;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { self.held = false; }
+            if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { Wm.hand = false; }
+        }
+        moved => { if (self.held) { Wm.hand-x = self.absolute-position.x + self.mouse-x; Wm.hand-y = self.absolute-position.y + self.mouse-y; } }
+    }
+    Timer {
+        interval: Nx.hold; running: ta.pressed && !ta.held && !Nx.home-locked;
+        triggered => {
+            ta.held = true; Shell.haptic();
+            Wm.hand-x = ta.absolute-position.x + ta.mouse-x; Wm.hand-y = ta.absolute-position.y + ta.mouse-y;
+            Wm.wedit = true; Wm.hand = true;
+        }
+    }
+    transform-scale: ta.pressed ? 0.97 : 1;
+    animate transform-scale { duration: Shell.arming ? 0ms : 160ms; easing: Theme.ease; }
+}
+
+// (see Widgets) the next events, wide, upright when nothing plays
+component UpNext inherits WCard {
+    tap => { self.go("calendar"); }
+    Text { x: 20px; y: 16px; text: @tr("UP NEXT"); color: #ff5a4f; font-family: Theme.body; font-size: 12px; font-weight: 700; letter-spacing: 0.8px; }
+    if Cal.upcoming.length == 0: Text { x: 20px; y: 44px; width: parent.width - 40px; height: parent.height - 52px; vertical-alignment: top; overflow: elide; text: Cal.day-text != "" ? Cal.day-text : @tr("No events. Enjoy the day"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; wrap: word-wrap; }
+    for e[i] in Cal.upcoming: Rectangle {
+        visible: 44px + (i + 1) * 46px <= root.height;
+        x: 20px; y: 42px + i * 46px; width: parent.width - 40px; height: 42px;
+        Rectangle { x: 0; width: 4px; height: 36px; border-radius: 2px; background: #ff5a4f; }
+        Text { x: 14px; y: 0; width: parent.width - 14px; text: e.title; color: Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; overflow: elide; }
+        Text { x: 14px; y: 20px; width: parent.width - 14px; text: e.day + " " + e.time; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; overflow: elide; }
+    }
+}
+
+// A ring for the small widgets (battery, memory)
+component Ring inherits Rectangle {
+    in property <float> frac;
+    in property <color> tint: Theme.primary;
+    in property <length> stroke: 9px;
+    in property <color> track: Theme.on-surface.with-alpha(0.14);
+    Path {
+        width: root.width; height: root.height; viewbox-width: 100; viewbox-height: 100;
+        commands: "M 50 7 A 43 43 0 1 1 49.99 7";
+        stroke: root.track; stroke-width: root.stroke; fill: transparent;
+    }
+    Path {
+        property <float> a: Math.max(0.5, Math.min(root.frac, 0.999) * 360);
+        width: root.width; height: root.height; viewbox-width: 100; viewbox-height: 100;
+        commands: "M 50 7 A 43 43 0 " + (self.a > 180 ? "1" : "0") + " 1 " + (50 + 43 * Math.sin(self.a * 1deg)) + " " + (50 - 43 * Math.cos(self.a * 1deg));
+        stroke: root.tint; stroke-width: root.stroke; stroke-line-cap: round; fill: transparent;
+    }
+    @children
+}
+
+component WeatherCard inherits WCard {
+    property <bool> known: Weather.temp != "";
+    property <bool> night: Sys.hours.to-float() < 6 || Sys.hours.to-float() >= 18;
+    painted: true;
+    paint: self.night ? @linear-gradient(170deg, #0a1330f2 0%, #14234ff2 55%, #22386ff2 100%) : @linear-gradient(170deg, #1f6fd6f5 0%, #3f8fe6f5 55%, #7dbbf4f5 100%);
+    tap => { self.go("weather"); }
+    // everything follows the side of the card
+    property <length> u: self.height / 340;
+    property <length> p: 20 * self.u;
+    property <float> span: max(1, Weather.hi-all - Weather.lo-all);
+    property <int> rows: min(5, Weather.days.length);
+    if !root.known: VerticalLayout {
+        alignment: center; spacing: 10px; padding: 24px;
+        HorizontalLayout { alignment: center; Icon { d: Icons.sun-f; size: 54px; tint: #ffd257; } }
+        Text { text: @tr("Set the city in Weather"); horizontal-alignment: center; wrap: word-wrap; color: #ffffff; font-family: Theme.body; font-size: 16px; font-weight: 600; }
+    }
+    if root.known: Rectangle {
+        Text { x: root.p; y: 15 * root.u; width: parent.width * 0.55; text: Weather.place; color: #ffffff; font-family: Theme.body; font-size: 16 * root.u; font-weight: 600; overflow: elide; }
+        Text { x: root.p; y: 33 * root.u; text: Weather.temp; color: #ffffff; font-family: Theme.display; font-size: 44 * root.u; font-weight: 400; }
+        Icon { x: parent.width - root.p - self.width; y: 14 * root.u; d: Weather.glyph != "" ? Weather.glyph : Icons.sun-f; size: 24 * root.u; tint: Weather.glyph == Icons.sun-f ? #ffd257 : #ffffff; }
+        Text { x: parent.width * 0.5; y: 43 * root.u; width: parent.width * 0.5 - root.p; horizontal-alignment: right; text: Weather.desc; color: #ffffff; font-family: Theme.body; font-size: 13 * root.u; font-weight: 600; overflow: elide; }
+        if Weather.days.length > 0: Text { x: parent.width * 0.5; y: 61 * root.u; width: parent.width * 0.5 - root.p; horizontal-alignment: right; text: "↑ " + Weather.days[0].hi + "°   ↓ " + Weather.days[0].lo + "°"; color: #ffffffc4; font-family: Theme.body; font-size: 13 * root.u; font-weight: 500; }
+        Rectangle { x: root.p; y: 93 * root.u; width: parent.width - 2 * root.p; height: 1px; background: #ffffff2e; }
+        for h[i] in Weather.hours: Rectangle {
+            property <length> cw: (root.width - 2 * root.p) / 6;
+            visible: i < 6;
+            x: root.p + i * self.cw; y: 100 * root.u; width: self.cw; height: 66 * root.u;
+            Text { y: 0; width: parent.width; horizontal-alignment: center; text: i == 0 ? @tr("Now") : h.time; color: #ffffffb8; font-family: Theme.body; font-size: 12 * root.u; font-weight: 600; }
+            Icon { y: 18 * root.u; d: h.glyph; size: 22 * root.u; tint: h.glyph == Icons.sun-f ? #ffd257 : #ffffff; }
+            Text { y: 45 * root.u; width: parent.width; horizontal-alignment: center; text: h.temp; color: #ffffff; font-family: Theme.body; font-size: 13 * root.u; font-weight: 600; }
+        }
+        Rectangle { x: root.p; y: 172 * root.u; width: parent.width - 2 * root.p; height: 1px; background: #ffffff2e; }
+        for d[i] in Weather.days: Rectangle {
+            property <length> bx: 136 * root.u;
+            property <length> bw: root.width - 2 * root.p - self.bx - 40 * root.u;
+            visible: i < root.rows;
+            x: root.p; y: (178 + i * 30) * root.u; width: root.width - 2 * root.p; height: 30 * root.u;
+            Text { x: 0; height: parent.height; vertical-alignment: center; width: 58 * root.u; text: d.day; color: #ffffff; font-family: Theme.body; font-size: 14 * root.u; font-weight: 600; overflow: elide; }
+            Icon { x: 62 * root.u; d: d.glyph; size: 20 * root.u; tint: d.glyph == Icons.sun-f ? #ffd257 : #ffffff; }
+            Text { x: 90 * root.u; height: parent.height; vertical-alignment: center; width: 36 * root.u; horizontal-alignment: right; text: d.lo + "°"; color: #ffffffa8; font-family: Theme.body; font-size: 14 * root.u; font-weight: 500; }
+            Rectangle { x: parent.bx; width: parent.bw; height: 4 * root.u; border-radius: self.height / 2; background: #ffffff2b; }
+            Rectangle {
+                x: parent.bx + parent.bw * ((d.lo - Weather.lo-all) / root.span); width: max(self.height, parent.bw * ((d.hi - d.lo) / root.span));
+                height: 4 * root.u; border-radius: self.height / 2; background: @linear-gradient(90deg, #8fd8ff 0%, #ffd257 100%);
+            }
+            Text { x: parent.width - 36 * root.u; height: parent.height; vertical-alignment: center; width: 36 * root.u; horizontal-alignment: right; text: d.hi + "°"; color: #ffffff; font-family: Theme.body; font-size: 14 * root.u; font-weight: 600; }
+        }
+    }
+}
+
+component MapCard inherits WCard {
+    painted: true; themed: true; paint: Theme.dark ? #1b1d22 : #e9ecef;
+    tap => { self.go("maps"); }
+    init => { Maps.peek(); }
+    property <float> s: 0.7;
+    Rectangle {
+        width: root.width; height: root.height; border-radius: 28px * Theme.round; clip: true;
+        for t in Maps.tiles: Image {
+            x: root.width / 2 + t.ax * root.s * 1px; y: root.height / 2 + t.ay * root.s * 1px;
+            width: t.size * root.s * 1px + 0.6px; height: self.width; source: t.img; image-fit: fill;
+        }
+        // no map yet (no network, no place chosen): a drawn piece of a town, not an empty box
+        if Maps.tiles.length == 0: Rectangle {
+            property <color> road: Theme.dark ? #30343d : #ffffff;
+            Path { width: parent.width; height: parent.height; viewbox-width: 100; viewbox-height: 100; fill: Theme.dark ? #1d3327 : #cfe8d0;
+                commands: "M 0 0 H 34 L 27 30 L 0 38 Z M 70 44 L 100 36 V 66 L 76 72 Z"; }
+            Path { width: parent.width; height: parent.height; viewbox-width: 100; viewbox-height: 100; stroke: Theme.dark ? #1c3550 : #a9d3f5; stroke-width: root.width * 0.09;
+                commands: "M -5 84 C 25 70 45 92 70 76 S 95 58 110 62"; }
+            Path { width: parent.width; height: parent.height; viewbox-width: 100; viewbox-height: 100; stroke: parent.road; stroke-width: root.width * 0.014;
+                commands: "M 12 -5 L 22 105 M 60 -5 L 70 105 M 84 -5 L 92 105 M -5 14 L 105 2 M -5 60 L 105 40 M 40 34 L 47 105"; }
+            Path { width: parent.width; height: parent.height; viewbox-width: 100; viewbox-height: 100; stroke: parent.road; stroke-width: root.width * 0.034; stroke-line-cap: round;
+                commands: "M -5 38 L 105 20 M 36 -5 L 46 60 C 48 74 56 80 64 105"; }
+            Rectangle { y: root.height * 0.30 - self.height / 2; width: root.height * 0.22; height: self.width; border-radius: self.width / 2; background: #0a84ff38; }
+            Rectangle { y: root.height * 0.30 - self.height / 2; width: root.height * 0.075; height: self.width; border-radius: self.width / 2; background: #0a84ff; border-width: root.height * 0.011; border-color: #ffffff; }
+        }
+        for l in Maps.labels: Text {
+            visible: l.kind <= 1;
+            x: root.width / 2 + l.ax * root.s * 1px - self.width / 2; y: root.height / 2 + l.ay * root.s * 1px - self.height / 2;
+            text: l.text; color: Theme.dark ? #e8eaee : #33363d; font-family: Theme.body; font-size: 12px; font-weight: 600;
+        }
+        if Maps.has-me: Rectangle {
+            x: root.width / 2 + Maps.me-x * root.s * 1px - 9px; y: root.height / 2 + Maps.me-y * root.s * 1px - 9px;
+            width: 18px; height: 18px; border-radius: 9px; background: #0a84ff; border-width: 3px; border-color: #ffffff;
+        }
+        Rectangle { border-radius: 28px * Theme.round; border-width: 1px; border-color: Theme.rim; }
+    }
+    // search, and three kinds of place around
+    Rectangle {
+        x: 10px; y: root.height - self.height - 10px; width: root.width - 20px; height: min(68px, root.width * 0.22); border-radius: 22px;
+        background: Theme.dark ? #0c0d10e6 : #ffffffe6; border-width: 1px; border-color: Theme.rim;
+        for g[i] in [Icons.search, Icons.home-f, Icons.location-f, Icons.star-f]: Rectangle {
+            property <length> cw: (parent.width - 12px) / 4;
+            x: 6px + i * self.cw + (self.cw - self.width) / 2; width: min(46px, self.cw - 6px); height: self.width; border-radius: self.width / 2;
+            background: i == 0 ? Theme.on-surface.with-alpha(0.34) : Theme.on-surface.with-alpha(mt.pressed ? 0.24 : 0.1); animate background { duration: mt.pressed ? 0ms : 240ms; easing: ease-out; }
+            Icon { d: g; size: 22px; tint: Theme.on-surface; }
+            mt := TouchArea {
+                clicked => {
+                    Shell.open-app("maps", self.absolute-position.x, self.absolute-position.y, 46px);
+                    if (i == 0) { Maps.searching = true; } else if (i == 2) { Maps.locate(); }
+                }
+            }
+        }
+    }
+}
+
+// One value as a ring. A single cell: the ring and its icon alone
+component RingCard inherits WCard {
+    in property <float> frac;
+    in property <color> tint;
+    in property <string> glyph;
+    in property <string> label;
+    in property <string> value;
+    property <bool> tiny: root.height < 130px || root.width < 130px;
+    property <length> d: root.tiny ? min(root.width, root.height) - 22px : min(root.width - 36px, root.height - 74px);
+    Ring {
+        x: (parent.width - self.width) / 2; y: root.tiny ? (parent.height - self.height) / 2 : 16px; width: root.d; height: self.width;
+        stroke: max(6px, root.d * 0.075);
+        frac: root.frac; tint: root.tint;
+        if !root.tiny: Icon { d: root.glyph; size: root.d * 0.2; y: parent.height * 0.2; tint: Theme.on-surface-variant; }
+        Text { text: root.value; color: Theme.on-surface; font-family: Theme.display; font-size: root.tiny ? 17px : min(34px, root.d * 0.24); font-weight: 600; y: root.tiny ? (parent.height - self.height) / 2 : parent.height * 0.46; }
+    }
+    if !root.tiny: Text {
+        x: 10px; y: parent.height - 42px; width: parent.width - 20px; horizontal-alignment: center; overflow: elide;
+        text: root.label; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; font-weight: 600;
+    }
+}
+
+// A name, one large value, a line under it. One cell high: side by side
+component InfoCard inherits WCard {
+    in property <string> head;
+    in property <string> big;
+    in property <string> sub;
+    in property <string> glyph;
+    in property <brush> badge: @linear-gradient(160deg, #5e9bff 0%, #2f5bff 100%);
+    in property <color> ink: root.painted && !root.themed ? #ffffff : Theme.on-surface;
+    property <bool> low: root.height < 130px;
+    property <length> s: root.low ? min(48px, root.height - 34px) : 44px;
+    property <length> tx: root.low ? root.s + 28px : 18px;
+    property <length> tw: root.width - root.tx - 14px;
+    Rectangle {
+        x: 16px; y: root.low ? (parent.height - self.height) / 2 : 16px; width: root.s; height: root.s; border-radius: root.s * 0.32;
+        background: root.badge;
+        Icon { d: root.glyph; size: root.s * 0.56; tint: #ffffff; }
+    }
+    Text {
+        x: root.low ? root.tx : 70px; y: root.low ? parent.height / 2 - 28px : 16px; width: root.low ? root.tw : parent.width - 84px; height: root.low ? 20px : 44px;
+        vertical-alignment: center; overflow: elide; wrap: root.low ? no-wrap : word-wrap;
+        text: root.head; color: root.ink.with-alpha(0.72); font-family: Theme.body; font-size: 14px; font-weight: 600;
+    }
+    Text {
+        x: root.tx; y: root.low ? parent.height / 2 - 7px : parent.height - (root.sub == "" ? 58px : 78px); width: root.tw; height: root.low ? 30px : 44px; vertical-alignment: center; overflow: elide;
+        text: root.big; color: root.ink; font-family: Theme.display; font-weight: 600;
+        font-size: clamp(root.tw * 1.7 / max(1, root.big.character-count), 15px, root.low ? 22px : 36px);
+    }
+    if !root.low && root.sub != "": Text {
+        x: root.tx; y: parent.height - 34px; width: root.tw; overflow: elide;
+        text: root.sub; color: root.ink.with-alpha(0.72); font-family: Theme.body; font-size: 13px; font-weight: 500;
+    }
+}
+
+// A dial with two hands, moved once a minute
+component Dial inherits Rectangle {
+    in property <float> h;
+    in property <float> m;
+    in property <color> face: #ffffff;
+    in property <color> hand: #1c1c1e;
+    property <angle> ma: root.m * 6deg;
+    property <angle> ha: mod(root.h, 12) * 30deg + root.m * 0.5deg;
+    border-radius: self.width / 2; background: root.face;
+    Path {
+        width: root.width; height: root.height; viewbox-width: 100; viewbox-height: 100; fill: transparent;
+        commands: "M50 5 L50 13 M95 50 L87 50 M50 95 L50 87 M5 50 L13 50 M72.5 11 L70 15.4 M89 27.5 L84.6 30 M89 72.5 L84.6 70 M72.5 89 L70 84.6 M27.5 89 L30 84.6 M11 72.5 L15.4 70 M11 27.5 L15.4 30 M27.5 11 L30 15.4";
+        stroke: root.hand.with-alpha(0.45); stroke-width: root.width * 0.016; stroke-line-cap: round;
+    }
+    Path {
+        width: root.width; height: root.height; viewbox-width: 100; viewbox-height: 100; fill: transparent;
+        commands: "M50 50 L" + (50 + 25 * sin(root.ha)) + " " + (50 - 25 * cos(root.ha));
+        stroke: root.hand; stroke-width: root.width * 0.045; stroke-line-cap: round;
+    }
+    Path {
+        width: root.width; height: root.height; viewbox-width: 100; viewbox-height: 100; fill: transparent;
+        commands: "M50 50 L" + (50 + 38 * sin(root.ma)) + " " + (50 - 38 * cos(root.ma));
+        stroke: root.hand; stroke-width: root.width * 0.03; stroke-line-cap: round;
+    }
+    Rectangle { width: root.width * 0.07; height: self.width; border-radius: self.width / 2; background: #ff9500; }
+}
+
+// Brightness or sound: dragged up and down (sideways turns the page)
+component Slide inherits Rectangle {
+    in property <float> v;
+    in property <string> glyph;
+    in property <color> tint: #ffffff;
+    callback to(float);
+    border-radius: min(26px, self.width * 0.36); clip: true; background: Theme.on-surface.with-alpha(0.13);
+    Rectangle { y: parent.height * (1 - root.v); width: parent.width; height: parent.height * root.v; background: root.tint; }
+    Icon { y: parent.height - self.height - 14px; d: root.glyph; size: 26px; tint: root.v > 0.2 ? #1c1c1e : Theme.on-surface; }
+    st := TouchArea {
+        property <float> from;
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.from = root.v; } }
+        moved => { root.to(clamp(self.from + (self.pressed-y - self.mouse-y) / root.height, 0, 1)); }
+    }
+}
+
+// Every kind of card. Only the one asked for exists
+export component WidgetCard inherits Rectangle {
+    in property <string> kind;
+    in property <int> id;
+    in property <length> sw;
+    in property <length> sh;
+    // where it rests on the screen (the glass under it)
+    in property <length> gx;
+    in property <length> gy;
+    in property <image> picture;
+    in property <int> state;
+    property <color> red: #ff5a4f;
+    property <bool> night: Sys.hours.to-float() < 6 || Sys.hours.to-float() >= 18;
+    if root.kind == "today": WCard {
+        sw: root.sw; sh: root.sh;
+        width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        tap => { self.go("clock"); }
+        property <bool> sky: Weather.temp != "" && true;
+        property <bool> night: Sys.hours.to-float() < 6 || Sys.hours.to-float() >= 18;
+        property <color> ink: self.sky ? #ffffff : Theme.on-surface;
+        property <color> ink2: self.sky ? #ffffffcc : Theme.on-surface-variant;
+        painted: self.sky;
+        paint: self.night ? @linear-gradient(165deg, #0b1740 0%, #24367c 60%, #4a4f9e 100%) : @linear-gradient(165deg, #2f7de0 0%, #5aa9f5 60%, #9fd0ff 100%);
+        Text { x: 20px; y: 16px; text: Sys.time; color: parent.ink; font-family: Theme.display; font-size: Math.min(54px, min(root.height * 0.36, root.width * 0.17)); font-weight: 600; }
+        Text { x: 22px; y: parent.height - 58px; width: parent.width * 0.6; text: Sys.date; color: parent.ink2; font-family: Theme.body; font-size: 14px; font-weight: 600; overflow: elide; }
+        Text {
+            x: 22px; y: parent.height - 36px; width: parent.width - 44px;
+            text: Clock.next-alarm != "" ? @tr("Alarm {}", Clock.next-alarm) : @tr("No alarms");
+            color: parent.ink2; font-family: Theme.body; font-size: 13px; overflow: elide;
+        }
+        // the weather on the right
+        if self.sky: VerticalLayout {
+            x: parent.width - 120px; y: 16px; width: 100px; height: 90px; alignment: start; spacing: 2px;
+            Icon { d: Weather.glyph != "" ? Weather.glyph : Icons.sun-f; size: 30px; tint: #ffcc33; horizontal-stretch: 0; }
+            Text { text: Weather.temp; horizontal-alignment: right; color: #ffffff; font-family: Theme.display; font-size: 28px; font-weight: 600; }
+            Text { text: Weather.desc; horizontal-alignment: right; color: #ffffffcc; font-family: Theme.body; font-size: 12px; overflow: elide; }
+        }
+    }
+    if root.kind == "cal": WCard {
+        sw: root.sw; sh: root.sh;
+        width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        tap => { self.go("calendar"); }
+        painted: true; themed: true; paint: Theme.dark ? #1c1c1ef2 : #ffffff;
+        Text { x: 18px; y: 14px; text: Sys.weekday; color: root.red; font-family: Theme.body; font-size: 13px; font-weight: 700; letter-spacing: 0.6px; }
+        Text { x: 16px; y: 30px; text: Sys.day-num; color: Theme.on-surface; font-family: Theme.display; font-size: Math.min(44px, min(root.height, root.width) * 0.3); font-weight: 500; }
+        Text {
+            x: 18px; y: parent.height - 52px; width: parent.width - 36px; height: 40px;
+            text: Cal.upcoming.length > 0 ? Cal.upcoming[0].title : @tr("No events today");
+            color: Cal.upcoming.length > 0 ? Theme.on-surface : Theme.on-surface-variant;
+            font-family: Theme.body; font-size: 13px; font-weight: 600; wrap: word-wrap; overflow: elide; vertical-alignment: bottom;
+        }
+    }
+    if root.kind == "music": WCard {
+        sw: root.sw; sh: root.sh;
+        width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        if !Audio.active: Text { x: 22px; y: 20px; text: @tr("MUSIC"); color: root.red; font-family: Theme.body; font-size: 12px; font-weight: 700; letter-spacing: 0.8px; }
+        if !Audio.active: Text { x: 22px; y: 44px; width: parent.width - 44px; text: @tr("Nothing playing"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; }
+        tap => { self.go(Audio.source == "radio" ? "radio" : "music"); }
+        Rectangle {
+            visible: Audio.active;
+            x: 18px; y: 18px; width: 64px; height: 64px; border-radius: 16px; clip: true; background: Theme.secondary-container;
+            if Audio.has-art: Image { width: parent.width; height: parent.height; source: Audio.art; image-fit: cover; }
+            if !Audio.has-art: Icon { d: Icons.music-f; size: 30px; tint: Theme.on-secondary-container; }
+        }
+        Text { x: 96px; y: 24px; width: parent.width - 116px; text: Audio.title; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600; overflow: elide; }
+        Text { x: 96px; y: 46px; width: parent.width - 116px; text: Audio.sub; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
+        HorizontalLayout {
+            visible: Audio.active;
+            x: 18px; y: parent.height - 54px; width: parent.width - 36px; height: 40px; spacing: 8px; alignment: center;
+            for b[i] in [Icons.prev-f, Audio.playing ? Icons.pause-f : Icons.play-f, Icons.next-f]: Rectangle {
+                width: 52px; border-radius: 20px; background: i == 1 ? Theme.on-surface.with-alpha(0.12) : transparent;
+                Icon { d: b; size: 24px; tint: Theme.on-surface; }
+                TouchArea { clicked => { if (i == 0) { Audio.prev(); } else if (i == 1) { Audio.toggle(); } else { Audio.next(); } } }
+            }
+        }
+    }
+    if root.kind == "files": WCard {
+        sw: root.sw; sh: root.sh;
+        width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        tap => { self.go("files"); }
+        Text { x: 20px; y: 16px; text: @tr("LAST FILES"); color: #5e9bff; font-family: Theme.body; font-size: 12px; font-weight: 700; }
+        if Plus.recent-files.length == 0: Text { x: 20px; y: 44px; text: @tr("No files yet"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; }
+        for f[i] in Plus.recent-files: Rectangle {
+            visible: 40px + (i + 1) * 40px <= root.height;
+            x: 12px; y: 40px + i * 40px; width: parent.width - 24px; height: 38px; border-radius: 12px;
+            background: fta.pressed ? Theme.on-surface.with-alpha(0.12) : transparent; animate background { duration: fta.pressed ? 0ms : 240ms; easing: ease-out; }
+            Text { x: 8px; height: parent.height; width: parent.width - 96px; vertical-alignment: center; text: f.title; color: Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; overflow: elide; }
+            Text { x: parent.width - 84px; width: 76px; height: parent.height; horizontal-alignment: right; vertical-alignment: center; text: f.sub; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; overflow: elide; }
+            fta := TouchArea { clicked => { Plus.pick(f.key); } }
+        }
+    }
+    if root.kind == "photo": WCard {
+        sw: root.sw; sh: root.sh;
+        width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        tap => { self.go("files"); }
+        if Plus.has-photo: Rectangle {
+            border-radius: 28px * Theme.round; clip: true;
+            Image { width: parent.width; height: parent.height; source: Plus.photo; image-fit: cover; }
+        }
+        if !Plus.has-photo: Icon { d: Icons.picture-f; size: 40px; tint: Theme.on-surface-variant; }
+    }
+    if root.kind == "quick": WCard {
+        sw: root.sw; sh: root.sh;
+        width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        Text { x: 20px; y: 16px; text: Clock.timer-state == 0 ? @tr("TIMER") : Clock.timer-label; color: #ff9f0a; font-family: Theme.body; font-size: Clock.timer-state == 0 ? 12px : 24px; font-weight: 700; }
+        HorizontalLayout {
+            x: 16px; y: 52px; width: parent.width - 32px; height: 40px; spacing: 8px;
+            for m in Clock.timer-state == 0 ? [5, 10, 25] : [0]: Rectangle {
+                border-radius: 20px; background: qt.pressed ? Theme.on-surface.with-alpha(0.24) : Theme.on-surface.with-alpha(0.12); animate background { duration: qt.pressed ? 0ms : 240ms; }
+                Text { text: m == 0 ? @tr("Stop the timer") : @tr("{} min", m); color: Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+                qt := TouchArea { clicked => { Plus.pick("qtimer:" + m); } }
+            }
+        }
+        HorizontalLayout {
+            x: 16px; y: parent.height - 54px; width: parent.width - 32px; height: 40px; spacing: 8px;
+            for b[i] in [{ g: Icons.edit-f, t: @tr("Note"), k: "qnote" }, { g: Icons.tune, t: @tr("Sums and units"), k: "qlily" }]: Rectangle {
+                border-radius: 20px; background: qb.pressed ? Theme.on-surface.with-alpha(0.24) : Theme.on-surface.with-alpha(0.12); animate background { duration: qb.pressed ? 0ms : 240ms; }
+                Icon { x: 12px; d: b.g; size: 18px; tint: Theme.on-surface; }
+                Text { x: 38px; width: parent.width - 46px; height: parent.height; vertical-alignment: center; overflow: elide; text: b.t; color: Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+                qb := TouchArea { clicked => { Plus.pick(b.k); } }
+            }
+        }
+    }
+    if root.kind == "clock": WCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        tap => { self.go("clock"); }
+        Dial { width: min(parent.width, parent.height) - 28px; height: self.width; h: Sys.hours.to-float(); m: Sys.minutes.to-float(); face: Theme.dark ? #101014 : #ffffff; hand: Theme.dark ? #f5f5f7 : #1c1c1e; }
+    }
+    if root.kind == "digital": WCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        tap => { self.go("clock"); }
+        property <length> f: min(self.width * 0.32, self.height * 0.56);
+        property <bool> two: self.height > 150px;
+        Text { y: (parent.height - self.height) / 2 - (parent.two ? 14px : 0px); text: Sys.time; color: Theme.on-surface; font-family: Theme.display; font-size: parent.f; font-weight: 600; }
+        if self.two: Text { x: 12px; y: parent.height - 40px; width: parent.width - 24px; horizontal-alignment: center; overflow: elide; text: Sys.date; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; font-weight: 600; }
+    }
+    if root.kind == "world": WCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        tap => { self.go("clock"); Clock.tab = 1; }
+        property <int> cols: max(1, floor((self.width - 16px) / 108px));
+        property <int> rows: max(1, floor((self.height - 12px) / 150px));
+        property <length> cw: (self.width - 16px) / min(self.cols, max(1, Clock.cities.length));
+        property <length> rh: (self.height - 16px) / self.rows;
+        if Clock.cities.length == 0: Text { width: parent.width - 32px; horizontal-alignment: center; wrap: word-wrap; text: @tr("Add a city in Clock"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; font-weight: 600; }
+        for t[i] in Clock.cities: Rectangle {
+            visible: i < parent.cols * parent.rows;
+            x: 8px + mod(i, parent.cols) * parent.cw; y: 8px + floor(i / parent.cols) * parent.rh; width: parent.cw; height: parent.rh;
+            Text { x: 4px; y: parent.height / 2 - 52px; width: parent.width - 8px; horizontal-alignment: center; overflow: elide; text: t.city; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+            Text { y: parent.height / 2 - 24px; width: parent.width; horizontal-alignment: center; text: t.time; color: Theme.on-surface; font-family: Theme.display; font-size: 28px; font-weight: 600; }
+            Text { x: 4px; y: parent.height / 2 + 20px; width: parent.width - 8px; horizontal-alignment: center; overflow: elide; text: t.diff; color: t.night ? #8ea2ff : #ff9f0a; font-family: Theme.body; font-size: 12px; font-weight: 600; }
+        }
+    }
+    if root.kind == "alarm": InfoCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        head: @tr("Next alarm"); big: Clock.next-alarm != "" ? Clock.next-alarm : @tr("No alarms"); glyph: Icons.alarm-f; badge: @linear-gradient(160deg, #ffb340 0%, #ff7a00 100%);
+        tap => { self.go("clock"); Clock.tab = 0; }
+    }
+    if root.kind == "stopwatch": WCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        property <bool> low: self.height < 130px;
+        Text { x: 18px; y: parent.low ? (parent.height - self.height) / 2 : 20px; text: Clock.sw-label; color: Theme.on-surface; font-family: Theme.display; font-size: min(34px, parent.width * 0.13); font-weight: 600; }
+        Rectangle {
+            x: parent.width - self.width - 14px; y: parent.height - self.height - (parent.low ? (parent.height - self.height) / 2 : 16px); width: 48px; height: 48px; border-radius: 24px; background: Clock.sw-running ? #ff453a : #30d158;
+            Icon { d: Clock.sw-running ? Icons.pause-f : Icons.play-f; size: 26px; tint: #ffffff; }
+            TouchArea { clicked => { Clock.sw-toggle(); } }
+        }
+        if !self.low && !Clock.sw-running: Rectangle {
+            x: 16px; y: parent.height - 64px; width: min(110px, parent.width - 96px); height: 48px; border-radius: 24px; background: Theme.on-surface.with-alpha(0.12);
+            Text { text: @tr("Reset"); color: Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+            TouchArea { clicked => { Clock.sw-reset(); } }
+        }
+        tap => { self.go("clock"); }
+    }
+    if root.kind == "dayring": RingCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        frac: Wm.day-frac; tint: #ff9f0a; glyph: Icons.sun-f; value: round(Wm.day-frac * 100) + "%"; label: @tr("of the day");
+        tap => { self.go("clock"); }
+    }
+    if root.kind == "year": yr := WCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        tap => { self.go("calendar"); }
+        property <float> f: Wm.year-day / max(1, Wm.year-days);
+        Text { x: 20px; y: 16px; text: @tr("Day {}", Wm.year-day); color: Theme.on-surface; font-family: Theme.display; font-size: 26px; font-weight: 600; }
+        Text { y: 24px; x: parent.width - self.width - 20px; text: @tr("{} left", Wm.year-days - Wm.year-day); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+        // twelve months, filled as they pass
+        for m in 12: Rectangle {
+            property <length> w: (parent.width - 40px - 5 * 8px) / 6;
+            property <length> h: (parent.height - 80px - 8px) / 2;
+            x: 20px + mod(m, 6) * (self.w + 8px); y: 62px + floor(m / 6) * (self.h + 8px); width: self.w; height: self.h; border-radius: min(12px, self.h / 3); clip: true;
+            background: Theme.on-surface.with-alpha(0.12);
+            Rectangle { x: 0; width: parent.width * clamp(yr.f * 12 - m, 0, 1); height: parent.height; background: @linear-gradient(160deg, #a06bff 0%, #5e5ce6 100%); }
+        }
+    }
+    if root.kind == "month": WCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        tap => { self.go("calendar"); }
+        property <length> cw: (self.width - 28px) / 7;
+        property <length> ch: (self.height - 58px) / 6;
+        Text { x: 20px; y: 14px; width: parent.width - 40px; overflow: elide; text: Cal.month-label; color: root.red; font-family: Theme.body; font-size: 16px; font-weight: 700; }
+        for d in Cal.cells: Rectangle {
+            x: 14px + d.col * parent.cw; y: 46px + d.row * parent.ch; width: parent.cw; height: parent.ch;
+            Rectangle { width: min(parent.width, parent.height); height: self.width; border-radius: self.width / 2; background: d.today ? root.red : transparent; }
+            Text { text: d.n; color: d.today ? #ffffff : Theme.on-surface.with-alpha(d.in-month ? 1 : 0.3); font-family: Theme.body; font-size: min(17px, parent.height * 0.5); font-weight: d.today ? 700 : 500; }
+            if d.has-events && !d.today: Rectangle { y: parent.height - 6px; width: 4px; height: 4px; border-radius: 2px; background: root.red; }
+        }
+    }
+    if root.kind == "next": UpNext { sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy; }
+    if root.kind == "notes": WCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        painted: true; themed: true; paint: Theme.dark ? #1c1c1ef2 : #fffdf2;
+        tap => { self.go("notes"); }
+        Rectangle { height: 40px; y: 0; width: parent.width; border-radius: 28px * Theme.round; border-bottom-left-radius: 0; border-bottom-right-radius: 0; background: @linear-gradient(172deg, #ffd04a 0%, #ff9500 100%); }
+        Text { x: 18px; y: 10px; width: parent.width - 36px; overflow: elide; text: Notes.notes.length > 0 && Notes.notes[0].title != "" ? Notes.notes[0].title : @tr("Notes"); color: #ffffff; font-family: Theme.body; font-size: 15px; font-weight: 700; }
+        Text { x: 18px; y: 52px; width: parent.width - 36px; height: parent.height - 64px; wrap: word-wrap; overflow: elide; vertical-alignment: top; text: Notes.notes.length > 0 ? Notes.notes[0].body : @tr("No notes yet"); color: Theme.on-surface; font-family: Theme.body; font-size: 15px; }
+    }
+    if root.kind == "list": WCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        property <bool> there: Wm.list-note >= 0 && Wm.list-note < Notes.notes.length;
+        Text { x: 20px; y: 16px; width: parent.width - 40px; overflow: elide; text: parent.there && Notes.notes[Wm.list-note].title != "" ? Notes.notes[Wm.list-note].title : @tr("Checklist"); color: #ff9f0a; font-family: Theme.body; font-size: 16px; font-weight: 700; }
+        if !self.there: Text { x: 20px; y: 46px; width: parent.width - 40px; wrap: word-wrap; text: @tr("Make a checklist in Notes"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; }
+        tap => { self.go("notes"); }
+        for e[i] in self.there ? Notes.notes[Wm.list-note].preview : []: Rectangle {
+            visible: 46px + (i + 1) * 38px <= root.height;
+            x: 14px; y: 44px + i * 38px; width: parent.width - 28px; height: 38px;
+            Rectangle {
+                x: 6px; width: 22px; height: 22px; border-radius: 11px; border-width: e.done ? 0px : 2px; border-color: Theme.on-surface.with-alpha(0.4); background: e.done ? #ff9f0a : transparent;
+                if e.done: Icon { d: Icons.check; size: 16px; tint: #ffffff; }
+            }
+            Text { x: 38px; width: parent.width - 42px; height: parent.height; vertical-alignment: center; overflow: elide; text: e.text; color: Theme.on-surface.with-alpha(e.done ? 0.45 : 1); font-family: Theme.body; font-size: 15px; }
+            TouchArea { clicked => { Notes.toggle-item(Notes.notes[Wm.list-note].id, e.idx); } }
+        }
+    }
+    if root.kind == "prayer": InfoCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        painted: true; paint: @linear-gradient(165deg, #0f6b50 0%, #0a4a45 55%, #082b38 100%);
+        head: Plus.prayer == "" ? @tr("Set the city in Weather") : Plus.prayer; big: Plus.prayer-at; sub: Plus.prayer == "" ? "" : @tr("NEXT PRAYER"); glyph: Icons.moon-f; badge: #ffffff2e;
+        tap => { self.go("settings"); Settings.open-page("prayer"); }
+    }
+    if root.kind == "hijri": InfoCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        painted: true; paint: @linear-gradient(165deg, #2b2f77 0%, #1c1f52 60%, #14163a 100%);
+        head: Sys.date-short; big: Wm.hijri-day; sub: Wm.hijri-month; glyph: Icons.moon-f; badge: #ffffff2e;
+        tap => { self.go("calendar"); }
+    }
+    if root.kind == "days": InfoCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        painted: true; paint: @linear-gradient(165deg, #ff9a4a 0%, #ff5e62 60%, #e0408a 100%);
+        head: Plus.day-name == "" ? @tr("Tap to add a day") : Plus.day-name; big: Plus.day-left; glyph: Icons.star-f; badge: #ffffff3d;
+        tap => { self.go("settings"); Settings.open-page("ls_days"); }
+    }
+    if root.kind == "water": RingCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        frac: Wm.water-count / 8; tint: #32ade6; glyph: Icons.plus; value: Wm.water-count; label: @tr("glasses of 8");
+        tap => { Wm.water(1); }
+        if root.width > 200px: Rectangle {
+            x: parent.width - 50px; y: 10px; width: 40px; height: 40px; border-radius: 20px; background: Theme.on-surface.with-alpha(0.1); visible: Wm.water-count > 0;
+            Text { text: "−"; color: Theme.on-surface; font-size: 22px; font-weight: 600; }
+            TouchArea { clicked => { Wm.water(-1); } }
+        }
+    }
+    if root.kind == "wxnow": WCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        painted: true; paint: root.night ? @linear-gradient(170deg, #0a1330 0%, #22386f 100%) : @linear-gradient(170deg, #1f6fd6 0%, #7dbbf4 100%);
+        tap => { self.go("weather"); }
+        Text { x: 18px; y: 14px; width: parent.width - 72px; overflow: elide; text: Weather.place == "" ? @tr("Set the city in Weather") : Weather.place; color: #ffffff; font-family: Theme.body; font-size: 15px; font-weight: 600; }
+        Icon { x: parent.width - 48px; y: 14px; d: Weather.glyph != "" ? Weather.glyph : Icons.sun-f; size: 30px; tint: Weather.glyph == "" || Weather.glyph == Icons.sun-f ? #ffd257 : #ffffff; }
+        Text { x: 18px; y: 42px; text: Weather.temp; color: #ffffff; font-family: Theme.display; font-size: min(72px, parent.height * 0.27); font-weight: 400; }
+        Text { x: 18px; y: parent.height - 58px; width: parent.width - 36px; overflow: elide; text: Weather.desc; color: #ffffff; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+        if Weather.days.length > 0: Text { x: 18px; y: parent.height - 36px; text: "↑ " + Weather.days[0].hi + "°   ↓ " + Weather.days[0].lo + "°"; color: #ffffffd0; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+    }
+    if root.kind == "wxhours": WCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        painted: true; paint: root.night ? @linear-gradient(170deg, #0a1330 0%, #22386f 100%) : @linear-gradient(170deg, #1f6fd6 0%, #7dbbf4 100%);
+        tap => { self.go("weather"); }
+        property <int> n: max(1, floor((self.width - 24px) / 66px));
+        property <length> cw: (self.width - 24px) / self.n;
+        Text { x: 20px; y: 14px; width: parent.width * 0.6; overflow: elide; text: Weather.place == "" ? @tr("Set the city in Weather") : Weather.place; color: #ffffff; font-family: Theme.body; font-size: 15px; font-weight: 600; }
+        Text { x: parent.width - self.width - 20px; y: 10px; text: Weather.temp; color: #ffffff; font-family: Theme.display; font-size: 24px; font-weight: 600; }
+        for h[i] in Weather.hours: Rectangle {
+            visible: i < parent.n;
+            x: 12px + i * parent.cw; y: 52px; width: parent.cw; height: parent.height - 62px;
+            Text { y: 0; width: parent.width; horizontal-alignment: center; text: i == 0 ? @tr("Now") : h.time; color: #ffffffc8; font-family: Theme.body; font-size: 13px; font-weight: 600; }
+            Icon { y: (parent.height - self.height) / 2; d: h.glyph; size: 30px; tint: h.glyph == Icons.sun-f ? #ffd257 : #ffffff; }
+            Text { y: parent.height - self.height; width: parent.width; horizontal-alignment: center; text: h.temp; color: #ffffff; font-family: Theme.body; font-size: 16px; font-weight: 600; }
+        }
+    }
+    if root.kind == "wx": WeatherCard { sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy; }
+    if root.kind == "sun": InfoCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        painted: true; paint: @linear-gradient(165deg, #ff9d5c 0%, #d9537a 55%, #5a3f9c 100%);
+        head: @tr("Sunrise and sunset"); big: Weather.sun != "" ? Weather.sun : "--"; glyph: Icons.sun-f; badge: #ffffff3d;
+        tap => { self.go("weather"); }
+    }
+    if root.kind == "moon": WCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        painted: true; paint: @linear-gradient(170deg, #05070f 0%, #161c33 100%);
+        tap => { self.go("weather"); }
+        property <length> d: min(self.width - 48px, self.height - 74px);
+        // the lit side: half a circle, and an ellipse that takes from it or adds
+        property <float> e: 46 * abs(cos(Wm.moon * 360deg));
+        property <bool> grows: Wm.moon < 0.5;
+        property <bool> thin: Wm.moon < 0.25 || Wm.moon > 0.75;
+        Rectangle { y: 18px; width: parent.d; height: self.width; border-radius: self.width / 2; background: #2a3149; }
+        Path {
+            y: 18px; width: parent.d; height: self.width; viewbox-width: 100; viewbox-height: 100; fill: #f3f0e2;
+            commands: "M50 4 A46 46 0 0 " + (parent.grows ? "1" : "0") + " 50 96 A" + max(0.5, parent.e) + " 46 0 0 " + (parent.grows == parent.thin ? "0" : "1") + " 50 4 Z";
+        }
+        Text { x: 8px; y: parent.height - 40px; width: parent.width - 16px; horizontal-alignment: center; overflow: elide; text: Wm.moon-name; color: #ffffff; font-family: Theme.body; font-size: 14px; font-weight: 600; }
+    }
+    if root.kind == "map": MapCard { sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy; }
+    if root.kind == "radio": WCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        init => { Radio.load(); }
+        Text { x: 20px; y: 16px; text: @tr("Radio"); color: root.red; font-family: Theme.body; font-size: 16px; font-weight: 700; }
+        if Radio.stations.length == 0: Text { x: 20px; y: 46px; width: parent.width - 40px; wrap: word-wrap; text: @tr("No stations yet. Tap to look again"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; }
+        tap => { if (Radio.stations.length == 0) { Radio.load(); } else { self.go("radio"); } }
+        for s[i] in Radio.stations: Rectangle {
+            visible: 46px + (i + 1) * 52px <= root.height && i < 8;
+            x: 12px; y: 46px + i * 52px; width: parent.width - 24px; height: 50px; border-radius: 14px;
+            background: s.playing ? Theme.on-surface.with-alpha(0.12) : transparent;
+            Rectangle {
+                x: 6px; width: 38px; height: 38px; border-radius: 10px; clip: true; background: @linear-gradient(160deg, #ff7a5c 0%, #e0245e 100%);
+                if !s.has-art: Text { text: s.letter; color: #ffffff; font-family: Theme.display; font-size: 18px; font-weight: 700; }
+                if s.has-art: Image { source: s.art; width: 38px; height: 38px; image-fit: cover; }
+            }
+            Text { x: 56px; width: parent.width - 100px; height: parent.height; vertical-alignment: center; overflow: elide; text: s.title; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600; }
+            Icon { x: parent.width - 36px; d: s.playing && Audio.playing ? Icons.pause-f : Icons.play-f; size: 24px; tint: Theme.on-surface; }
+            TouchArea { clicked => { if (s.playing) { Audio.toggle(); } else { Radio.play-station(i); } } }
+        }
+    }
+    if root.kind == "bat": RingCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        frac: Sys.battery / 100; tint: Sys.battery <= 15 && !Sys.charging ? #ff453a : #30d158; glyph: Sys.charging ? Icons.bolt-f : Icons.battery-f;
+        value: Sys.has-battery ? Sys.battery + "%" : "--"; label: Sys.charging ? @tr("Charging") : @tr("Battery");
+        tap => { self.go("settings"); Settings.open-page("battery"); }
+    }
+    if root.kind == "batwide": bw := WCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        tap => { self.go("settings"); Settings.open-page("battery"); }
+        property <color> t: Sys.battery <= 15 && !Sys.charging ? #ff453a : #30d158;
+        Text { x: 20px; y: 14px; text: Sys.has-battery ? Sys.battery + "%" : "--"; color: Theme.on-surface; font-family: Theme.display; font-size: 40px; font-weight: 600; }
+        Icon { x: parent.width - 52px; y: 24px; d: Sys.charging ? Icons.bolt-f : Icons.battery-f; size: 30px; tint: parent.t; }
+        Rectangle {
+            x: 20px; y: 72px; width: parent.width - 40px; height: 22px; border-radius: 11px; background: Theme.on-surface.with-alpha(0.12); clip: true;
+            Rectangle { x: 0; width: parent.width * Sys.battery / 100; border-radius: 11px; background: bw.t; }
+        }
+        Text { x: 20px; y: 106px; width: parent.width - 40px; overflow: elide; text: Sys.charging && Plus.charge-left != "" ? Plus.charge-left : Sys.bat-time; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600; }
+        Text { x: 20px; y: 132px; width: parent.width - 40px; overflow: elide; text: Sys.bat-health; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; }
+        Text { x: 20px; y: 154px; width: parent.width - 40px; overflow: elide; visible: self.y + 20px < root.height; text: Sys.bat-current; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; }
+    }
+    if root.kind == "ram": RingCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        frac: min(1, Sys.mem-used / max(1, Sys.mem-total)); tint: #5e9bff; glyph: Icons.chip-f; value: round(self.frac * 100) + "%"; label: @tr("Memory");
+        tap => { self.go("settings"); }
+    }
+    if root.kind == "disk": RingCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        frac: max(Files.storage-ratio, Sys.disk-frac); tint: #ff9f43; glyph: Icons.folder-f; value: round(self.frac * 100) + "%"; label: @tr("Storage");
+        tap => { self.go("files"); }
+    }
+    // three in one place: a tap turns to the next
+    if root.kind == "stack": RingCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        property <int> page: 0;
+        frac: self.page == 0 ? Sys.battery / 100 : self.page == 1 ? min(1, Sys.mem-used / max(1, Sys.mem-total)) : max(Files.storage-ratio, Sys.disk-frac);
+        tint: self.page == 0 ? #30d158 : self.page == 1 ? #5e9bff : #ff9f43; glyph: self.page == 0 ? Icons.battery-f : self.page == 1 ? Icons.chip-f : Icons.folder-f;
+        value: round(self.frac * 100) + "%"; label: self.page == 0 ? @tr("Battery") : self.page == 1 ? @tr("Memory") : @tr("Storage");
+        tap => { self.page = mod(self.page + 1, 3); }
+        for d in 3: Rectangle { x: parent.width - 14px; y: parent.height / 2 - 13px + d * 10px; width: 5px; height: 5px; border-radius: 3px; background: Theme.on-surface.with-alpha(d == parent.page ? 0.9 : 0.3); }
+    }
+    if root.kind == "speed": InfoCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        head: @tr("Speed"); big: Perf.names[Perf.mode]; glyph: Icons.bolt-f; badge: @linear-gradient(160deg, #ff9f43 0%, #ff5e62 100%);
+        // the next one: three that are worth it
+        tap => { Perf.set-mode(mod(Perf.mode + 1, 3)); }
+    }
+    if root.kind == "controls": WCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        property <int> cols: max(2, floor((self.width - 16px) / 78px));
+        property <int> rows: max(1, floor((self.height - 12px) / 88px));
+        property <length> cw: (self.width - 16px) / self.cols;
+        property <length> rh: (self.height - 16px) / self.rows;
+        for t[i] in Sys.toggles: Rectangle {
+            visible: i < parent.cols * parent.rows;
+            x: 8px + mod(i, parent.cols) * parent.cw; y: 8px + floor(i / parent.cols) * parent.rh; width: parent.cw; height: parent.rh;
+            Rectangle {
+                y: parent.height / 2 - 38px; width: 52px; height: 52px; border-radius: 26px; background: t.on ? Theme.primary : Theme.on-surface.with-alpha(0.13);
+                Icon { d: t.glyph; size: 26px; tint: t.on ? Theme.on-primary : Theme.on-surface; }
+            }
+            Text { x: 2px; y: parent.height / 2 + 18px; width: parent.width - 4px; horizontal-alignment: center; overflow: elide; text: t.label; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; font-weight: 600; }
+            TouchArea { clicked => { Shell.haptic(); Sys.toggle(t.id); } }
+        }
+    }
+    if root.kind == "sliders": WCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        property <length> w: (self.width - 32px - 14px) / 2;
+        Slide { x: 16px; y: 16px; width: parent.w; height: parent.height - 32px; v: Sys.brightness; glyph: Icons.sun-f; to(f) => { Sys.brightness = max(0.02, f); Sys.brightness-changed(Sys.brightness); } }
+        Slide { x: 30px + parent.w; y: 16px; width: parent.w; height: parent.height - 32px; v: Sys.media-volume; glyph: Icons.speaker-f; to(f) => { Sys.media-volume = f; Sys.media-volume-changed(f); } }
+    }
+    if root.kind == "screen": WCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        tap => { self.go("settings"); Settings.open-page("battery"); }
+        Text { x: 20px; y: 16px; text: @tr("Screen time"); color: #bf5af2; font-family: Theme.body; font-size: 16px; font-weight: 700; }
+        Text { x: 20px; y: 48px; width: parent.width - 40px; height: parent.height - 62px; wrap: word-wrap; overflow: elide; vertical-alignment: top; text: Sys.screen-on-time != "" ? Sys.screen-on-time : @tr("Counted from the next charge"); color: Theme.on-surface; font-family: Theme.display; font-size: 19px; font-weight: 600; }
+    }
+    if root.kind == "pc": InfoCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        head: @tr("Computer"); big: Plus.pc-there ? @tr("Connected") : @tr("Tap to connect"); glyph: NoxIcons.desktop;
+        badge: Plus.pc-there ? @linear-gradient(160deg, #4f9bff 0%, #0a5fe0 100%) : @linear-gradient(160deg, #8e8e93 0%, #636366 100%);
+        tap => { if (Plus.pc-there) { self.go("files"); } else { Plus.pick("qlink"); } }
+    }
+    if root.kind == "apps": WCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        init => { Nx.suggest-now(); }
+        property <int> cols: max(1, floor((self.width - 12px) / 88px));
+        property <length> cw: (self.width - 12px) / self.cols;
+        property <int> rows: max(1, floor((self.height - 8px) / 82px));
+        property <length> rh: self.height / self.rows;
+        if Nx.suggest.length == 0: Text { text: @tr("Nothing opened lately"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; }
+        for a[i] in Nx.suggest: AppIcon {
+            visible: i < parent.cols * parent.rows;
+            x: 6px + mod(i, parent.cols) * parent.cw + (parent.cw - self.width) / 2; y: floor(i / parent.cols) * parent.rh + (parent.rh - self.height) / 2;
+            app: a; size: 60px;
+            activated(x, y, s) => { Shell.open-app(a.id, x, y, s); }
+        }
+    }
+    if root.kind == "search": WCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        tap => { Shell.searching = true; }
+        Icon { x: 22px; d: Icons.search; size: 28px; tint: Theme.on-surface; }
+        Text { x: 64px; width: parent.width - 80px; overflow: elide; text: @tr("Search"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 19px; font-weight: 500; }
+    }
+    if root.kind == "lily": WCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        tap => { Plus.pick("qlily"); }
+        Rectangle { x: 18px; width: 44px; height: 44px; border-radius: 22px; background: @radial-gradient(circle, #ffd1f0 0%, #b06bff 45%, #3f6bff 100%); }
+        Text { x: 76px; width: parent.width - 90px; overflow: elide; text: @tr("Ask Lily"); color: Theme.on-surface; font-family: Theme.body; font-size: 19px; font-weight: 600; }
+    }
+    // an Android app's own: its picture, made by the app itself (awidgets.rs)
+    if root.kind == "android": WCard {
+        sw: root.sw; sh: root.sh; width: root.width; height: root.height; gx: root.gx; gy: root.gy;
+        if root.state == 1: Rectangle {
+            border-radius: 28px * Theme.round; clip: true;
+            Image { source: root.picture; width: parent.width; height: parent.height; image-fit: contain; }
+            at := TouchArea { clicked => { Wm.android-tap(root.id, self.mouse-x / self.width, self.mouse-y / self.height); } }
+        }
+        if root.state != 1: Text { width: parent.width - 32px; horizontal-alignment: center; wrap: word-wrap; text: root.state == 0 ? @tr("Getting ready") : @tr("This app has nothing to show yet"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; font-weight: 600; }
+        tap => { Wm.android-tap(root.id, 0.5, 0.5); }
+    }
+}

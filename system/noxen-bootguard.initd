@@ -1,0 +1,23 @@
+#!/sbin/openrc-run
+# Counts the starts that do not end well (see /usr/libexec/noxen/noxen-bootguard)
+
+description="NOXEN OS boot guard"
+
+depend() {
+	need localmount
+	after gtaxl-memory
+	before noxen-shell networkmanager
+}
+
+start() {
+	/usr/libexec/noxen/noxen-bootguard start
+	# good: the same interface has been up for a minute
+	(
+		sleep 20
+		a=$(pidof noxen-shell | tr ' ' '\n' | sort -n | head -n 1)
+		sleep 60
+		b=$(pidof noxen-shell | tr ' ' '\n' | sort -n | head -n 1)
+		[ -n "$a" ] && [ "$a" = "$b" ] && /usr/libexec/noxen/noxen-bootguard good
+	) >/dev/null 2>&1 &
+	return 0
+}

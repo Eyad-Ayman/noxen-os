@@ -3,6 +3,7 @@
 // and fixes (with the user's own AI key), and a Linux terminal.
 import { Theme } from "../../theme.slint";
 import { Icons } from "../../icons.slint";
+import { Plus } from "../../data.slint";
 import "../../../../apps/code/fonts/JetBrainsMono-Regular.ttf";
 import "../../../../apps/code/fonts/JetBrainsMono-Bold.ttf";
 
@@ -133,14 +134,16 @@ global Syn {
 }
 
 component IconBtn inherits Rectangle {
+    transform-scale: ta.pressed ? 0.88 : 1;
+    animate transform-scale { duration: ta.pressed ? 90ms : 300ms; easing: Theme.spring; }
     in property <string> icon;
     in property <color> tint: Theme.on-surface;
     in property <bool> on;
     callback clicked();
     width: 44px; height: 44px; border-radius: 22px;
-    background: root.on ? Theme.secondary-container : ta.pressed ? Theme.container-highest : transparent;
+    background: root.on ? Theme.secondary-container : ta.pressed ? Theme.container-highest : transparent; animate background { duration: ta.pressed ? 0ms : 240ms; easing: ease-out; }
     Ic { d: root.icon; size: 22px; tint: root.on ? Theme.on-secondary-container : root.tint; }
-    ta := TouchArea { clicked => { root.clicked(); } }
+    ta := TouchArea { x: self.pressed ? -root.width * 0.06 : 0px; y: self.pressed ? -root.height * 0.06 : 0px; width: root.width * (self.pressed ? 1.12 : 1); height: root.height * (self.pressed ? 1.12 : 1); clicked => { root.clicked(); } }
 }
 
 component Chip inherits Rectangle {
@@ -148,7 +151,7 @@ component Chip inherits Rectangle {
     in property <bool> solid;
     callback clicked();
     height: 36px; width: ct.preferred-width + 28px; border-radius: 18px;
-    background: root.solid ? (ta.pressed ? Theme.primary.darker(0.1) : Theme.primary) : (ta.pressed ? Theme.container-highest : Theme.container-high);
+    background: root.solid ? (ta.pressed ? Theme.primary.darker(0.1) : Theme.primary) : (ta.pressed ? Theme.container-highest : Theme.container-high); animate background { duration: ta.pressed ? 0ms : 240ms; easing: ease-out; }
     ct := Text { text: root.label; color: root.solid ? Theme.on-primary : Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; }
     ta := TouchArea { clicked => { root.clicked(); } }
 }
@@ -166,6 +169,7 @@ component Field inherits Rectangle {
         text <=> root.text; input-type: root.secret ? InputType.password : InputType.text;
         color: Theme.on-surface; font-family: root.mono ? "JetBrains Mono" : Theme.body; font-size: 15px;
         accepted => { root.accepted(); }
+        changed has-focus => { if (self.has-focus) { Plus.secret = root.secret; } }
     }
 }
 
@@ -297,7 +301,7 @@ component CodeKeys inherits Rectangle {
             x: 8px; spacing: 4px; padding-top: 4px; padding-bottom: 4px;
             for k in ["⇥", "←", "↑", "↓", "→", "{", "}", "(", ")", "[", "]", ";", ":", "=", "\"", "'", "<", ">", "/", "\\", "|", "&", "!", "_", "-", "+", "*", "#", "$", "`", "⤺", "⤻", "//"]: Rectangle {
                 width: max(36px, kt.preferred-width + 18px); border-radius: 10px;
-                background: ka.pressed ? Theme.container-highest : Theme.container-high;
+                background: ka.pressed ? Theme.container-highest : Theme.container-high; animate background { duration: ka.pressed ? 0ms : 240ms; easing: ease-out; }
                 kt := Text { text: k; color: Theme.on-surface; font-family: "JetBrains Mono"; font-size: 16px; }
                 ka := TouchArea { clicked => { CodeG.edit(k); } }
             }
@@ -345,7 +349,7 @@ component Terminal inherits Rectangle {
                 x: 6px; spacing: 4px; padding-top: 6px; padding-bottom: 6px;
                 for k in ["Esc", "Tab", "Ctrl", "↑", "↓", "←", "→", "|", "~", "/", "-", "Paste"]: Rectangle {
                     width: max(40px, kl.preferred-width + 18px); border-radius: 10px;
-                    background: (k == "Ctrl" && CodeG.term-ctrl) ? Theme.primary : kp.pressed ? #3a3f47 : #262a31;
+                    background: (k == "Ctrl" && CodeG.term-ctrl) ? Theme.primary : kp.pressed ? #3a3f47 : #262a31; animate background { duration: kp.pressed ? 0ms : 240ms; easing: ease-out; }
                     kl := Text { text: k; color: (k == "Ctrl" && CodeG.term-ctrl) ? Theme.on-primary : #e6e6e6; font-family: "JetBrains Mono"; font-size: 13px; }
                     kp := TouchArea {
                         clicked => {
@@ -376,6 +380,9 @@ component Sheet inherits Rectangle {
 }
 
 export component CodeApp inherits Rectangle {
+    property <bool> ac-on: CodeG.ask-close >= 0;
+    property <float> ac-t: self.ac-on ? 1 : 0;
+    animate ac-t { duration: root.ac-on ? Theme.pop : Theme.pop-out; easing: root.ac-on ? Theme.decel : Theme.ease; }
     background: Theme.surface;
     init => { CodeG.opened(); }
     property <bool> wide: root.width >= 720px || (root.width > root.height && root.width >= 560px);
@@ -406,7 +413,7 @@ export component CodeApp inherits Rectangle {
                 tn := Text { x: 14px; text: t.name + (t.dirty ? " •" : ""); color: t.on ? Theme.on-secondary-container : Theme.on-surface; font-family: Theme.body; font-size: 13px; font-weight: t.on ? 600 : 400; }
                 TouchArea { clicked => { CodeG.pick-tab(i); } }
                 Rectangle {
-                    x: parent.width - 30px; width: 26px; height: 26px; border-radius: 13px; background: tx.pressed ? Theme.container-highest : transparent;
+                    x: parent.width - 30px; width: 26px; height: 26px; border-radius: 13px; background: tx.pressed ? Theme.container-highest : transparent; animate background { duration: tx.pressed ? 0ms : 240ms; easing: ease-out; }
                     Ic { d: Icons.close; size: 16px; tint: Theme.on-surface-variant; }
                     tx := TouchArea { clicked => { CodeG.close-tab(i); } }
                 }
@@ -442,6 +449,7 @@ export component CodeApp inherits Rectangle {
     property <length> pw: root.wide ? root.side : root.width;
     property <length> py: root.wide ? root.body-y : root.height - root.ph;
     if CodeG.panel == 1: Sheet {
+        property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999;
         x: root.px; y: root.py; width: root.pw; height: root.ph; title: CodeG.root-name;
         closed => { CodeG.panel = 0; }
         HorizontalLayout {
@@ -454,7 +462,7 @@ export component CodeApp inherits Rectangle {
             y: 108px; height: parent.height - 108px;
             viewport-height: CodeG.files.length * 44px + 16px;
             for f[i] in CodeG.files: Rectangle {
-                y: i * 44px; height: 44px; background: fa.pressed ? Theme.container-high : transparent;
+                y: i * 44px; height: 44px; background: fa.pressed ? Theme.container-high : transparent; animate background { duration: fa.pressed ? 0ms : 240ms; easing: ease-out; }
                 Ic { x: 16px + f.depth * 18px; d: f.dir ? Icons.folder : Icons.doc; size: 20px; tint: f.dir ? Theme.primary : Theme.on-surface-variant; }
                 Text { x: 46px + f.depth * 18px; width: parent.width - self.x - 16px; height: parent.height; vertical-alignment: center; text: f.name; overflow: elide; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: f.open ? 600 : 400; }
                 fa := TouchArea { clicked => { if (f.dir) { CodeG.toggle-dir(f.path); } else { CodeG.open-file(f.path); if (!root.wide) { CodeG.panel = 0; } } } }
@@ -462,6 +470,7 @@ export component CodeApp inherits Rectangle {
         }
     }
     if CodeG.panel == 3: Sheet {
+        property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999;
         x: root.px; y: root.py; width: root.pw; height: root.ph; title: @tr("Problems");
         closed => { CodeG.panel = 0; }
         HorizontalLayout { x: 16px; y: 60px; height: 40px; spacing: 8px;
@@ -473,7 +482,7 @@ export component CodeApp inherits Rectangle {
             y: 108px; height: parent.height - 108px;
             viewport-height: CodeG.problems.length * 64px + 16px;
             for p[i] in CodeG.problems: Rectangle {
-                y: i * 64px; height: 64px; background: pa.pressed ? Theme.container-high : transparent;
+                y: i * 64px; height: 64px; background: pa.pressed ? Theme.container-high : transparent; animate background { duration: pa.pressed ? 0ms : 240ms; easing: ease-out; }
                 Rectangle { x: 18px; y: 18px; width: 10px; height: 10px; border-radius: 5px; background: p.error ? #e5484d : #e5a000; }
                 Text { x: 40px; y: 8px; text: @tr("Line ") + (p.line + 1); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; }
                 Text { x: 40px; y: 26px; width: parent.width - 56px; text: p.msg; overflow: elide; color: Theme.on-surface; font-family: "JetBrains Mono"; font-size: 13px; }
@@ -482,6 +491,7 @@ export component CodeApp inherits Rectangle {
         }
     }
     if CodeG.panel == 4: Sheet {
+        property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999;
         x: root.px; y: root.py; width: root.pw; height: root.ph; title: @tr("Assistant");
         closed => { CodeG.panel = 0; }
         if !CodeG.ai-ready: VerticalLayout {
@@ -534,6 +544,7 @@ export component CodeApp inherits Rectangle {
         }
     }
     if CodeG.panel == 5: Sheet {
+        property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999;
         x: root.px; y: root.wide ? root.py : root.height - 200px; width: root.pw; height: root.wide ? root.ph : 200px; title: @tr("Find and replace");
         closed => { CodeG.panel = 0; }
         Field { x: 16px; y: 60px; width: parent.width - 132px; hint: @tr("Find"); mono: true; text <=> CodeG.find-text; accepted => { CodeG.find-next(true); } }
@@ -547,6 +558,7 @@ export component CodeApp inherits Rectangle {
         }
     }
     if CodeG.panel == 6: Sheet {
+        property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999;
         x: root.px; y: root.py; width: root.pw; height: root.ph; title: @tr("Code");
         closed => { CodeG.panel = 0; }
         Flickable {
@@ -576,6 +588,7 @@ export component CodeApp inherits Rectangle {
     }
     // a name to type
     if CodeG.naming > 0: Rectangle {
+        property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999;
         background: #00000080;
         TouchArea { clicked => { CodeG.naming = 0; } }
         Rectangle {
@@ -590,7 +603,7 @@ export component CodeApp inherits Rectangle {
         }
     }
     // closing a file with changes
-    if CodeG.ask-close >= 0: Rectangle {
+    if root.ac-t > 0.002: Rectangle { opacity: root.ac-t;
         background: #00000080;
         TouchArea { clicked => { CodeG.ask-close = -1; } }
         Rectangle {
@@ -617,7 +630,9 @@ export component CodeApp inherits Rectangle {
     }
 
     if CodeG.toast != "": Rectangle {
+        property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999;
         y: root.height - 140px; height: tt.preferred-height + 22px; x: (root.width - self.width) / 2; width: min(root.width - 40px, tt.preferred-width + 32px); border-radius: 14px; background: Theme.inverse-surface;
         tt := Text { x: 16px; width: parent.width - 32px; text: CodeG.toast; color: Theme.inverse-on-surface; font-family: Theme.body; font-size: 14px; wrap: word-wrap; }
     }
+    if !root.ac-on && root.ac-t > 0.002: TouchArea { }
 }

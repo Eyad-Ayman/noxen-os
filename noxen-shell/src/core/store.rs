@@ -150,7 +150,7 @@ pub struct StyleCfg {
 
 impl Default for StyleCfg {
     fn default() -> Self {
-        StyleCfg { theme_mode: 0, wallpaper: 0, palette: 0, scheme: 0, icon_shape: 1, icon_pack: 1 }
+        StyleCfg { theme_mode: 0, wallpaper: crate::style::FLOW, palette: 0, scheme: 0, icon_shape: 1, icon_pack: 1 }
     }
 }
 
@@ -220,6 +220,12 @@ pub fn same_number(a: &str, b: &str) -> bool {
     !x.is_empty() && x == y
 }
 
+/// What a reset of the look and the settings leaves alone: the screen lock,
+/// what hides or locks something, and that the first setup was done
+fn stays(k: &str) -> bool {
+    ["lock_", "applock", "app_lock", "nx_usblock", "kids", "hidden", "face_", "nx_face", "setup", "lang", "tz"].iter().any(|p| k.starts_with(p))
+}
+
 pub struct Store {
     path: Option<PathBuf>,
     pub data: Data,
@@ -237,7 +243,21 @@ impl Store {
     pub fn open(dir: PathBuf) -> Self {
         let path = dir.join("data.json");
         let mut data: Data = match fs::read_to_string(&path) {
-            Ok(s) => serde_json::from_str(&s).unwrap_or_default(),
+            Ok(s) => match serde_json::from_str(&s) {
+                Ok(d) => {
+                    // the last one that could be read, kept beside it
+                    let bak = path.with_extension("json.bak");
+                    if fs::read_to_string(&bak).ok().as_deref() != Some(s.as_str()) {
+                        let _ = fs::write(&bak, &s);
+                    }
+                    d
+                }
+                Err(_) => {
+                    // damaged: put aside, not thrown away
+                    let _ = fs::copy(&path, path.with_extension("json.damaged"));
+                    fs::read_to_string(path.with_extension("json.bak")).ok().and_then(|b| serde_json::from_str(&b).ok()).unwrap_or_default()
+                }
+            },
             Err(_) => Data::first_start(),
         };
         if data.cities.iter().map(String::as_str).eq(OLD_CITIES.iter().copied()) {
@@ -245,6 +265,11 @@ impl Store {
         }
         if data.dock.iter().map(String::as_str).eq(OLD_DOCK.iter().copied()) {
             data.dock = default_dock();
+        }
+        // asked for in NOXEN Recovery. What was there is kept beside it
+        if std::env::var_os("NOXEN_RESET_LOOK").is_some() {
+            let _ = fs::copy(&path, path.with_extension("json.before-reset"));
+            data.prefs.retain(|k, _| stays(k));
         }
         let mut st = Store { path: Some(path), data };
         st.ensure_ids();
@@ -576,6 +601,16 @@ mod tests {
     }
 
     #[test]
+    fn a_reset_never_opens_a_lock() {
+        for k in ["lock_hash", "lock_type", "lock_len", "applock", "app_locked", "nx_usblock", "kids_on", "kids_apps", "hidden_apps", "setup_done", "lang"] {
+            assert!(stays(k), "{k}");
+        }
+        for k in ["nx_icons", "wallpaper", "nx_widgets", "media_volume"] {
+            assert!(!stays(k), "{k}");
+        }
+    }
+
+    #[test]
     fn thread_read_unread() {
         let mut s = Store::memory(Data::default());
         s.add_message(sms("+391", "a", 1, false));
@@ -717,6 +752,20 @@ mod tests {
         assert_eq!(v, ["d", "b", "c", "a"]);
         move_item(&mut v, 9, 0);
         assert_eq!(v.len(), 4);
+    }
+
+    #[test]
+    fn a_damaged_file_goes_back_to_the_last_good_one() {
+        let dir = std::env::temp_dir().join(format!("noxen-bak-{}", std::process::id()));
+        let mut s = Store::open(dir.clone());
+        s.upsert_note(-1, "Kept", "x", 5);
+        s.save();
+        let _ = Store::open(dir.clone());
+        std::fs::write(dir.join("data.json"), "{ half a fi").unwrap();
+        let r = Store::open(dir.clone());
+        assert_eq!(r.data.notes[0].title, "Kept");
+        assert!(dir.join("data.json.damaged").exists());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

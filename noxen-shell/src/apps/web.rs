@@ -189,7 +189,7 @@ let y = 2;</pre>
         assert_eq!(p.title, "NOXEN News");
         assert_eq!(p.blocks[0], Block::Heading("Titolo".into(), 1));
         assert_eq!(p.blocks[1], Block::Para("Primo paragrafo con un link dentro.".into()));
-        assert_eq!(p.blocks[2], Block::Link("un link".into(), "https://eyad-ayman.github.io/noxen-os/art/2".into()));
+        assert_eq!(p.blocks[2], Block::Link("un link".into(), "https://eyad-ayman.github.io/art/2".into()));
         assert_eq!(p.blocks[3], Block::Link("Solo link".into(), "https://esempio.it/x".into()));
         assert_eq!(p.blocks[4], Block::Item("Voce uno".into()));
         assert_eq!(p.blocks[5], Block::Quote("Citazione".into()));

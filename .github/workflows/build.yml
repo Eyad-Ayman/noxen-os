@@ -30,6 +30,7 @@ jobs:
         run: |
           mkdir -p prebuilt
           sh devices/samsung-gtaxllte/build-shell.sh prebuilt/noxen-shell-aarch64
+          NOXEN_BUILD_NUMBER=${{ github.run_number }} bash tools/share/number.sh "${{ startsWith(github.ref, 'refs/tags/') && 'official' || 'test' }}" > prebuilt/build
       - name: postmarketOS image with NOXEN OS
         env:
           NOXEN_OUT: ${{ github.workspace }}/out
@@ -37,6 +38,8 @@ jobs:
           # first-boot password of "user"; change it on the tablet with passwd
           PMOS_PASSWORD: "147147"
         run: devices/samsung-gtaxllte/build.sh
+      - name: One install ZIP with today's date
+        run: ./build.sh --share --system out
       - name: Logs if it failed
         if: failure()
         run: tail -n 300 ~/.local/var/pmbootstrap/log.txt || true
@@ -48,7 +51,7 @@ jobs:
           TAG=v$V
           [ "${GITHUB_REF_TYPE}" = tag ] && TAG=${GITHUB_REF_NAME}
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "NOXEN OS $V" --notes "NOXEN OS $V for the Galaxy Tab A 10.1 LTE (SM-T585)."
-          gh release upload "$TAG" --clobber out/boot.img out/samsung-gtaxllte.img.zst out/SHA256SUMS out/ota/*
+          gh release upload "$TAG" --clobber out/boot.img out/samsung-gtaxllte.img.zst out/NOXEN-OS-*.zip out/NOXEN-OS-*.zip.sha256 out/SHA256SUMS out/ota/*
       - name: Publish the website and the OTA
         env:
           GH_TOKEN: ${{ github.token }}

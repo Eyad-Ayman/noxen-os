@@ -1,27 +1,30 @@
 import { Theme } from "theme.slint";
 import { Calc } from "data.slint";
-import { StatusBar, AppGear } from "components.slint";
+import { StatusBar, AppGear, PillButton } from "components.slint";
 
-// Tasto: pillola che diventa squadrata alla pressione
+// A round key
 component CKey inherits Rectangle {
+    transform-scale: ta.pressed ? 0.92 : 1;
+    animate transform-scale { duration: ta.pressed ? 90ms : 300ms; easing: Theme.spring; }
     in property <string> label;
+    // what it types, when that is not what it shows
+    in property <string> send: root.label;
+    in property <bool> small: false;
     in property <int> kind; // 0 numero, 1 operatore, 2 funzione, 3 uguale
-    border-radius: ta.pressed ? 20px : min(self.width, self.height) / 2;
-    background: root.kind == 3 ? Theme.primary
-        : root.kind == 1 ? Theme.secondary-container
-        : root.kind == 2 ? Theme.tertiary-container
-        : (ta.pressed ? Theme.container-highest : Theme.container-high);
-    animate border-radius { duration: 300ms; easing: spring(0.35); }
+    border-radius: min(self.width, self.height) / 2;
+    property <color> face: root.kind == 1 || root.kind == 3 ? #ff9f0a
+        : root.kind == 2 && !root.small ? (Theme.dark ? #a5a5a5 : #d4d4d8)
+        : root.kind == 2 ? (Theme.dark ? #212123 : #e4e4e9)
+        : (Theme.dark ? #333335 : #ffffff);
+    background: root.face;
+    opacity: ta.pressed ? 0.55 : 1; animate opacity { duration: ta.pressed ? 60ms : 260ms; easing: ease-out; }
     Text {
         text: root.label;
-        color: root.kind == 3 ? Theme.on-primary
-            : root.kind == 1 ? Theme.on-secondary-container
-            : root.kind == 2 ? Theme.on-tertiary-container
-            : Theme.on-surface;
+        color: root.kind == 1 || root.kind == 3 ? #ffffff : root.kind == 2 && !root.small ? #000000 : Theme.on-surface;
         font-family: Theme.display; font-weight: 500;
-        font-size: min(root.kind == 0 ? 30px : 28px, root.height * 0.6);
+        font-size: root.small ? min(20px, root.width * 0.34) : min(root.kind == 0 ? 30px : 28px, root.height * 0.6);
     }
-    ta := TouchArea { clicked => { Calc.key(root.label); } }
+    ta := TouchArea { x: self.pressed ? -root.width * 0.06 : 0px; y: self.pressed ? -root.height * 0.06 : 0px; width: root.width * (self.pressed ? 1.12 : 1); height: root.height * (self.pressed ? 1.12 : 1); clicked => { Calc.key(root.send); } }
 }
 
 export component CalculatorApp inherits Rectangle {
@@ -33,9 +36,11 @@ export component CalculatorApp inherits Rectangle {
     property <length> keys-x: root.land ? 16px + root.disp-w + 16px : 16px;
     property <length> keys-w: root.land ? root.width - root.keys-x - 16px : root.width - 32px;
     // keys never bigger than a thumb wants on a tablet; the block centred
-    property <length> key-w: min(108px, (root.keys-w - 3 * root.gap) / 4);
-    property <length> key-h: min(84px, root.land ? (root.height - 44px - 16px - 4 * root.gap) / 5 : min(root.key-w * 0.86, (root.height - 230px) / 5));
-    property <length> keys-x0: root.keys-x + (root.keys-w - 4 * root.key-w - 3 * root.gap) / 2;
+    // scientific: three more columns on the left
+    property <int> cols: Calc.sci ? 7 : 4;
+    property <length> key-w: min(108px, (root.keys-w - (root.cols - 1) * root.gap) / root.cols);
+    property <length> key-h: min(84px, root.land ? (root.height - 44px - 16px - 4 * root.gap) / 5 : min(root.key-w * (Calc.sci ? 1.1 : 0.86), (root.height - 230px) / 5));
+    property <length> keys-x0: root.keys-x + (root.keys-w - root.cols * root.key-w - (root.cols - 1) * root.gap) / 2;
     property <length> pad-top: root.land ? 44px + max(0px, (root.height - 60px - 5 * root.key-h - 4 * root.gap) / 2) : root.height - 5 * root.key-h - 4 * root.gap - 24px;
 
     StatusBar { y: 0; width: parent.width; }
@@ -43,8 +48,10 @@ export component CalculatorApp inherits Rectangle {
     // Display: espressione grande, anteprima del risultato sotto
     Rectangle {
         x: 16px; y: 44px; width: root.disp-w; height: root.land ? root.height - 44px - 16px : root.pad-top - 60px;
-        border-radius: 28px; background: Theme.container;
+        background: transparent;
         AppGear { x: parent.width - 52px; y: 8px; app: "calculator"; }
+        PillButton { x: 12px; y: 10px; label: "f(x)"; active: Calc.sci; clicked => { Calc.sci = !Calc.sci; } }
+        if Calc.sci: Text { x: 96px; y: 10px; height: 40px; vertical-alignment: center; text: Calc.rad ? @tr("Radians") : @tr("Degrees"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; }
         Text {
             x: 20px; y: parent.height - 112px; width: parent.width - 40px; height: 64px;
             text: Calc.expr != "" ? Calc.expr : "0";
@@ -62,13 +69,27 @@ export component CalculatorApp inherits Rectangle {
     }
 
     for k[i] in [
+        "deg", "(", ")",
+        "sin", "cos", "tan",
+        "ln", "log", "exp",
+        "√", "x²", "^",
+        "π", "e", "x!",
+    ]: CKey {
+        visible: Calc.sci;
+        x: root.keys-x0 + mod(i, 3) * (root.key-w + root.gap);
+        y: root.pad-top + floor(i / 3) * (root.key-h + root.gap);
+        width: root.key-w; height: root.key-h;
+        label: k == "deg" ? (Calc.rad ? "rad" : "deg") : k == "^" ? "x^y" : k;
+        send: k; kind: 2; small: true;
+    }
+    for k[i] in [
         {l: "AC", t: 2}, {l: "⌫", t: 2}, {l: "%", t: 2}, {l: "÷", t: 1},
         {l: "7", t: 0}, {l: "8", t: 0}, {l: "9", t: 0}, {l: "×", t: 1},
         {l: "4", t: 0}, {l: "5", t: 0}, {l: "6", t: 0}, {l: "−", t: 1},
         {l: "1", t: 0}, {l: "2", t: 0}, {l: "3", t: 0}, {l: "+", t: 1},
         {l: "±", t: 0}, {l: "0", t: 0}, {l: ".", t: 0}, {l: "=", t: 3}
     ]: CKey {
-        x: root.keys-x0 + mod(i, 4) * (root.key-w + root.gap);
+        x: root.keys-x0 + (mod(i, 4) + root.cols - 4) * (root.key-w + root.gap);
         y: root.pad-top + floor(i / 4) * (root.key-h + root.gap);
         width: root.key-w; height: root.key-h;
         label: k.l; kind: k.t;

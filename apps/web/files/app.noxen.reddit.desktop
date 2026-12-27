@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Reddit
+Comment=Communities
+Exec=/usr/bin/noxen-app reddit
+Icon=/usr/share/noxen/apps/reddit.png
+StartupWMClass=app.noxen.reddit
+Categories=Network;
+Terminal=false

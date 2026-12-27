@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Messenger
+Comment=Chat with Facebook friends
+Exec=/usr/bin/noxen-app messenger
+Icon=/usr/share/noxen/apps/messenger.png
+StartupWMClass=app.noxen.messenger
+Categories=Network;
+Terminal=false

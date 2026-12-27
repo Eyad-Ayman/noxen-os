@@ -1,6 +1,6 @@
 #!/sbin/openrc-run
 # Se la shell non resta su, scrive sullo schermo cosa e' andato storto
-# (sul Lumia l'USB non c'e' ancora: lo schermo e' l'unico modo di vederlo).
+# (the screen may be the only way to see it).
 
 description="NOXEN OS boot check"
 

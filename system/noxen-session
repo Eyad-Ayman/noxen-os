@@ -7,15 +7,8 @@ export XDG_RUNTIME_DIR="/run/user/$(id -u)"
 mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null
 chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null
 # A D-Bus session bus for everything the shell starts: without one
-# "waydroid session start" stops at once ("Unable to autolaunch a
-# dbus-daemon without a $DISPLAY", 01/12: Android apps never installed)
-# and Firefox logs the same. One per boot, reused by shell restarts
-# Waydroid's container always bind-mounts $XDG_RUNTIME_DIR/pulse/native;
-# with no sound server the mount fails and Android never starts ("Failed to
-# mount /run/user/0/pulse/native", lxc-start on the phone 01/12). An empty
-# file is enough for the container to start (no Android sound yet)
-mkdir -p "$XDG_RUNTIME_DIR/pulse" 2>/dev/null
-[ -e "$XDG_RUNTIME_DIR/pulse/native" ] || : > "$XDG_RUNTIME_DIR/pulse/native" 2>/dev/null
+# Android apps (their window is a GTK application) do not start and Firefox
+# logs errors. One per boot, reused by shell restarts
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 # No accessibility bus: GTK apps started it (at-spi, three processes and a
 # second D-Bus) for nothing on a phone with no screen reader
@@ -50,17 +43,15 @@ for v in 3.0 4.0; do
 	fi
 done
 
-# The GPU-to-MDP path below is the Lumia's (msm8226/msm8926 on simpledrm).
-# Other phones' kernels drive the panel themselves (a DSI connector on the
-# DRM card): plain KMS, on the GPU when there is one, the CPU otherwise or
-# after two crashes in a row
-if [ -z "$SLINT_BACKEND" ] && ! grep -qaE 'qcom,msm8(2|9)26' /proc/device-tree/compatible 2>/dev/null; then
+# On the GPU, or on the CPU after two crashes in a row
+if [ -z "$SLINT_BACKEND" ]; then
 	F="$XDG_RUNTIME_DIR/gpu-ui-fails"; T="$XDG_RUNTIME_DIR/gpu-ui-started"
 	now=$(cut -d. -f1 /proc/uptime)
 	last=$(cat "$T" 2>/dev/null || echo 0)
 	n=$(cat "$F" 2>/dev/null || echo 0)
 	# a start the shell asked for (display size, apps update) is no crash
-	if [ -e "$XDG_RUNTIME_DIR/gpu-ui-planned" ]; then rm -f "$XDG_RUNTIME_DIR/gpu-ui-planned"; n=0
+	# (NOXEN_PLANNED: the device's shell.env counts for itself)
+	if [ -e "$XDG_RUNTIME_DIR/gpu-ui-planned" ]; then rm -f "$XDG_RUNTIME_DIR/gpu-ui-planned"; n=0; NOXEN_PLANNED=1
 	elif [ -e "$T" ] && [ $((now - last)) -lt 120 ]; then n=$((n + 1)); else n=0; fi
 	echo "$n" > "$F"; echo "$now" > "$T"
 	if [ ! -e /var/lib/noxen/gpu-ui-off ] && [ -e /dev/dri/renderD128 ] && [ "$n" -lt 2 ]; then
@@ -70,51 +61,16 @@ if [ -z "$SLINT_BACKEND" ] && ! grep -qaE 'qcom,msm8(2|9)26' /proc/device-tree/c
 	fi
 fi
 
-if [ -z "$SLINT_BACKEND" ]; then
-	if [ ! -e /var/lib/noxen/gpu-ui-off ] && [ -e /dev/dri/renderD128 ]; then
-		# GPU (Adreno 305B) straight to the display pipe, see mdpdisplay.rs
-		# Skia when the binary has it (lower CPU per frame), FemtoVG otherwise.
-		# /var/lib/noxen/renderer can force one: "femtovg" or "skia"
-		# Starts in a row that ended in a crash: a shell that ran more than two
-		# minutes counts as fine (a restart, not a crash). 1st try Skia, then
-		# FemtoVG, only then the CPU. 0.4.86 dropped to the CPU after any
-		# second start and stayed at 15 fps until a reboot
-		F="$XDG_RUNTIME_DIR/gpu-ui-fails"; T="$XDG_RUNTIME_DIR/gpu-ui-started"
-		now=$(cut -d. -f1 /proc/uptime)
-		last=$(cat "$T" 2>/dev/null || echo 0)
-		n=$(cat "$F" 2>/dev/null || echo 0)
-		# a start the shell asked for (display size, apps update) is no crash
-		if [ -e "$XDG_RUNTIME_DIR/gpu-ui-planned" ]; then rm -f "$XDG_RUNTIME_DIR/gpu-ui-planned"; n=0
-		elif [ -e "$T" ] && [ $((now - last)) -lt 120 ]; then n=$((n + 1)); else n=0; fi
-		echo "$n" > "$F"; echo "$now" > "$T"
-		R=$(cat /var/lib/noxen/renderer 2>/dev/null)
-		if [ "$n" -ge 2 ]; then
-			export NOXEN_FORCE_SW=1
-			export SLINT_BACKEND=linuxkms-femtovg-mdp
-		elif [ "$n" -ge 1 ] || [ "$R" = femtovg ] || ! grep -qa skia-mdp /usr/bin/noxen-shell 2>/dev/null; then
-			export SLINT_BACKEND=linuxkms-femtovg-mdp
-		else
-			export SLINT_BACKEND=linuxkms-skia-mdp
-		fi
-	else
-		export SLINT_BACKEND=linuxkms-software
-	fi
-fi
-
 # Nessun seatd/logind sul telefono: la shell apre schermo e input da sola
 # (permessi dati da noxen-shell start_pre). Senza questo libseat fallisce con ENOSYS.
 export LIBSEAT_BACKEND="${LIBSEAT_BACKEND:-noop}"
 
-# 360 logical points across, as designed: 720x1280 at 2x (Lumia), 1080
-# wide at 3x (LG G8X). Taken from the panel's mode when the kernel drives it
+# 360 logical points across, as designed: taken from the panel's mode when the kernel drives it
 if [ -z "$SLINT_SCALE_FACTOR" ]; then
 	w=$(cat /sys/class/drm/card*-DSI-*/modes 2>/dev/null | head -n 1 | cut -dx -f1)
 	[ "${w:-0}" -ge 720 ] 2>/dev/null && SLINT_SCALE_FACTOR=$(awk "BEGIN { print $w / 360 }")
 fi
 export SLINT_SCALE_FACTOR="${SLINT_SCALE_FACTOR:-2}"
-
-# App Android preinstallate, appena Waydroid è pronto
-/usr/libexec/noxen/noxen-preinstall >/dev/null 2>&1 &
 
 # Settings for measurements (env lines), read only if present
 [ -r /var/lib/noxen/shell.env ] && . /var/lib/noxen/shell.env
@@ -126,8 +82,35 @@ export SLINT_SCALE_FACTOR="${SLINT_SCALE_FACTOR:-2}"
 BIN=/usr/bin/noxen-shell
 if [ -n "$NOXEN_SHELL_BIN" ] && [ -x "$NOXEN_SHELL_BIN" ] && [ ! -e "$XDG_RUNTIME_DIR/test-shell-tried" ]; then
 	touch "$XDG_RUNTIME_DIR/test-shell-tried"
-	unset NOXEN_FORCE_SW
-	case "$SLINT_BACKEND" in *femtovg-mdp*) grep -qa skia-mdp "$NOXEN_SHELL_BIN" && export SLINT_BACKEND=linuxkms-skia-mdp ;; esac
 	BIN=$NOXEN_SHELL_BIN
+fi
+# The interface from before the last update is kept (noxen-helper update).
+# The new one ended four times in a row, each within two minutes, Safe mode
+# and the CPU tried on the way: the old one comes back until the next boot
+# or the next update
+OLD=/var/lib/noxen/shell-before
+if [ "${n:-0}" -ge 4 ] && [ -x "$OLD" ] && [ "$BIN" = /usr/bin/noxen-shell ] && ! cmp -s "$OLD" "$BIN"; then
+	touch "$XDG_RUNTIME_DIR/noxen-went-back"
+	echo "noxen-session: the new interface does not stay up, back to the one before"
+	BIN=$OLD
+	# it ran on the graphics chip before: from the top again for it
+	if [ -e /dev/dri/renderD128 ] && [ "$SLINT_BACKEND" = linuxkms-software ]; then
+		case "$n" in
+		4) unset NOXEN_FALLBACK
+			export SLINT_BACKEND=linuxkms-femtovg
+			grep -qs "DRIVER=panfrost" /sys/class/drm/renderD*/device/uevent && export SLINT_BACKEND=linuxkms-skia-opengl ;;
+		5) export SLINT_BACKEND=linuxkms-femtovg ;;
+		esac
+	fi
+fi
+# Asked for in NOXEN Recovery, or by the boot guard after starts that failed
+if [ -e /run/noxen-orders/old-interface ] && [ -x "$OLD" ] && [ "$BIN" = /usr/bin/noxen-shell ] && ! cmp -s "$OLD" "$BIN"; then
+	touch "$XDG_RUNTIME_DIR/noxen-went-back"
+	BIN=$OLD
+fi
+[ -e /run/noxen-orders/safe-start ] && export NOXEN_SAFE=1 NOXEN_WARM=0
+if [ -e /run/noxen-orders/reset-look ] && [ ! -e "$XDG_RUNTIME_DIR/noxen-look-reset" ]; then
+	touch "$XDG_RUNTIME_DIR/noxen-look-reset"
+	export NOXEN_RESET_LOOK=1
 fi
 exec "$BIN"

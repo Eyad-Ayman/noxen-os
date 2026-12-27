@@ -7,7 +7,7 @@
 #   {"stop":1} {"new_tab": text} {"select": i} {"close": i} {"lite": bool}
 # Engine -> shell: {"state": {...}} after every change.
 # Lite (default): ads and trackers blocked, no autoplay, the light search
-# page. The Lumia 735 has 738 MB of RAM and a 1.2 GHz CPU.
+# page. The tablet has 2 GB of RAM.
 import base64
 import html
 import json
@@ -25,15 +25,73 @@ os.environ.setdefault("NO_AT_BRIDGE", "1")
 # the shell's keyboard is the input method (text-input-v3): it opens by itself
 # on a text field of the page
 os.environ.setdefault("GTK_IM_MODULE", "wayland")
+# a short list of fonts: the system's rules made each search go through 273
+# names, a third of the time a heavy page took to open (26/12)
+if os.path.exists("/usr/share/fontconfig/noxen-web.conf"):
+    os.environ.setdefault("FONTCONFIG_FILE", "/usr/share/fontconfig/noxen-web.conf")
 DATA_HOME = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
 GPU_FILE = os.path.join(DATA_HOME, "noxen-web", "gpu")
 # set while a GPU start has not shown a page yet: still there at the next
 # start means the GPU run died, and the browser goes back to the CPU
 GPU_TRYING = os.path.join(DATA_HOME, "noxen-web", "gpu-trying")
-# The GPU path is on by default since 0.6.26: tried on the Lumia 735 with
-# 128 to 192 MB of graphics memory, scrolling was smoother than on the CPU.
+# The GPU path is on by default since 0.6.26: scrolling was smoother than on the CPU.
 # A GPU start that never shows a page goes back to the CPU by itself
 GPU_DEFAULT = True
+
+
+def wanted(name):
+    # a switch of Settings, off without its file
+    try:
+        with open(os.path.join(DATA_HOME, "noxen-web", name)) as f:
+            return f.read().strip() == "1"
+    except OSError:
+        return False
+
+
+# plain colours in place of an inverting filter: nothing to draw twice
+DARK_CSS = """
+html, body { background: #101114 !important; }
+*:not(img):not(video):not(canvas):not(svg):not(svg *):not(picture):not(iframe) {
+  background-color: transparent !important; color: #dcdde2 !important; border-color: #3a3c44 !important; }
+a, a * { color: #9db4ff !important; }
+input, textarea, select, button { background-color: #24262c !important; }
+"""
+
+# the text of the page alone. The longest run of paragraphs is the article;
+# the words are put in as text, so nothing of the page can run in it
+READER_JS = """
+(function () {
+  var best = null, most = 0;
+  document.querySelectorAll('article, main, section, div').forEach(function (e) {
+    var n = 0;
+    for (var p of e.children) if (/^(P|H2|H3|BLOCKQUOTE|UL|OL)$/.test(p.tagName)) n += p.innerText.length;
+    if (n > most) { most = n; best = e; }
+  });
+  if (!best || most < 400) return 'no';
+  var parts = [], title = document.title;
+  best.querySelectorAll('p, h2, h3, blockquote, li').forEach(function (p) {
+    var t = p.innerText.trim();
+    if (t) parts.push([p.tagName, t]);
+  });
+  var rtl = /[\\u0600-\\u06FF]/.test(parts.slice(0, 5).join(' '));
+  document.head.innerHTML = '';
+  document.body.innerHTML = '';
+  document.body.removeAttribute('class');
+  document.documentElement.removeAttribute('class');
+  document.body.style.cssText = 'margin:0 auto;max-width:720px;padding:32px 24px;background:#f6f1e7;color:#24211c;font:20px/1.9 "Noto Naskh Arabic","Noto Serif",serif;text-align:start';
+  document.body.dir = rtl ? 'rtl' : 'ltr';
+  var h = document.createElement('h1');
+  h.textContent = title; h.style.lineHeight = '1.4';
+  document.body.appendChild(h);
+  parts.forEach(function (x) {
+    var e = document.createElement(x[0] === 'LI' ? 'p' : x[0]);
+    e.textContent = (x[0] === 'LI' ? '\\u2022 ' : '') + x[1];
+    document.body.appendChild(e);
+  });
+  window.scrollTo(0, 0);
+  return 'yes';
+})()
+"""
 
 
 def gpu_tries():
@@ -47,7 +105,7 @@ def gpu_tries():
 
 def gpu_wanted():
     # the shell must show GPU buffers as textures (NOXEN_WL_GPU=1, set by
-    # the shell) and the GPU must be up (render node from noxen-gpu)
+    # the shell) and the GPU must be up (the render node)
     if os.environ.get("NOXEN_WL_GPU") != "1" or not os.path.exists("/dev/dri/renderD128"):
         return False
     try:
@@ -55,8 +113,8 @@ def gpu_wanted():
             tries = int(f.read().strip() or "1")
     except (OSError, ValueError):
         tries = 0
-    if tries >= 2:
-        # two GPU starts in a row never showed a page: this one start on the
+    if tries >= 3:
+        # three GPU starts in a row never stood for 3 seconds: this one start on the
         # CPU, the next tries the GPU again. The switch is left alone: quick
         # closes while a page loaded turned it off for good, and every page
         # scrolled slowly from then on (14/12)
@@ -74,17 +132,37 @@ def gpu_wanted():
         return GPU_DEFAULT
 
 
+def forget_old_gpu_off():
+    # up to 1.0.0 two quick closes wrote "0" into the switch and the browser
+    # drew on the processor from then on. No telling that "0" from one chosen
+    # in Settings, so it is dropped once; a choice made after this one stays
+    done = os.path.join(DATA_HOME, "noxen-web", "gpu-off-forgotten")
+    if os.path.exists(done):
+        return
+    try:
+        os.makedirs(os.path.dirname(done), exist_ok=True)
+        with open(done, "w"):
+            pass
+        os.unlink(GPU_FILE)
+    except OSError:
+        pass
+
+
+forget_old_gpu_off()
 GPU = gpu_wanted()
 if GPU:
     # GTK draws with GL and hands the page over as GPU buffers (dmabuf) the
     # shell shows without a copy: no software renderer forced on us, no
-    # Vulkan (the Adreno 305 has none)
+    # Vulkan
     os.environ.pop("GSK_RENDERER", None)
     os.environ["GDK_DISABLE"] = "vulkan"
-    # page tiles painted on the CPU threads (as on the CPU path, known to
-    # work on this GPU), composited and scrolled on the GPU: scrolling moves
-    # textures instead of copying the page
-    os.environ.setdefault("WEBKIT_SKIA_ENABLE_CPU_RENDERING", "1")
+    # page tiles painted by the GPU as well, as the web apps do: Reddit scrolled
+    # at 27 frames a second instead of 16 (25/12)
+    os.environ.setdefault("WEBKIT_SKIA_ENABLE_CPU_RENDERING", os.environ.get("NOXEN_WEB_CPU", "0"))
+    # plain pictures, not compressed ones: only those can go on the screen by
+    # themselves, past the shell (scrolling 39 -> 59 frames a second, 26/12)
+    if os.environ.get("NOXEN_OFFLOAD", "1") != "0":
+        os.environ.setdefault("WEBKIT_DMABUF_RENDERER_BUFFER_FORMAT", "XR24:0")
     try:
         os.makedirs(os.path.dirname(GPU_TRYING), exist_ok=True)
         with open(GPU_TRYING, "w") as f:
@@ -146,6 +224,10 @@ def yt_hw_decoder():
     """A hardware H.264 decoder GStreamer can use (V4L2 memory-to-memory,
     such as the Exynos MFC) that this user may open"""
     import glob
+    # there, but turned off for the players (NOXEN OS on the Tab A: it stalls):
+    # 1080p was asked for and the processor could not keep up with it
+    if "v4l2h264dec:NONE" in os.environ.get("GST_PLUGIN_FEATURE_RANK", "").replace(" ", ""):
+        return False
     for d in glob.glob("/sys/class/video4linux/video*"):
         try:
             name = open(d + "/name").read().strip().lower()
@@ -334,6 +416,53 @@ YTDL = {"ydl": None, "fail": False}
 YTDL_LOCK = threading.Lock()
 # links already found: a video opened again plays at once (they last ~6 h)
 YT_GOT = {}
+# yt-dlp's address of the 360p file, found on the way to the better picture:
+# vid -> (address, when). And the videos it found nothing better for
+YT_18 = {}
+YT_ONLY_LOW = {}
+
+
+def yt_better(url):
+    """The address of a real picture (HLS, up to 1080p), not the 360p file"""
+    return (url or "").startswith("data:application/vnd.apple.mpegurl") or "m3u8" in (url or "")
+
+
+def yt_kept(vid, better=False):
+    """A link found before and still good, or None. better: only a good one,
+    or whatever there is once yt-dlp has said there is no better"""
+    got = YT_GOT.get(vid)
+    if not got or time.time() - got[2] >= 4 * 3600:
+        return None
+    if better and not yt_better(got[1]) and time.time() - YT_ONLY_LOW.get(vid, 0) >= 4 * 3600:
+        return None
+    return got[0], got[1]
+
+
+# the page plays the 360p file: the better picture gets ready beside it,
+# unseen, jumps to the same second and takes its place. If it fails the
+# first one simply plays on
+YT_SWAP_JS = r"""(function(src,type){var a=document.querySelector('video');if(!a||a.noxenBetter)return;a.noxenBetter=1;
+function L(t){try{window.webkit.messageHandlers.noxen.postMessage(JSON.stringify({vlog:'better picture: '+t}))}catch(e){}}
+var b=document.createElement('video');b.muted=true;b.playsInline=true;b.preload='auto';b.style.cssText='position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+var s=document.createElement('source');s.src=src;s.type=type;b.appendChild(s);var over=false;
+function stop(w){if(over)return;over=true;L(w);b.removeAttribute('src');s.remove();b.load();b.remove()}
+s.addEventListener('error',function(){stop('refused')});b.addEventListener('error',function(){stop('error '+(b.error?b.error.code:'?'))});
+setTimeout(function(){stop('not ready in 40 s')},40000);
+b.addEventListener('loadedmetadata',function(){b.currentTime=a.currentTime+(a.paused?0:1.5);
+b.addEventListener('canplay',function ready(){b.removeEventListener('canplay',ready);
+var go=function(){if(over)return;if(document.webkitFullscreenElement||document.fullscreenElement){setTimeout(go,1000);return}
+if(Math.abs(a.currentTime-b.currentTime)>4){b.currentTime=a.currentTime+(a.paused?0:1.5);b.addEventListener('seeked',function k(){b.removeEventListener('seeked',k);go()});return}
+if(!a.paused&&a.currentTime<b.currentTime-0.05){setTimeout(go,40);return}
+over=true;b.volume=a.volume;b.style.cssText=a.style.cssText;b.controls=true;var play=!a.paused,quiet=a.muted;a.pause();
+a.parentNode.insertBefore(b,a);a.style.display='none';b.muted=quiet;if(play)b.play().catch(function(){});
+b.noxenBetter=1;a.querySelectorAll('source').forEach(function(x){x.remove()});a.removeAttribute('src');a.remove();L(b.videoWidth+'x'+b.videoHeight+' at '+Math.round(b.currentTime)+(play?' play':''))};go()})});
+document.body.appendChild(b);b.load()})"""
+
+
+# a video the user chose starts by itself: with sound WebKit lets "autoplay"
+# wait for a tap, and the picture stood ready at 0:00 (24/12). Started from
+# here it counts as asked for
+YT_START_JS = "(function(){var v=document.querySelector('video');if(v&&v.paused)v.play().catch(function(){})})()"
 
 
 def ytdl_get():
@@ -348,22 +477,50 @@ def ytdl_get():
     return YTDL["ydl"]
 
 
+def yt_quick(vid):
+    """(title, HLS list) from yt-dlp asking as one app only, which needs no
+    JavaScript: 5 s on the tablet instead of 22, 15 of them a whole core on
+    YouTube's player script (24/12). None: the full search has a go"""
+    if YTDL.get("quick") is None:
+        import yt_dlp
+        YTDL["quick"] = yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "noplaylist": True, "skip_download": True,
+                                          "ignore_no_formats_error": True, "format": "best/bestvideo",
+                                          "extractor_args": {"youtube": {"player_client": ["visionos"]}}})
+    i = YTDL["quick"].extract_info("https://www.youtube.com/watch?v=" + vid, download=False)
+    man = next((f.get("manifest_url") for f in i.get("formats") or []
+                if f.get("manifest_url") and "m3u8" in (f.get("protocol") or "")), None)
+    hls = yt_hls_pick(man) if man else None
+    return (i.get("title") or "", hls) if hls else None
+
+
 def yt_ytdlp(vid, plain=False):
     """(title, url) from yt-dlp, or None. The 720p HLS picture with its sound
     when YouTube gives one; plain: the 360p file (the player failed on HLS)"""
-    got = YT_GOT.get(vid)
-    if got and time.time() - got[2] < 4 * 3600 and not plain:
-        return got[0], got[1]
+    got = None if plain else yt_kept(vid, better=True)
+    if got:
+        return got
     with YTDL_LOCK:
-        got = YT_GOT.get(vid)
-        if got and time.time() - got[2] < 4 * 3600 and not plain:
-            return got[0], got[1]
+        got = None if plain else yt_kept(vid, better=True)
+        if got:
+            return got
         t0 = time.time()
+        if not plain:
+            try:
+                got = yt_quick(vid)
+            except Exception as e:
+                print("noxen-web: yt-dlp quick", vid, str(e)[:200], file=sys.stderr)
+            if got:
+                print("noxen-web: youtube", vid, "quick yt-dlp in %.1f s" % (time.time() - t0), file=sys.stderr)
+                YT_GOT[vid] = (got[0], got[1], time.time())
+                return got
         ydl = ytdl_get()
         try:
             if ydl is not None:
                 i = ydl.extract_info("https://www.youtube.com/watch?v=" + vid, download=False)
                 title, url = i.get("title") or "", i.get("url")
+                low = next((f.get("url") for f in i.get("formats") or [] if f.get("format_id") == "18"), None)
+                if low:
+                    YT_18[vid] = (low, time.time())
                 if not plain:
                     man = next((f.get("manifest_url") for f in i.get("formats") or []
                                 if f.get("manifest_url") and "m3u8" in (f.get("protocol") or "")), None)
@@ -383,6 +540,8 @@ def yt_ytdlp(vid, plain=False):
         if not url:
             return None
         print("noxen-web: youtube", vid, "yt-dlp in %.1f s" % (time.time() - t0), file=sys.stderr)
+        if not plain and not yt_better(url):
+            YT_ONLY_LOW[vid] = time.time()
         YT_GOT[vid] = (title, url, time.time())
         return title, url
 
@@ -454,7 +613,7 @@ def yt_hls_pick(master, ua=None):
 def yt_direct(vid):
     """The video without YouTube's scripts: the 360p file (itag 18) from the
     VR app client with a visitor id, else the iPhone client's HLS stream.
-    (title, url) or None. Measured on the Lumia: 0.3-0.5 s"""
+    (title, url) or None. Measured: 0.3-0.5 s"""
     vd = yt_visitor()
     tries = [(YT_IOS, YT_IOS_UA, vd), (YT_VR, YT_VR_UA, vd)]
     for ctx, ua, v in tries:
@@ -628,6 +787,8 @@ def yt_local(url, page=None):
     return "http://127.0.0.1:%d/v/%s" % (YT_PROXY["port"], key)
 
 
+# what the page said last about the better picture: "ok" or "no"
+YT_SWAP = {"said": None}
 # one yt-dlp per video, ever: page -> {"ev": Event, "alt": address, "t": when}
 YT_ALT = {}
 YT_ALT_LOCK = threading.Lock()
@@ -637,7 +798,7 @@ def yt_alt_find(ent, page):
     """yt-dlp's address for the same 360p file (itag 18): it streams to the
     end. ~25 s on a Krait, so it runs while the first MBs play.
     yt-dlp with its JavaScript engine takes 120 MB and a core: two of them
-    at once (the page asked twice, 09/12) left 95 MB free on the Lumia and
+    at once (the page asked twice, 09/12) left 95 MB free and
     the video crawled at 5 frames a second. So one per video, shared by
     whoever asks, kept for an hour, and at a low priority"""
     import subprocess
@@ -650,12 +811,33 @@ def yt_alt_find(ent, page):
             for k in [k for k, j in YT_ALT.items() if j is not job and j["ev"].is_set() and time.time() - j["t"] > 3600]:
                 del YT_ALT[k]
     if mine:
-        try:
-            out = subprocess.run(["nice", "-n", "12", "yt-dlp", "--no-playlist", "--no-warnings", "-f", "18", "-g", page],
-                                 capture_output=True, text=True, timeout=120).stdout.split()
-        except Exception as e:
-            print("noxen-web: yt-dlp", e, file=sys.stderr)
-            out = []
+        # the search for the better picture finds this address too: waited
+        # for, not a second yt-dlp beside it
+        vid = page[-11:]
+        YT_SWAP["said"] = None
+        got = yt_ytdlp(vid)
+        low = YT_18.get(vid)
+        if got and yt_better(got[1]) and not low:
+            # the better picture is about to take this file's place: the
+            # heavy search only when it did not (refused, or in full screen)
+            for _ in range(60):
+                if YT_SWAP["said"]:
+                    break
+                time.sleep(0.5)
+            if YT_SWAP["said"] == "ok":
+                job["t"] = time.time()
+                job["ev"].set()
+                ent["alt"], ent["alt_done"] = None, True
+                return
+        if low and time.time() - low[1] < 3600:
+            out = [low[0]]
+        else:
+            try:
+                out = subprocess.run(["nice", "-n", "12", "yt-dlp", "--no-playlist", "--no-warnings", "-f", "18", "-g", page],
+                                     capture_output=True, text=True, timeout=120).stdout.split()
+            except Exception as e:
+                print("noxen-web: yt-dlp", e, file=sys.stderr)
+                out = []
         job["alt"] = next((u for u in out if u.startswith("http")), None)
         job["t"] = time.time()
         job["ev"].set()
@@ -708,8 +890,29 @@ DESK = os.environ.get("NOXEN_WEB_DESK") == "1"
 YT_PHONE_RE = re.compile(r"^https?://(?:[a-z0-9-]+\.)?(?:youtube\.com|youtu\.be)(?:[/:?#]|$)")
 
 
+# Facebook and Instagram too: their computer pages are the heaviest there
+# are, and the tablet asked for exactly those. WhatsApp Web only exists as a
+# computer page, and Facebook's phone site has no messages: those two stay
+SOCIAL_PHONE_RE = re.compile(r"^https?://(?:(?:www|m|web)\.)?(?:facebook\.com|instagram\.com)(?!/messages)(?:[/:?#]|$)")
+# the page itself, not a like button or a video put into another site
+FB_FULL_RE = re.compile(r"^https?://(?:www\.|web\.)?facebook\.com(?=[/?#]|$)(?!/(?:messages|plugins|dialog|tr|sharer|v\d|x/|ajax|login/device))")
+# what costs the most to draw and shows the least: blur behind bars, shadows
+LIGHT_CSS = "*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important;text-shadow:none!important}"
+LIGHT_SITES = ["https://*.facebook.com/*", "https://*.instagram.com/*", "https://web.whatsapp.com/*"]
+
+
+def phone_page(uri):
+    return bool(YT_PHONE_RE.match(uri or "") or SOCIAL_PHONE_RE.match(uri or ""))
+
+
 def ua_for(uri):
-    return UA if not DESK or YT_PHONE_RE.match(uri or "") else UA_DESK
+    return UA if not DESK or phone_page(uri) else UA_DESK
+
+
+def fb_phone(uri):
+    """Facebook's phone address for a computer one, else None"""
+    m = FB_FULL_RE.match(uri or "")
+    return "https://m.facebook.com" + uri[m.end():] if m else None
 
 
 DATA = os.path.join(GLib.get_user_data_dir(), "noxen-web")
@@ -734,25 +937,36 @@ SELECT_JS = r"""
       s.modify("move", "backward", "word"); s.modify("extend", "forward", "word");
       var t = String(s); if (!t.trim()) { s.removeAllRanges(); return; }
       base = [s.anchorNode, s.anchorOffset]; on = true; last = t;
+      document.addEventListener("touchmove", move, { passive: false });
       post({ sel: t });
     }, 450);
   }, { passive: true });
-  document.addEventListener("touchmove", function (e) {
+  // Only while text is being selected: a page that listens to every move of
+  // the finger, and may refuse it, makes each move wait for its scripts
+  // before the page scrolls
+  function move(e) {
     var p = e.touches[0];
-    if (!on) {
-      if (Math.abs(p.clientX - sx) > 10 || Math.abs(p.clientY - sy) > 10) clearTimeout(timer);
-      return;
-    }
+    if (!on) return;
     e.preventDefault();
     var r = rangeAt(p.clientX, p.clientY); if (!r || !base) return;
     var s = window.getSelection();
     try { s.setBaseAndExtent(base[0], base[1], r.startContainer, r.startOffset); } catch (x) { return; }
     var t = String(s); if (t !== last) { last = t; post({ sel: t }); }
-  }, { passive: false });
-  document.addEventListener("touchend", function () {
+  }
+  function end() {
     clearTimeout(timer);
-    if (on) { on = false; post({ sel: String(window.getSelection()), done: 1 }); }
+    if (on) { on = false; document.removeEventListener("touchmove", move); post({ sel: String(window.getSelection()), done: 1 }); }
+  }
+  // a finger that moves is no hold, also where nothing scrolls (a page pulled
+  // down at its top selected a word). Passive: the page never waits for it
+  document.addEventListener("touchmove", function (e) {
+    var p = e.touches[0];
+    if (!on && p && (Math.abs(p.clientX - sx) > 10 || Math.abs(p.clientY - sy) > 10)) clearTimeout(timer);
   }, { passive: true });
+  document.addEventListener("touchend", end, { passive: true });
+  document.addEventListener("touchcancel", end, { passive: true });
+  // the page moved under the finger: no hold
+  document.addEventListener("scroll", function () { if (!on) clearTimeout(timer); }, { passive: true, capture: true });
   document.addEventListener("selectionchange", function () {
     if (on) return;
     var t = String(window.getSelection());
@@ -760,15 +974,38 @@ SELECT_JS = r"""
   });
 })();
 """
+# Signed in to Google: the name, the address and the picture Google shows at
+# the top of its own pages, for the card in Settings. In a world of its own,
+# so no page can say it is somebody
+GOOGLE_JS = r"""
+(function () {
+  var n = 0, said = "";
+  function look() {
+    var l = document.querySelectorAll("a[aria-label*='@'],button[aria-label*='@'],div[role=button][aria-label*='@']");
+    for (var i = 0; i < l.length; i++) {
+      var t = l[i].getAttribute("aria-label"), g = l[i].querySelector("img[src*='googleusercontent.com']");
+      var m = /^[^:\uff1a]*[:\uff1a]\s*([\s\S]*?)\s*\(([^()\s]+@[^()\s]+)\)/.exec(t);
+      if (!m) continue;
+      var a = JSON.stringify({ name: m[1].trim(), mail: m[2], pic: g ? g.src : "" });
+      if (a !== said) { said = a; window.webkit.messageHandlers.noxenacct.postMessage(a); }
+      if (g) return;
+    }
+    if (++n < 20) setTimeout(look, 1000);
+  }
+  look();
+})();
+"""
+GOOGLE_PAGES = ["https://myaccount.google.com/*", "https://drive.google.com/*", "https://www.google.com/*"]
 DOWNLOADS = os.path.join(os.path.expanduser("~"), "Downloads")
 SOCK = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "noxen-web.sock")
 # As many tabs as you like, like Chrome: only the last pages stay loaded in
 # memory, the others keep their address and title and load again when you go
-# back to them. Tabs survive a restart of the browser. On the Lumia (738 MB)
+# back to them. Tabs survive a restart of the browser. With little memory
 # only the page on screen stays loaded: a second live page is a second web
 # process, around 100 MB, and swapping it made the whole phone slow
-# NOXEN tablet (2 GB): three pages stay loaded
-LIVE_TABS = 1 if LOW_MEMORY else (2 if mem_total_mb() < 1700 else 3)
+# NOXEN tablet (2 GB): two. Three heavy pages (600 MB for one was seen) sent
+# everything else to the swap
+LIVE_TABS = 1 if LOW_MEMORY else (2 if mem_total_mb() < 2500 else 3)
 TABS_FILE = os.path.join(DATA, "tabs.json")
 
 # Lite: the biggest ad and tracking networks. Each one is scripts,
@@ -864,7 +1101,11 @@ class Engine(Gtk.ApplicationWindow):
                 print("noxen-web: web memory settings", e, file=sys.stderr)
         if self.ctx is None:
             self.ctx = WebKit.WebContext.get_default()
-        self.ctx.set_cache_model(WebKit.CacheModel.DOCUMENT_BROWSER)
+        # with the RAM for it (the 2 GB tablet), WebKit's own browser setting:
+        # a bigger cache on disk and in memory, so pages seen before open from
+        # it. The small phones keep the lighter one
+        self.ctx.set_cache_model(WebKit.CacheModel.WEB_BROWSER if mem_total_mb() >= 1700
+                                 else WebKit.CacheModel.DOCUMENT_BROWSER)
         try:
             self.ctx.register_uri_scheme("noxen-yt", self.on_yt_scheme)
             sm = self.ctx.get_security_manager()
@@ -883,6 +1124,9 @@ class Engine(Gtk.ApplicationWindow):
                                                   WebKit.UserScriptInjectionTime.END, ["https://*.youtube.com/*"], None))
         self.ucm.add_style_sheet(WebKit.UserStyleSheet.new(YT_REAL_CSS, WebKit.UserContentInjectedFrames.TOP_FRAME,
                                                            WebKit.UserStyleLevel.USER, ["https://*.youtube.com/*"], None))
+        if mem_total_mb() < 2500:
+            self.ucm.add_style_sheet(WebKit.UserStyleSheet.new(LIGHT_CSS, WebKit.UserContentInjectedFrames.TOP_FRAME,
+                                                               WebKit.UserStyleLevel.USER, LIGHT_SITES, None))
         self.ucm.add_script(WebKit.UserScript.new(SELECT_JS, WebKit.UserContentInjectedFrames.ALL_FRAMES,
                                                   WebKit.UserScriptInjectionTime.END, None, None))
         try:
@@ -890,10 +1134,25 @@ class Engine(Gtk.ApplicationWindow):
         except TypeError:
             self.ucm.register_script_message_handler("noxen")
         self.ucm.connect("script-message-received::noxen", self.on_page_message)
+        try:
+            self.ucm.add_script(WebKit.UserScript.new_for_world(
+                GOOGLE_JS, WebKit.UserContentInjectedFrames.TOP_FRAME, WebKit.UserScriptInjectionTime.END,
+                "noxen-account", GOOGLE_PAGES, None))
+            self.ucm.register_script_message_handler("noxenacct", "noxen-account")
+            self.ucm.connect("script-message-received::noxenacct", self.on_account)
+        except (AttributeError, TypeError) as e:
+            print("noxen-web: account", e, file=sys.stderr)
+        if wanted("dark"):
+            self.ucm.add_style_sheet(WebKit.UserStyleSheet.new(DARK_CSS, WebKit.UserContentInjectedFrames.ALL_FRAMES,
+                                                               WebKit.UserStyleLevel.USER, None, None))
         self.last_sel = ""
         self.stack = Gtk.Stack()
         self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
-        self.set_child(self.stack)
+        # the page goes to the shell as its own picture, GTK does not draw it a
+        # second time: 27 -> 40 frames a second while scrolling (26/12).
+        # NOXEN_OFFLOAD=0 goes back
+        off = os.environ.get("NOXEN_OFFLOAD", "1") != "0" and hasattr(Gtk, "GraphicsOffload")
+        self.set_child(Gtk.GraphicsOffload.new(self.stack) if off else self.stack)
         self.tabs = []
         self.cur = 0
         self.load_filter()
@@ -937,13 +1196,15 @@ class Engine(Gtk.ApplicationWindow):
         stuttered while it decoded the same pictures again (0.6.34). With
         Android and the browser no longer kept running in the background
         there is the room for it. Nothing is ever killed"""
-        if not LOW_MEMORY:
+        # The 2 GB tablet: from about 400 MB, harder from 600 (WebKit's own
+        # marks there are about 640 and 960: too late with a shell beside it)
+        if mem_total_mb() >= 2500:
             return None
         try:
             m = WebKit.MemoryPressureSettings.new()
-            m.set_memory_limit(400)
-            m.set_conservative_threshold(0.5)
-            m.set_strict_threshold(0.75)
+            m.set_memory_limit(400 if LOW_MEMORY else 900)
+            m.set_conservative_threshold(0.5 if LOW_MEMORY else 0.45)
+            m.set_strict_threshold(0.75 if LOW_MEMORY else 0.67)
             m.set_poll_interval(20.0)
             return m
         except (AttributeError, TypeError, GLib.Error) as e:
@@ -981,11 +1242,22 @@ class Engine(Gtk.ApplicationWindow):
         # the YouTube page's player: what it did, for the log (seek errors)
         if "vlog" in m:
             print("noxen-web: video", str(m["vlog"])[:200], file=sys.stderr)
+            if str(m["vlog"]).startswith("better picture: "):
+                if str(m["vlog"]).endswith(" play"):
+                    self.view().evaluate_javascript(YT_START_JS, -1, None, None, None, None)
+                YT_SWAP["said"] = "ok" if re.match(r"better picture: \d+x\d+ at", str(m["vlog"])) else "no"
             return
         sel = str(m.get("sel", ""))[:2000]
         if sel != self.last_sel or m.get("done"):
             self.last_sel = sel
             self.send({"selection": sel})
+
+    def on_account(self, ucm, value):
+        try:
+            m = json.loads(value.to_string())
+        except (ValueError, AttributeError):
+            return
+        self.send({"account": {k: str(m.get(k, ""))[:600] for k in ("name", "mail", "pic")}})
 
     def make_view(self):
         v = WebKit.WebView(network_session=self.session, web_context=self.ctx, user_content_manager=self.ucm)
@@ -998,6 +1270,8 @@ class Engine(Gtk.ApplicationWindow):
         s.set_enable_webaudio(not LOW_MEMORY)
         s.set_enable_media_stream(False)
         s.set_enable_developer_extras(False)
+        if wanted("nopics"):
+            s.set_auto_load_images(False)
         # Back and Forward show the page at once (kept in memory) when
         # there is the room: on the 2 GB tablet
         s.set_enable_page_cache(not LOW_MEMORY)
@@ -1017,11 +1291,18 @@ class Engine(Gtk.ApplicationWindow):
         v.connect("context-menu", lambda *a: True)
         v.connect("decide-policy", self.on_policy)
         v.connect("notify::uri", self.on_uri_yt)
+        v.connect("notify::is-playing-audio", self.keep_screen)
         # a video in full screen: the shell hides its bars and gives the
         # whole screen to the page
         v.connect("enter-fullscreen", lambda *a: self.set_full(True))
         v.connect("leave-fullscreen", lambda *a: self.set_full(False))
         return v
+
+    def keep_screen(self, *_):
+        """The screen stays on while a page plays: the shell looks for this
+        file. WebKit's own way, the portal, is refused to its sandbox
+        (24/12), and the screen went off in the middle of a video"""
+        keep_screen_file(any(t.view is not None and t.view.is_playing_audio() for t in self.tabs))
 
     def set_full(self, on):
         self.full = on
@@ -1056,6 +1337,14 @@ class Engine(Gtk.ApplicationWindow):
             return False
         if DESK and YT_PHONE_RE.match(uri) and v.get_settings().get_user_agent() != UA:
             v.get_settings().set_user_agent(UA)
+        # only where the page itself goes there: a frame inside another site
+        # must not change how that site is asked for its pages
+        fb = fb_phone(uri) if DESK and self.goes_itself(v, decision) else None
+        if fb:
+            decision.ignore()
+            v.get_settings().set_user_agent(UA)
+            v.load_uri(fb)
+            return True
         if "noxen-full" not in uri and getattr(v, "yt_list", None) != uri:
             h = YT_HOME_RE.match(uri)
             if h:
@@ -1066,8 +1355,21 @@ class Engine(Gtk.ApplicationWindow):
         if not m or "noxen-full" in uri or getattr(v, "yt_vid", None) == m.group(1):
             return False
         decision.ignore()
-        self.yt_play(v, m.group(1))
+        if not self.yt_left(v, m.group(1)):
+            self.yt_play(v, m.group(1))
         return True
+
+    @staticmethod
+    def goes_itself(v, decision):
+        """A plain GET the page or a link of it asks for: a tap, or the address
+        this view was told to load"""
+        try:
+            a = decision.get_navigation_action()
+            if (a.get_request().get_http_method() or "GET") != "GET" or a.get_frame_name():
+                return False
+            return a.is_user_gesture() or not v.get_uri() or a.get_request().get_uri() == v.get_uri()
+        except (AttributeError, TypeError):
+            return False
 
     def yt_list(self, v, uri, q):
         v.yt_list = uri
@@ -1102,7 +1404,18 @@ class Engine(Gtk.ApplicationWindow):
         uri = v.get_uri() or ""
         m = YT_RE.match(uri)
         if not m:
-            v.yt_vid = None
+            # empty for a moment while a page is put in: still the same video.
+            # Taken for "left", the video was started again and again, without
+            # end, until no file could be opened any more (24/12)
+            if uri and uri != "about:blank":
+                v.yt_vid = None
+            return
+        if self.yt_left(v, m.group(1)):
+            return
+        if "noxen-full" in uri:
+            v.yt_seen = m.group(1)
+        if (getattr(v, "yt_last", None) or ("", 0))[0] == m.group(1) and time.time() - v.yt_last[1] < 3 and not uri.endswith("#noxen-dl"):
+            v.yt_vid = m.group(1)
             return
         if uri.endswith("#noxen-dl"):
             v.stop_loading()
@@ -1120,8 +1433,19 @@ class Engine(Gtk.ApplicationWindow):
         data = GLib.Bytes.new(text.encode())
         req.finish(Gio.MemoryInputStream.new_from_bytes(data), data.get_size(), "application/vnd.apple.mpegurl")
 
+    def yt_left(self, v, vid):
+        """The page of the video just left still answers for a moment. Taken
+        for the user going back, the two started each other without end,
+        dozens of times a second, until YouTube asked for a login (24/12)"""
+        return (vid == getattr(v, "yt_from", None) and vid != getattr(v, "yt_vid", None)
+                and time.time() - (getattr(v, "yt_last", None) or ("", 0))[1] < 4)
+
     def yt_play(self, v, vid, dl_only=False):
+        seen = getattr(v, "yt_seen", None)
+        v.yt_from = seen if seen != vid else None
+        v.yt_seen = vid
         v.yt_vid = vid
+        v.yt_last = (vid, time.time())
         v.yt_list = None
         page = "https://www.youtube.com/watch?v=" + vid
         v.load_html(YT_WAIT, page)
@@ -1132,12 +1456,20 @@ class Engine(Gtk.ApplicationWindow):
         def found(got):
             def show():
                 left[0] -= 1
-                if getattr(v, "yt_vid", None) != vid or getattr(v, "yt_state", "") == "shown":
+                if getattr(v, "yt_vid", None) != vid:
+                    return False
+                if getattr(v, "yt_state", "") == "shown":
+                    # the 360p file is playing and the real picture is here
+                    if got and yt_better(got[1]) and getattr(v, "yt_low", False) and not dl_only:
+                        v.yt_low = False
+                        v.evaluate_javascript("%s(%s,%s)" % (YT_SWAP_JS, json.dumps(got[1]), json.dumps("application/vnd.apple.mpegurl")), -1, None, None, None, None)
                     return False
                 if got:
+                    v.yt_low = not yt_better(got[1])
                     v.yt_state = "shown"
                     # a video you tapped plays at once (Lite blocks autoplay)
                     v.get_settings().set_media_playback_requires_user_gesture(False)
+                    v.yt_begin = True
                     v.load_html(YT_PAGE.format(title=html.escape(got[0]), src=html.escape(yt_local(got[1], page), quote=True), type=yt_type(got[1]), vid=vid), page)
                 elif left[0] == 0:
                     print("noxen-web: youtube", vid, "no link", file=sys.stderr)
@@ -1156,9 +1488,12 @@ class Engine(Gtk.ApplicationWindow):
             YT_GOT.pop(vid, None)
             left[0] = 1
             threading.Thread(target=lambda: found(yt_ytdlp(vid, plain=True)), daemon=True).start()
-        elif vid in YT_GOT and time.time() - YT_GOT[vid][2] < 4 * 3600:
-            left[0] = 1
-            found(YT_GOT[vid][:2])
+        elif yt_kept(vid):
+            good = yt_kept(vid, better=True)
+            left[0] = 1 if good else 2
+            found(good or yt_kept(vid))
+            if not good:
+                threading.Thread(target=lambda: found(yt_ytdlp(vid)), daemon=True).start()
         else:
             threading.Thread(target=lambda: remember(yt_direct(vid)), daemon=True).start()
             threading.Thread(target=lambda: found(yt_ytdlp(vid)), daemon=True).start()
@@ -1215,6 +1550,9 @@ class Engine(Gtk.ApplicationWindow):
         # page scale, not this, so it is not undone
         if event == WebKit.LoadEvent.COMMITTED and abs(view.get_zoom_level() - 1.0) > 0.01:
             view.set_zoom_level(1.0)
+        if event == WebKit.LoadEvent.FINISHED and getattr(view, "yt_begin", False):
+            view.yt_begin = False
+            view.evaluate_javascript(YT_START_JS, -1, None, None, None, None)
         # a page shown with the GPU: the GPU start worked
         if GPU and event == WebKit.LoadEvent.FINISHED:
             gpu_ok()
@@ -1224,7 +1562,10 @@ class Engine(Gtk.ApplicationWindow):
         if t.view is None:
             t.view = self.make_view()
             self.stack.add_child(t.view)
-            t.view.load_uri(t.url)
+            # asked the right way from the first request on
+            url = (fb_phone(t.url) if DESK else None) or t.url
+            t.view.get_settings().set_user_agent(ua_for(url))
+            t.view.load_uri(url)
         # keep only the most recent pages alive
         alive = [k for k, x in enumerate(self.tabs) if x.view is not None and k != i]
         while len(alive) >= LIVE_TABS:
@@ -1467,6 +1808,90 @@ class Engine(Gtk.ApplicationWindow):
         self.changed()
         return True
 
+    def page_do(self, v, what):
+        uri = v.get_uri() or ""
+        if not uri.startswith("http"):
+            self.send({"toast": "Open a page first"})
+        elif what == "reader":
+            def done(view, res):
+                try:
+                    ok = view.evaluate_javascript_finish(res).to_string() == "yes"
+                except GLib.Error:
+                    ok = False
+                self.send({"toast": "Reload brings the whole page back" if ok else "No article found on this page"})
+            v.evaluate_javascript(READER_JS, -1, None, None, None, done)
+        elif what == "save":
+            name = "".join(c for c in (v.get_title() or "Page") if c.isalnum() or c in " -_").strip()[:80] or "Page"
+            os.makedirs(DOWNLOADS, exist_ok=True)
+            path = os.path.join(DOWNLOADS, name + ".mhtml")
+            n = 1
+            while os.path.exists(path):
+                path = os.path.join(DOWNLOADS, f"{name} ({n}).mhtml")
+                n += 1
+
+            def saved(view, res):
+                try:
+                    view.save_to_file_finish(res)
+                    self.send({"toast": "Saved in Downloads, to read without internet"})
+                except GLib.Error as e:
+                    print("noxen-web: save", e, file=sys.stderr)
+                    self.send({"toast": "The page could not be saved"})
+            v.save_to_file(Gio.File.new_for_path(path), WebKit.SaveMode.MHTML, None, saved)
+        elif what == "whole":
+            # the page from top to bottom as one picture. A very long one
+            # would take more memory than the tablet has
+            def pictured(vv, res):
+                try:
+                    tex = vv.get_snapshot_finish(res)
+                    d = os.path.join(os.path.expanduser("~"), "Pictures", "Screenshots")
+                    os.makedirs(d, exist_ok=True)
+                    n = os.path.join(d, time.strftime("Page %Y-%m-%d %H.%M.%S.png"))
+                    tex.save_to_png(n)
+                    self.send({"toast": "The whole page is in Photos"})
+                except (GLib.Error, AttributeError, OSError) as e:
+                    print("noxen-web: whole page", e, file=sys.stderr)
+                    self.send({"toast": "The page could not be pictured"})
+
+            def measured(vv, res):
+                try:
+                    px = vv.evaluate_javascript_finish(res).to_double()
+                except (GLib.Error, AttributeError):
+                    px = 0
+                if px > 24e6:
+                    self.send({"toast": "This page is too long for one picture. Save it as a page instead"})
+                    return
+                vv.get_snapshot(WebKit.SnapshotRegion.FULL_DOCUMENT, WebKit.SnapshotOptions.NONE, None, pictured)
+            v.evaluate_javascript("document.documentElement.scrollHeight*innerWidth*devicePixelRatio*devicePixelRatio",
+                                  -1, None, None, None, measured)
+        elif what == "translate":
+            # the address goes to Google, only when this is tapped
+            v.load_uri("https://translate.google.com/translate?sl=auto&tl=ar&u=" + GLib.uri_escape_string(uri, None, True))
+        elif what == "forget":
+            host = (GLib.Uri.parse(uri, GLib.UriFlags.NONE).get_host() or "").lower()
+            man = self.session.get_website_data_manager()
+            kinds = WebKit.WebsiteDataTypes.ALL
+
+            def fetched(mm, res):
+                try:
+                    # "example.org" is kept for www.example.org too
+                    mine = [d for d in mm.fetch_finish(res) if host == d.get_name() or host.endswith("." + d.get_name())]
+                except GLib.Error as e:
+                    print("noxen-web: site data", e, file=sys.stderr)
+                    mine = []
+                if not mine:
+                    self.send({"toast": "This site keeps nothing here"})
+                    return
+
+                def gone(m2, r2):
+                    try:
+                        m2.remove_finish(r2)
+                        self.send({"toast": "This site has forgotten you: sign in again if you need it"})
+                        v.reload()
+                    except GLib.Error as e:
+                        print("noxen-web: site data", e, file=sys.stderr)
+                mm.remove(kinds, mine, None, gone)
+            man.fetch(kinds, None, fetched)
+
     def command(self, m):
         if self.asleep:
             self.asleep = False
@@ -1476,6 +1901,8 @@ class Engine(Gtk.ApplicationWindow):
             self.changed()
             return
         v = self.view()
+        if "go" in m or "back" in m or "forward" in m:
+            v.yt_from = v.yt_seen = None if "go" not in m else getattr(v, "yt_seen", None)
         if "go" in m:
             v.load_uri(to_url(m["go"], self.lite))
             v.grab_focus()
@@ -1504,6 +1931,8 @@ class Engine(Gtk.ApplicationWindow):
             s = v.get_settings()
             s.set_user_agent(UA if s.get_user_agent() == UA_DESK else UA_DESK)
             v.reload()
+        elif "do" in m:
+            self.page_do(v, str(m["do"]))
         elif "reload" in m:
             v.reload()
         elif "stop" in m:
@@ -1543,6 +1972,18 @@ def gpu_ok(*_):
     return False
 
 
+def keep_screen_file(on):
+    f = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "noxen-inhibit")
+    try:
+        if on:
+            with open(f, "w") as h:
+                h.write("web\n")
+        elif os.path.exists(f):
+            os.unlink(f)
+    except OSError as e:
+        print("noxen-web: keep the screen on", e, file=sys.stderr)
+
+
 class App(Gtk.Application):
     def __init__(self):
         super().__init__(application_id="org.noxenos.Web", flags=Gio.ApplicationFlags.HANDLES_OPEN)
@@ -1561,9 +2002,11 @@ class App(Gtk.Application):
         if win is None:
             win = Engine(self, self.url)
             if GPU:
-                # alive with a window for half a minute counts as working
-                # too (a page that never finishes loading is not the GPU)
-                GLib.timeout_add_seconds(30, gpu_ok)
+                # alive with a window for three seconds counts as working: a
+                # GPU that fails does it at the first picture. It was half a
+                # minute, and two quick closes made the next start draw with
+                # the processor: 2 frames a second (26/12)
+                GLib.timeout_add_seconds(3, gpu_ok)
         elif self.url:
             win.new_tab(self.url)
         win.present()
@@ -1577,4 +2020,11 @@ class App(Gtk.Application):
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
     app = App()
-    sys.exit(app.run([sys.argv[0]] + args[:1]))
+    # asked to end (SIGTERM) it ends at once, even when stuck; the shell then
+    # takes the file away
+    keep_screen_file(False)
+    try:
+        code = app.run([sys.argv[0]] + args[:1])
+    finally:
+        keep_screen_file(False)
+    sys.exit(code)

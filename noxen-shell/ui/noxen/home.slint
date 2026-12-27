@@ -8,219 +8,13 @@
 // while the home is still
 
 import { Theme } from "../theme.slint";
-import { Sys, Shell, Style, AppEntry, Weather, Audio, Cal, Clock, ScreenId } from "../data.slint";
+import { Settings, Sys, Shell, Style, AppEntry, Weather, Audio, Cal, Clock, ScreenId, Plus, Files } from "../data.slint";
 import { Icon, Icons, AppIcon, Dot } from "../components.slint";
 import { Wallpaper } from "../screens.slint";
-import { Wm, NoxIcons, LibCat, Perf } from "wm.slint";
-
-// Frosted glass: the blurred wallpaper under it, plus a tint. sw/sh: the
-// screen size, so the blurred picture lines up with the real one
-export component Glass inherits Rectangle {
-    in property <length> sw;
-    in property <length> sh;
-    in property <float> tint: 0.55;
-    clip: true;
-    // no glass in lite, AMOLED or with no wallpaper: a solid surface
-    property <bool> solid: Theme.lite || Style.amoled || Sys.no-wallpaper || !Wm.glass;
-    // where pictures can't be clipped round: a see-through tint, round anyway
-    property <bool> plain: !root.solid && !Sys.round-clip;
-    background: root.solid ? Theme.container-high : root.plain ? (Theme.dark ? #1c1c1e : #ffffff).with-alpha(Math.min(0.96, root.tint + 0.35)) : transparent;
-    if !root.solid && !root.plain: Image {
-        x: -root.absolute-position.x; y: -root.absolute-position.y;
-        width: root.sw; height: root.sh;
-        source: Style.wp-blur;
-        image-fit: fill;
-    }
-    if !root.solid && !root.plain: Rectangle { border-radius: root.border-radius; background: Theme.surface.with-alpha(root.tint); }
-    border-width: 1px;
-    border-color: Theme.dark ? #ffffff24 : #ffffff99;
-}
-
-// A widget card on the home
-component WCard inherits Rectangle {
-    in property <length> sw;
-    in property <length> sh;
-    callback tap();
-    border-radius: 26px;
-    Glass { sw: root.sw; sh: root.sh; border-radius: root.border-radius; width: root.width; height: root.height; }
-    @children
-    // a long press opens the widget editor
-    ta := TouchArea {
-        clicked => { if (!self.held) { root.tap(); } }
-        property <bool> held: false;
-        pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.held = false; } }
-    }
-    Timer {
-        interval: 550ms; running: ta.pressed && !ta.held;
-        triggered => { ta.held = true; Shell.haptic(); Wm.wedit = true; }
-    }
-    transform-scale: ta.pressed ? 0.97 : 1;
-    animate transform-scale { duration: 160ms; easing: Theme.ease; }
-}
-
-// (see Widgets) the next events, wide, upright when nothing plays
-component UpNext inherits WCard {
-    tap => { Shell.open-app("calendar", self.absolute-position.x, self.absolute-position.y, 56px); }
-    Text { x: 20px; y: 16px; text: @tr("UP NEXT"); color: #ff5a4f; font-family: Theme.body; font-size: 12px; font-weight: 700; letter-spacing: 0.8px; }
-    if Cal.upcoming.length == 0: Text { x: 20px; y: 44px; width: parent.width - 40px; text: @tr("No events. Enjoy the day"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; wrap: word-wrap; }
-    for e[i] in Cal.upcoming: Rectangle {
-        visible: i < 3 && 44px + (i + 1) * 46px <= root.height;
-        x: 20px; y: 42px + i * 46px; width: parent.width - 40px; height: 42px;
-        Rectangle { x: 0; width: 4px; height: 36px; border-radius: 2px; background: #ff5a4f; }
-        Text { x: 14px; y: 0; width: parent.width - 14px; text: e.title; color: Theme.on-surface; font-family: Theme.body; font-size: 14px; font-weight: 600; overflow: elide; }
-        Text { x: 14px; y: 20px; width: parent.width - 14px; text: e.day + " " + e.time; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; overflow: elide; }
-    }
-}
-
-// A ring for the small widgets (battery, memory)
-component Ring inherits Rectangle {
-    in property <float> frac;
-    in property <color> tint: Theme.primary;
-    in property <length> stroke: 8px;
-    Path {
-        width: root.width; height: root.height; viewbox-width: 100; viewbox-height: 100;
-        commands: "M 50 7 A 43 43 0 1 1 49.99 7";
-        stroke: Theme.on-surface.with-alpha(0.14); stroke-width: root.stroke; fill: transparent;
-    }
-    Path {
-        property <float> a: Math.max(0.5, Math.min(root.frac, 0.999) * 360);
-        width: root.width; height: root.height; viewbox-width: 100; viewbox-height: 100;
-        commands: "M 50 7 A 43 43 0 " + (self.a > 180 ? "1" : "0") + " 1 " + (50 + 43 * Math.sin(self.a * 1deg)) + " " + (50 - 43 * Math.cos(self.a * 1deg));
-        stroke: root.tint; stroke-width: root.stroke; fill: transparent;
-    }
-    @children
-}
-
-// iPadOS-style widgets: square small ones and wide medium ones on glass.
-// Landscape: a column of two wide and two small. Upright: one row
-component Widgets inherits Rectangle {
-    in property <length> sw;
-    in property <length> sh;
-    in property <bool> upright: false;
-    property <length> gap: 16px;
-    // the side of a small widget
-    property <length> sq: root.upright ? (root.width - 3 * root.gap) / 4 : (root.width - root.gap) / 2;
-    property <length> wide: 2 * root.sq + root.gap;
-    property <color> red: #ff5a4f;
-    property <length> cell: root.sq + root.gap;
-    pure function px(i: int) -> length { return (root.upright ? Wm.wpos-up[i].c : Wm.wpos-land[i].c) * root.cell; }
-    pure function py(i: int) -> length { return (root.upright ? Wm.wpos-up[i].r : Wm.wpos-land[i].r) * root.cell; }
-    pure function on(i: int) -> bool { return root.upright ? Wm.wpos-up[i].show : Wm.wpos-land[i].show; }
-    // today: the time, the date and the weather (wide)
-    WCard {
-        sw: root.sw; sh: root.sh;
-        x: root.px(0); y: root.py(0); width: root.wide; height: root.sq;
-        visible: root.on(0) && self.y + self.height <= root.height;
-        tap => { Shell.open-app("clock", self.absolute-position.x, self.absolute-position.y, 56px); }
-        Text { x: 20px; y: 16px; text: Sys.time; color: Theme.on-surface; font-family: Theme.display; font-size: Math.min(54px, root.sq * 0.36); font-weight: 600; }
-        Text { x: 22px; y: parent.height - 58px; width: parent.width * 0.6; text: Sys.date; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; font-weight: 600; overflow: elide; }
-        Text {
-            x: 22px; y: parent.height - 36px; width: parent.width - 44px;
-            text: Clock.next-alarm != "" ? @tr("Alarm {}", Clock.next-alarm) : @tr("No alarms");
-            color: Theme.on-surface-variant.with-alpha(0.8); font-family: Theme.body; font-size: 13px; overflow: elide;
-        }
-        // the weather on the right
-        if Weather.temp != "": VerticalLayout {
-            x: parent.width - 120px; y: 16px; width: 100px; height: 90px; alignment: start; spacing: 2px;
-            Icon { d: Weather.glyph != "" ? Weather.glyph : Icons.sun-f; size: 30px; tint: #ffcc33; horizontal-stretch: 0; }
-            Text { text: Weather.temp; horizontal-alignment: right; color: Theme.on-surface; font-family: Theme.display; font-size: 28px; font-weight: 600; }
-            Text { text: Weather.desc; horizontal-alignment: right; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 12px; overflow: elide; }
-        }
-    }
-    // the calendar: the day big, the next event (small)
-    WCard {
-        sw: root.sw; sh: root.sh;
-        x: root.px(1); y: root.py(1); width: root.sq; height: root.sq;
-        visible: root.on(1) && self.y + self.height <= root.height;
-        tap => { Shell.open-app("calendar", self.absolute-position.x, self.absolute-position.y, 56px); }
-        Text { x: 18px; y: 14px; text: Sys.weekday; color: root.red; font-family: Theme.body; font-size: 13px; font-weight: 700; letter-spacing: 0.6px; }
-        Text { x: 16px; y: 30px; text: Sys.day-num; color: Theme.on-surface; font-family: Theme.display; font-size: Math.min(44px, root.sq * 0.3); font-weight: 500; }
-        Text {
-            x: 18px; y: parent.height - 52px; width: parent.width - 36px; height: 40px;
-            text: Cal.upcoming.length > 0 ? Cal.upcoming[0].title : @tr("No events today");
-            color: Cal.upcoming.length > 0 ? Theme.on-surface : Theme.on-surface-variant;
-            font-family: Theme.body; font-size: 13px; font-weight: 600; wrap: word-wrap; overflow: elide; vertical-alignment: bottom;
-        }
-    }
-    // the battery ring (small)
-    WCard {
-        sw: root.sw; sh: root.sh;
-        x: root.px(2); y: root.py(2);
-        width: root.sq; height: root.sq;
-        visible: root.on(2) && self.y + self.height <= root.height;
-        tap => { Shell.open-app("settings", self.absolute-position.x, self.absolute-position.y, 56px); }
-        Ring {
-            x: (parent.width - self.width) / 2; y: 16px; width: parent.height - 64px; height: self.width;
-            frac: Sys.battery / 100;
-            tint: Sys.battery <= 15 && !Sys.charging ? #ff453a : #30d158;
-            Icon { d: Sys.charging ? Icons.bolt-f : Icons.battery-f; size: 26px; tint: Theme.on-surface; }
-        }
-        Text {
-            y: parent.height - 40px; width: parent.width; horizontal-alignment: center;
-            text: Sys.has-battery ? Sys.battery + "%" : "--"; color: Theme.on-surface; font-family: Theme.display; font-size: 20px; font-weight: 600;
-        }
-    }
-    // landscape: what is playing (wide), else memory and speed (two small)
-    WCard {
-        sw: root.sw; sh: root.sh;
-        x: root.px(3); y: root.py(3); width: root.wide; height: root.sq;
-        visible: root.on(3) && self.y + self.height <= root.height;
-        if !Audio.active: Text { x: 22px; y: 20px; text: @tr("MUSIC"); color: root.red; font-family: Theme.body; font-size: 12px; font-weight: 700; letter-spacing: 0.8px; }
-        if !Audio.active: Text { x: 22px; y: 44px; width: parent.width - 44px; text: @tr("Nothing playing"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 15px; }
-        tap => { Shell.open-app(Audio.source == "radio" ? "radio" : "music", self.absolute-position.x, self.absolute-position.y, 56px); }
-        Rectangle {
-            visible: Audio.active;
-            x: 18px; y: 18px; width: 64px; height: 64px; border-radius: 16px; clip: true; background: Theme.secondary-container;
-            if Audio.has-art: Image { width: parent.width; height: parent.height; source: Audio.art; image-fit: cover; }
-            if !Audio.has-art: Icon { d: Icons.music-f; size: 30px; tint: Theme.on-secondary-container; }
-        }
-        Text { x: 96px; y: 24px; width: parent.width - 116px; text: Audio.title; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600; overflow: elide; }
-        Text { x: 96px; y: 46px; width: parent.width - 116px; text: Audio.sub; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
-        HorizontalLayout {
-            visible: Audio.active;
-            x: 18px; y: parent.height - 54px; width: parent.width - 36px; height: 40px; spacing: 8px; alignment: center;
-            for b[i] in [Icons.prev-f, Audio.playing ? Icons.pause-f : Icons.play-f, Icons.next-f]: Rectangle {
-                width: 52px; border-radius: 20px; background: i == 1 ? Theme.on-surface.with-alpha(0.12) : transparent;
-                Icon { d: b; size: 24px; tint: Theme.on-surface; }
-                TouchArea { clicked => { if (i == 0) { Audio.prev(); } else if (i == 1) { Audio.toggle(); } else { Audio.next(); } } }
-            }
-        }
-    }
-    WCard {
-        sw: root.sw; sh: root.sh;
-        x: root.px(4); y: root.py(4); width: root.sq; height: root.sq;
-        visible: root.on(4) && self.y + self.height <= root.height;
-        tap => { Shell.open-app("settings", self.absolute-position.x, self.absolute-position.y, 56px); }
-        property <float> f: Math.min(1, Sys.mem-used / Math.max(1, Sys.mem-total));
-        Ring {
-            x: (parent.width - self.width) / 2; y: 16px; width: parent.height - 64px; height: self.width;
-            frac: parent.f; tint: #5e9bff;
-            Icon { d: Icons.chip-f; size: 26px; tint: Theme.on-surface; }
-        }
-        Text {
-            y: parent.height - 40px; width: parent.width; horizontal-alignment: center;
-            text: @tr("RAM {}%", Math.round(parent.f * 100)); color: Theme.on-surface; font-family: Theme.display; font-size: 18px; font-weight: 600;
-        }
-    }
-    WCard {
-        sw: root.sw; sh: root.sh;
-        x: root.px(5); y: root.py(5); width: root.sq; height: root.sq;
-        visible: root.on(5) && self.y + self.height <= root.height;
-        tap => { Shell.controls-open = true; }
-        Rectangle {
-            x: 18px; y: 16px; width: 44px; height: 44px; border-radius: 14px;
-            background: @linear-gradient(160deg, #ff9f43 0%, #ff5e62 100%);
-            Icon { d: NoxIcons.desktop; size: 24px; tint: #ffffff; }
-        }
-        Text { x: 18px; y: parent.height - 62px; text: @tr("Speed"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; font-weight: 600; }
-        Text { x: 18px; y: parent.height - 42px; width: parent.width - 36px; text: Perf.names[Perf.mode]; color: Theme.on-surface; font-family: Theme.display; font-size: 20px; font-weight: 600; overflow: elide; }
-    }
-    UpNext {
-        sw: root.sw; sh: root.sh;
-        x: root.px(6); y: root.py(6); width: root.wide; height: root.sq;
-        visible: root.on(6) && self.y + self.height <= root.height;
-    }
-}
+import { Maps } from "../apps/maps/app.slint";
+import { Wm, NoxIcons, LibCat, Perf, Nx, WItem } from "wm.slint";
+import { Glass, WidgetCard } from "widgets.slint";
+export { Glass }
 
 // The floating dock: pinned apps, a line, recent apps, the App Library
 export component Dock inherits Rectangle {
@@ -230,22 +24,24 @@ export component Dock inherits Rectangle {
     property <int> n: Shell.dock.length;
     property <int> r: Wm.show-recent ? Math.min(3, Wm.dock-recent.length) : 0;
     property <length> step: root.icon + 16px;
-    width: (root.n + root.r + 1) * root.step + (root.r > 0 ? 17px : 0px) + 20px;
+    width: (root.n + root.r + 1) * root.step + (root.r > 0 ? 17px : 0px) + 17px + 20px;
     height: root.icon + 28px;
-    Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; border-radius: 30px; tint: 0.45; }
+    if Theme.dock-look == 0: Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; border-radius: (root.icon * 0.27 + 14px) * Theme.round; tint: 0.34; }
+    if Theme.dock-look == 1: Rectangle { width: root.width; height: root.height; border-radius: (root.icon * 0.27 + 14px) * Theme.round; background: Theme.container-high; border-width: 1px; border-color: Theme.rim; }
     for a[i] in Shell.dock: Rectangle {
         x: 18px + i * root.step; y: 14px; width: root.icon; height: root.icon;
         AppIcon {
-            app: a; size: root.icon;
+            app: a; size: root.icon; transform-scale: dt.pressed ? 0.86 : 1; animate transform-scale { duration: dt.pressed ? 90ms : Shell.arming ? 0ms : 320ms; easing: dt.pressed || Shell.arming ? Theme.ease : Theme.spring; }
             activated(x, y, s) => { Shell.open-app(a.id, x, y, s); }
         }
         if a.running: Rectangle { y: root.icon + 4px; width: 5px; height: 5px; border-radius: 3px; background: Theme.on-surface; }
         Dot { x: root.icon - 14px; y: -4px; count: a.badge; }
-        TouchArea {
+        dt := TouchArea {
             Timer {
-                interval: 480ms; running: parent.pressed;
-                triggered => { Wm.ctx-app = a.id; Wm.ctx-x = parent.absolute-position.x; Wm.ctx-y = parent.absolute-position.y; self.running = false; }
+                interval: Nx.hold; running: parent.pressed && Wm.ctx-app == "";
+                triggered => { Wm.ctx-app = a.id; Wm.ctx-x = parent.absolute-position.x; Wm.ctx-y = parent.absolute-position.y; }
             }
+            pointer-event(e) => { if (e.kind == PointerEventKind.down) { Shell.touch-app(a.id); } }
             clicked => { if (Wm.ctx-app == "") { Shell.open-app(a.id, self.absolute-position.x, self.absolute-position.y, root.icon); } }
         }
     }
@@ -256,22 +52,37 @@ export component Dock inherits Rectangle {
     for a[i] in Wm.dock-recent: Rectangle {
         visible: i < root.r;
         x: 18px + (root.n + i) * root.step + 17px; y: 14px; width: root.icon; height: root.icon;
-        AppIcon { app: a; size: root.icon; interactive: false; }
-        TouchArea {
+        AppIcon { app: a; size: root.icon; interactive: false; transform-scale: dr.pressed ? 0.86 : 1; animate transform-scale { duration: dr.pressed ? 90ms : Shell.arming ? 0ms : 320ms; easing: dr.pressed || Shell.arming ? Theme.ease : Theme.spring; } }
+        dr := TouchArea {
             Timer {
-                interval: 480ms; running: parent.pressed;
-                triggered => { Wm.ctx-app = a.id; Wm.ctx-x = parent.absolute-position.x; Wm.ctx-y = parent.absolute-position.y; self.running = false; }
+                interval: Nx.hold; running: parent.pressed && Wm.ctx-app == "";
+                triggered => { Wm.ctx-app = a.id; Wm.ctx-x = parent.absolute-position.x; Wm.ctx-y = parent.absolute-position.y; }
             }
+            pointer-event(e) => { if (e.kind == PointerEventKind.down) { Shell.touch-app(a.id); } }
             clicked => { if (Wm.ctx-app == "") { Shell.open-app(a.id, self.absolute-position.x, self.absolute-position.y, root.icon); } }
         }
     }
-    // App Library
+    // a line, then the App Library: the first four apps, small
     Rectangle {
-        x: 18px + (root.n + root.r) * root.step + (root.r > 0 ? 17px : 0px); y: 14px; width: root.icon; height: root.icon;
-        border-radius: root.icon * 0.3;
-        background: Theme.on-surface.with-alpha(0.08);
-        Icon { d: NoxIcons.library; size: root.icon * 0.46; tint: Theme.on-surface; }
-        TouchArea { clicked => { Wm.library-open = true; } }
+        x: lib.x - 9px; y: 22px; width: 1px; height: root.icon - 16px;
+        background: Theme.on-surface.with-alpha(0.25);
+    }
+    lib := Rectangle {
+        x: 18px + (root.n + root.r) * root.step + (root.r > 0 ? 17px : 0px) + 17px; y: 14px; width: root.icon; height: root.icon;
+        border-radius: root.icon * 0.27;
+        background: Theme.dark ? #0e1016a8 : #ffffff80; border-width: 1px; border-color: Theme.rim;
+        opacity: lt.pressed ? 0.6 : 1; // at once when the library opens: the home is a still picture then
+        animate opacity { duration: lt.pressed ? 60ms : Wm.library-open ? 0ms : 260ms; easing: ease-out; }
+        for i in 4: Rectangle {
+            property <AppEntry> a: Wm.all-apps[i];
+            property <length> m: root.icon * 0.34;
+            x: root.icon * 0.13 + mod(i, 2) * (self.m + root.icon * 0.06); y: root.icon * 0.13 + floor(i / 2) * (self.m + root.icon * 0.06);
+            width: self.m; height: self.m; border-radius: self.m * 0.27; clip: true;
+            background: Style.icon-pack == 1 ? self.a.tone : Theme.on-surface.with-alpha(0.2);
+            if self.a.has-picture: Image { width: parent.width; height: parent.height; source: parent.a.picture; image-fit: cover; }
+            if !self.a.has-picture: Icon { d: parent.a.glyph; size: parent.m * 0.66; tint: Style.icon-pack == 1 ? parent.a.tone-on : Theme.on-surface; }
+        }
+        lt := TouchArea { clicked => { Wm.library-open = true; } }
     }
 }
 
@@ -288,11 +99,15 @@ export component AppMenu inherits Rectangle {
         { t: @tr("Open in Slide Over"), g: NoxIcons.over, k: "over" },
         { t: @tr("Open in a new window"), g: NoxIcons.window, k: "win" },
         { t: root.pinned ? @tr("Remove from Dock") : @tr("Add to Dock"), g: Icons.pin, k: "pin" },
+        { t: Nx.ctx-folder ? @tr("Folder colour") : @tr("Change the icon"), g: Icons.palette, k: "look" },
+        { t: @tr("Hide from the home screen"), g: Icons.visibility, k: "hide" },
         { t: @tr("App info"), g: Icons.info, k: "info" },
-        { t: @tr("Uninstall"), g: Icons.trash, k: "uninstall" },
+        { t: Nx.ctx-pair ? @tr("Remove") : @tr("Uninstall"), g: Icons.trash, k: "uninstall" },
     ];
     // which rows this app gets (desktop windows only in desktop mode)
     function shown(k: string) -> bool {
+        if (Nx.ctx-folder) { return k == "open" || k == "look"; }
+        if (Nx.ctx-pair) { return k == "open" || k == "look" || k == "pin" || k == "uninstall"; }
         if (k == "win") { return Wm.mode == 1; }
         if (k == "split" || k == "over") { return Wm.mode == 0; }
         if (k == "uninstall") { return root.removable; }
@@ -300,17 +115,17 @@ export component AppMenu inherits Rectangle {
     }
     width: 280px;
     height: col.preferred-height;
-    border-radius: 22px;
+    border-radius: 28px;
     drop-shadow-blur: Theme.lite ? 0px : 24px;
     drop-shadow-color: #00000050;
-    Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; border-radius: 22px; tint: 0.78; }
+    Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; border-radius: 28px; tint: 0.72; }
     col := VerticalLayout {
         padding: 6px;
         for r in root.rows: Rectangle {
             height: root.shown(r.k) ? 48px : 0px;
             visible: root.shown(r.k);
             border-radius: 16px;
-            background: ta.pressed ? Theme.on-surface.with-alpha(0.08) : transparent;
+            background: ta.pressed ? Theme.on-surface.with-alpha(0.08) : transparent; animate background { duration: ta.pressed ? 0ms : 240ms; easing: ease-out; }
             Text {
                 x: 16px; width: parent.width - 60px; text: r.t; vertical-alignment: center;
                 color: r.k == "uninstall" ? Theme.error : Theme.on-surface; font-family: Theme.body; font-size: 15px;
@@ -320,7 +135,13 @@ export component AppMenu inherits Rectangle {
                 clicked => {
                     let id = Wm.ctx-app;
                     Wm.ctx-app = "";
-                    if (r.k == "open") { Shell.open-app(id, Wm.ctx-x, Wm.ctx-y, 60px); }
+                    // asked from inside an open folder: it closes
+                    Shell.folder-open = false;
+                    if (r.k == "open") {
+                        if (Nx.ctx-folder) { Shell.open-folder(id); } else { Shell.open-app(id, Wm.ctx-x, Wm.ctx-y, 60px); }
+                    }
+                    if (r.k == "look") { Nx.look-open(id); }
+                    if (r.k == "hide") { Nx.hide-app(id); }
                     if (r.k == "split") { Wm.split(id); }
                     if (r.k == "over") { Wm.slide-over(id); }
                     if (r.k == "win") { Wm.open-win(id); }
@@ -333,36 +154,186 @@ export component AppMenu inherits Rectangle {
     }
 }
 
+// An open folder: the home goes out of focus and the card grows out of the
+// folder's icon. Its name on top (a tap renames it), a tap outside closes it,
+// an app held shows its menu, dragged out of the card it goes back to the home
+component FolderCard inherits Rectangle {
+    in property <bool> shown;
+    in property <length> inset;
+    in property <length> icon;
+    // the middle of the folder's icon
+    in property <length> fx;
+    in property <length> fy;
+    property <float> t: root.shown ? 1 : 0;
+    animate t { duration: Theme.lite ? 0ms : root.shown ? 300ms : 200ms; easing: root.shown ? Theme.decel : Theme.ease; }
+    property <int> n: Shell.folder-apps.length;
+    property <int> cols: root.n > 16 && root.width > 760px ? 6 : root.n > 9 || root.n == 4 || root.n > 6 ? 4 : 3;
+    property <int> rows: max(1, ceil(root.n / root.cols));
+    property <length> cw: root.icon + 52px;
+    property <length> ch: root.icon + 48px;
+    // an app held: how far it moved, and whether it is out of the card
+    property <length> dx;
+    property <length> dy;
+    property <bool> out: false;
+    changed shown => { if (!root.shown) { name.clear-focus(); root.out = false; root.dx = 0px; root.dy = 0px; } }
+    visible: root.t > 0.01;
+    if !Style.amoled && !Sys.no-wallpaper: Image { width: root.width; height: root.height; source: Style.wp-blur; image-fit: fill; opacity: root.out ? 0.4 : root.t; }
+    Rectangle { background: #000000.with-alpha((Style.amoled || Sys.no-wallpaper ? 0.86 : 0.3) * root.t); }
+    TouchArea { clicked => { Shell.folder-open = false; } }
+
+    card := Rectangle {
+        width: root.cols * root.cw + 32px;
+        height: root.rows * root.ch + 30px;
+        property <length> cx: (root.width - self.width) / 2;
+        property <length> cy: (root.height - root.inset - self.height) / 2;
+        property <float> s0: root.icon / self.width;
+        x: self.cx + (root.fx - self.cx - self.width / 2) * (1 - root.t);
+        y: self.cy + (root.fy - self.cy - self.height / 2) * (1 - root.t);
+        transform-scale: root.out ? 0.94 : self.s0 + (1 - self.s0) * root.t;
+        border-radius: 40px * Theme.round;
+        background: (Theme.dark ? #2c2c34 : #ffffff).with-alpha((root.out ? 0.3 : Theme.dark ? 0.72 : 0.66) * min(1, root.t * 2.5));
+        border-width: 1px; border-color: Theme.rim;
+        TouchArea { }
+        // while the card grows out of the icon its apps are one saved
+        // picture: scaled as they are, each name was drawn anew every frame
+        Rectangle {
+        width: card.width; height: card.height;
+        cache-rendering-hint: root.t < 0.999 && !root.out;
+        for a[i] in Shell.folder-apps: Rectangle {
+            property <bool> held: fa.long && fa.pressed;
+            x: 16px + Math.mod(i, root.cols) * root.cw + (root.cw - root.icon) / 2 + (self.held ? root.dx : 0px);
+            y: 22px + Math.floor(i / root.cols) * root.ch + (self.held ? root.dy : 0px);
+            width: root.icon; height: root.icon;
+            z: self.held ? 10 : 0;
+            AppIcon { x: 0; y: 0; app: a; size: root.icon; interactive: false; pressed: fa.pressed && !fa.long; zoom: parent.held ? 1.12 : 1; }
+            Dot { x: root.icon - 16px; y: -4px; count: a.badge; }
+            Text {
+                x: -20px; y: root.icon + 8px; width: root.icon + 40px; height: 20px;
+                text: a.name; horizontal-alignment: center; vertical-alignment: top; overflow: elide;
+                color: Theme.on-surface; font-family: Theme.body; font-size: 13px; font-weight: 500;
+                visible: !parent.held;
+            }
+            fa := TouchArea {
+                property <bool> long: false;
+                // where the finger went down on the screen: the icon moves
+                // under it, so its own coordinates would drift
+                property <length> sx;
+                property <length> sy;
+                accessible-role: button;
+                accessible-label: a.name;
+                pointer-event(e) => {
+                    if (e.kind == PointerEventKind.down) {
+                        self.long = false; root.dx = 0px; root.dy = 0px; root.out = false; Shell.touch-app(a.id);
+                        self.sx = self.absolute-position.x + self.mouse-x; self.sy = self.absolute-position.y + self.mouse-y;
+                    }
+                    if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                        if (self.long && root.out && e.kind == PointerEventKind.up) { Shell.folder-remove(a.id); Shell.folder-open = false; }
+                        root.dx = 0px; root.dy = 0px; root.out = false;
+                    }
+                }
+                moved => {
+                    if (self.long) {
+                        let gx = self.absolute-position.x + self.mouse-x;
+                        let gy = self.absolute-position.y + self.mouse-y;
+                        if (Math.abs(gx - self.sx) > 12px || Math.abs(gy - self.sy) > 12px) { Wm.ctx-app = ""; }
+                        root.dx = gx - self.sx; root.dy = gy - self.sy;
+                        let o = gx < card.absolute-position.x || gy < card.absolute-position.y || gx > card.absolute-position.x + card.width || gy > card.absolute-position.y + card.height;
+                        if (o != root.out) { Shell.haptic(); }
+                        root.out = o;
+                    }
+                }
+                clicked => {
+                    if (!self.long) {
+                        Shell.folder-open = false;
+                        // out of the folder's icon, where it goes back to
+                        Shell.open-app(a.id, root.absolute-position.x + root.fx - root.icon / 2, root.absolute-position.y + root.fy - root.icon / 2, root.icon);
+                    }
+                }
+            }
+            Timer {
+                interval: Nx.hold; running: fa.pressed && !fa.long;
+                triggered => {
+                    fa.long = true;
+                    Shell.haptic();
+                    Wm.ctx-x = fa.absolute-position.x;
+                    Wm.ctx-y = fa.absolute-position.y;
+                    Wm.ctx-app = a.id;
+                }
+            }
+        }
+        }
+    }
+    // the name, over the card
+    name := TextInput {
+        x: 40px; width: root.width - 80px; height: 48px;
+        y: card.cy - 68px;
+        opacity: max(0, root.t * 2 - 1);
+        text: Shell.folder-name;
+        color: Style.amoled || Sys.no-wallpaper ? #ffffff : Style.wp-ink;
+        font-family: Theme.display; font-size: 32px; font-weight: 700;
+        horizontal-alignment: center; vertical-alignment: center; single-line: true;
+        accepted => { Shell.rename-folder(Shell.folder-id, self.text); self.clear-focus(); }
+        edited => { Shell.rename-folder(Shell.folder-id, self.text); }
+    }
+}
+
 // The home itself
 export component NoxHome inherits Rectangle {
+    // the middle of the folder last tapped
+    property <length> fox: root.width / 2;
+    property <length> foy: root.height / 2;
+    // the icon a dragged app is held over: letting go makes a folder of both
+    property <int> merging: -1;
     // room at the bottom (keyboard, buttons) and on the right (button rail)
     in property <length> inset: 0px;
     in property <length> inset-r: 0px;
     in property <bool> shown: true;
     property <bool> land: root.width > root.height;
     property <length> uw: root.width - root.inset-r;
-    // widgets: a column on the left (landscape) or a row on top (upright)
-    // landscape: two widgets wide; the height decides how big they can be
-    // (three rows of them over the Dock)
-    property <length> wcol: root.land && Wm.home-widgets ? Math.min(340px, root.uw * 0.28, (root.height - root.inset - 52px - root.dock-h - 56px - 32px) / 3 * 2 + 16px) : 0px;
-    // upright: two rows of widgets (the screen is tall)
-    property <length> wrow: root.land || !Wm.home-widgets ? 0px : (root.uw - 48px - 48px) / 4 * 2 + 16px;
-    property <length> dock-icon: root.land ? 58px : 64px;
+    property <length> dock-icon: min((root.land ? 58px : 64px) * Nx.dock-scale, (root.uw - 90px) / (Shell.dock.length + (Wm.show-recent ? min(3, Wm.dock-recent.length) : 0) + 1) - 16px);
     property <length> dock-h: root.dock-icon + 28px;
     // the grid
-    property <length> gx: 24px + (root.wcol > 0px ? root.wcol + 24px : 0px);
-    property <length> gy: 28px + 24px + (root.wrow > 0px ? root.wrow + 20px : 0px);
+    property <length> gx: 24px;
+    property <length> gy: 28px + 24px;
     property <length> gw: root.uw - root.gx - 24px;
     property <length> gh: root.height - root.inset - root.gy - root.dock-h - 56px;
     // Settings > Icon size: small, normal, large
     property <length> icon: (root.land ? 64px : 70px) + (Style.icon-size - 1) * 10px;
     property <length> cell-w: Math.max(root.icon + 30px, root.gw / Math.max(1, root.cols));
     property <length> cell-h: root.icon + (Wm.home-labels ? 44px : 26px);
-    property <int> cols: Math.max(3, Math.min(8, Math.floor(root.gw / (root.icon + 52px))));
+    property <int> cols: Math.max(3, Math.min(root.land ? 10 : 8, Math.floor(root.gw / (root.icon + 52px))));
     property <int> rows: Math.max(1, Math.floor(root.gh / root.cell-h));
     property <int> per: root.cols * root.rows;
     property <int> n: Shell.apps.length;
-    property <int> pages: Math.max(1, Math.ceil(root.n / root.per));
+    // one page more while widgets are arranged: somewhere new to put one
+    property <int> pages: Math.max(1, Wm.home-pages) + (Wm.wedit || (Wm.free-icons && root.moving >= 0) ? 1 : 0);
+    // the engine places widgets and icons on this grid (src/wm/widgets.rs)
+    property <int> grid-key: root.cols * 1000000 + root.rows * 10000 + root.n * 2 + (root.land ? 1 : 0);
+    changed grid-key => { Wm.grid-is(root.cols, root.rows, root.land, root.n); }
+    init => { Wm.grid-is(root.cols, root.rows, root.land, root.n); }
+    property <int> go-page: Wm.go-page;
+    changed go-page => { if (root.go-page >= 0) { root.page = Math.min(root.go-page, root.pages - 1); Wm.go-page = -1; } }
+    changed pages => { if (root.page >= root.pages) { root.page = root.pages - 1; } }
+    pure function cell-of(i: int) -> int { return i < Wm.icon-cells.length ? Wm.icon-cells[i] : i; }
+    // the icon in a cell: -1 none
+    pure function icon-in(cell: int) -> int { return cell >= 0 && cell < Wm.cell-icons.length ? Wm.cell-icons[cell] : -1; }
+    // the widget in the hand, where its corner is on the grid's window, and
+    // the cell under it
+    property <int> wheld: -1;
+    property <length> wx;
+    property <length> wy;
+    // a finger that swipes on a card turns the page like one on the icons
+    function find() { Shell.touch-app(""); Shell.haptic(); Nx.cmd-find(""); Nx.cmd-open = true; }
+    function swipe(dx: length) {
+        root.swiping = true;
+        let edge = (root.page == 0 && dx > 0) || (root.page == root.pages - 1 && dx < 0);
+        root.drag = edge ? dx * 0.3 : dx;
+    }
+    function swipe-end() {
+        if (root.drag < -root.gw * 0.18 && root.page < root.pages - 1) { root.page += 1; }
+        if (root.drag > root.gw * 0.18 && root.page > 0) { root.page -= 1; }
+        root.drag = 0; root.swiping = false;
+    }
     in-out property <int> page: 0;
     property <length> drag: 0px;
     // a pressed icon (index) and a held one being dragged to a new place
@@ -370,18 +341,41 @@ export component NoxHome inherits Rectangle {
     property <int> moving: -1;
     property <length> mx;
     property <length> my;
+    // where the held icon would go, and once it rests there a moment the
+    // others make room: each between the two places moves one over
+    property <int> aim: root.moving >= 0 && root.merging < 0 && !Wm.free-icons ? root.place(root.mx, root.my) : -1;
+    property <int> gap: -1;
+    property <int> open-at: root.moving < 0 || root.merging >= 0 || root.gap < 0 ? root.moving : root.gap;
+    Timer { interval: 170ms; running: root.aim >= 0 && root.aim != root.gap; triggered => { root.gap = root.aim; } }
+    pure function seat(i: int) -> int {
+        if (root.moving < 0 || i == root.moving) { return i; }
+        if (i > root.moving && i <= root.open-at) { return i - 1; }
+        if (i < root.moving && i >= root.open-at) { return i + 1; }
+        return i;
+    }
+    // placed freely: the cell under the held icon, empty or not
+    property <int> fc: Math.max(0, Math.min(root.cols - 1, Math.floor((root.mx - root.ox) / root.cell-w)));
+    property <int> fr: Math.max(0, Math.min(root.rows - 1, Math.floor(root.my / root.cell-h)));
+    // held at the side of the screen: the next page
+    Timer {
+        interval: 700ms;
+        running: Wm.free-icons && root.moving >= 0 && root.merging < 0 && ((root.mx > root.gw - 36px && root.page < root.pages - 1) || (root.mx < 36px && root.page > 0));
+        triggered => { if (root.mx > root.gw / 2) { root.page += 1; } else { root.page -= 1; } Shell.haptic(); }
+    }
     property <bool> swiping: false;
+    // a finger is on an icon or turns the page
+    out property <bool> busy: root.swiping || root.down >= 0;
     // left over margins: the grid sits in the middle of its area
     property <length> ox: (root.gw - root.cols * root.cell-w) / 2;
 
-    function slot-x(i: int) -> length {
-        let p = Math.floor(i / root.per);
-        let k = i - p * root.per;
+    pure function slot-x(i: int) -> length {
+        let p = Math.floor(root.cell-of(i) / root.per);
+        let k = root.cell-of(i) - p * root.per;
         return p * root.gw + root.ox + Math.mod(k, root.cols) * root.cell-w + (root.cell-w - root.icon) / 2;
     }
-    function slot-y(i: int) -> length {
-        let p = Math.floor(i / root.per);
-        let k = i - p * root.per;
+    pure function slot-y(i: int) -> length {
+        let p = Math.floor(root.cell-of(i) / root.per);
+        let k = root.cell-of(i) - p * root.per;
         return Math.floor(k / root.cols) * root.cell-h;
     }
     // the icon under a point of the grid area (-1 none)
@@ -389,47 +383,70 @@ export component NoxHome inherits Rectangle {
         let c = Math.floor((x - root.ox) / root.cell-w);
         let r = Math.floor(y / root.cell-h);
         if (c < 0 || c >= root.cols || r < 0 || r >= root.rows) { return -1; }
-        let i = root.page * root.per + r * root.cols + c;
-        if (i >= root.n) { return -1; }
+        return root.icon-in(root.page * root.per + r * root.cols + c);
+    }
+    // the icon right under a dragged one (its middle, not its edge): -1 none
+    function over(x: length, y: length) -> int {
+        let i = root.hit(x, y);
+        if (i < 0 || i == root.moving || Shell.apps[root.moving].folder) { return -1; }
+        if (Math.abs(x + root.page * root.gw - root.slot-x(i) - root.icon / 2) > root.icon * 0.36) { return -1; }
+        if (Math.abs(y - root.slot-y(i) - root.icon / 2) > root.icon * 0.36) { return -1; }
         return i;
     }
     // where a dragged icon would go
-    function place(x: length, y: length) -> int {
+    pure function place(x: length, y: length) -> int {
         let c = Math.max(0, Math.min(root.cols - 1, Math.floor((x - root.ox) / root.cell-w)));
         let r = Math.max(0, Math.min(root.rows - 1, Math.floor(y / root.cell-h)));
-        return Math.min(root.n - 1, root.page * root.per + r * root.cols + c);
+        let cell = root.page * root.per + r * root.cols + c;
+        let i = root.icon-in(cell);
+        if (i >= 0) { return i; }
+        // past the last icon: the end. Over a widget: where it was
+        return cell > root.cell-of(root.n - 1) ? root.n - 1 : root.moving;
     }
 
-    Wallpaper { home: true; width: root.width; height: root.height; zoom: Shell.screen == ScreenId.lock ? 1.08 : 1; }
-
-    if root.wcol > 0px || root.wrow > 0px: Widgets {
-        x: 24px; y: 28px + 24px;
-        width: root.land ? root.wcol : root.uw - 48px;
-        height: root.land ? root.height - root.inset - 52px - root.dock-h - 40px : root.wrow;
-        upright: !root.land;
-        sw: root.width; sh: root.height;
-    }
+    // (no zoom of its own: main.slint moves the whole home, one saved picture)
+    Wallpaper { home: true; width: root.width; height: root.height; }
 
     // the pages of apps
     grid := Rectangle {
         x: root.gx; y: root.gy; width: root.gw; height: root.rows * root.cell-h;
         clip: true;
-        Rectangle {
+        visible: !Nx.quiet-home;
+        pg := Rectangle {
             x: -root.page * root.gw + root.drag;
             animate x { duration: root.swiping || Theme.lite ? 0ms : 380ms; easing: Theme.decel; }
+            // where it would go
+            if Wm.free-icons && root.moving >= 0 && root.merging < 0: Rectangle {
+                x: root.page * root.gw + root.ox + root.fc * root.cell-w + (root.cell-w - root.icon) / 2 - 5px; y: root.fr * root.cell-h - 5px;
+                width: root.icon + 10px; height: root.icon + 10px; border-radius: 22px * Theme.round;
+                background: Style.wp-ink.with-alpha(0.10); border-width: 1.5px; border-color: Style.wp-ink.with-alpha(0.45);
+            }
             for a[i] in Shell.apps: Rectangle {
                 property <bool> lifted: i == root.moving;
-                x: self.lifted ? root.mx - root.icon / 2 + root.page * root.gw - root.drag : root.slot-x(i);
-                y: self.lifted ? root.my - root.icon / 2 : root.slot-y(i);
+                x: self.lifted ? root.mx - root.icon / 2 - pg.x : root.slot-x(root.seat(i));
+                y: self.lifted ? root.my - root.icon / 2 : root.slot-y(root.seat(i));
+                // only while one is held: let go, every icon is at its place at once
+                animate x, y { duration: ((root.moving >= 0 && !self.lifted) || Wm.wedit) && !Theme.lite ? 240ms : 0ms; easing: Theme.decel; }
                 width: root.icon; height: root.icon + 40px;
                 z: self.lifted ? 5 : 0;
+                if i == root.merging: Rectangle {
+                    x: -9px; y: -9px; width: root.icon + 18px; height: root.icon + 18px; border-radius: 24px * Theme.round;
+                    background: Style.wp-ink.with-alpha(0.22); border-width: 1px; border-color: Style.wp-ink.with-alpha(0.5);
+                }
                 AppIcon {
                     // at the top of its cell (Slint would centre it over the name)
                     x: 0; y: 0;
                     app: a; size: root.icon; interactive: false; pressed: i == root.down;
-                    transform-scale: parent.lifted ? 1.15 : (i == root.down ? 0.9 : 1);
+                    zoom: parent.lifted ? 1.15 : 1;
                 }
                 Dot { x: root.icon - 16px; y: -4px; count: a.badge; }
+                // chosen to move with the others
+                if Wm.wedit && Wm.free-icons && i != root.moving: tick := Rectangle {
+                    property <bool> on: i < Wm.icon-picked.length && Wm.icon-picked[i];
+                    x: -6px; y: 0px; width: 24px; height: 24px; border-radius: 12px;
+                    background: self.on ? Theme.primary : #00000059; border-width: 1.5px; border-color: #ffffff;
+                    if tick.on: Path { width: 12px; height: 12px; viewbox-width: 24; viewbox-height: 24; commands: "M4 13 L10 19 L21 6"; stroke: Theme.on-primary; stroke-width: 2px; stroke-line-cap: round; fill: transparent; }
+                }
                 Text {
                     // a fixed box under the icon: the name never covers it
                     y: root.icon + 8px; height: 20px; width: root.icon + 36px; x: -18px;
@@ -446,8 +463,21 @@ export component NoxHome inherits Rectangle {
         // hold and move drags the icon, a sideways swipe turns the page
         ta := TouchArea {
             property <int> held: -1;
+            // an empty spot held or tapped twice: what Settings > Gestures says
+            property <bool> empty: false;
+            property <bool> spent: false;
+            double-clicked => {
+                if (self.empty && !self.spent && root.hit(self.mouse-x, self.mouse-y) < 0) { Nx.gesture("dbl"); }
+            }
             Timer {
-                interval: 480ms;
+                interval: Nx.hold;
+                running: ta.pressed && ta.empty && !ta.spent && !root.swiping;
+                triggered => { ta.spent = true; Nx.gesture("hold"); }
+            }
+            // (never self.running = false here: that drops the rule below for
+            // good, and the second long press never comes)
+            Timer {
+                interval: Nx.hold;
                 running: ta.pressed && ta.held < 0 && !root.swiping && root.down >= 0;
                 triggered => {
                     ta.held = root.down;
@@ -455,42 +485,60 @@ export component NoxHome inherits Rectangle {
                     Wm.ctx-app = Shell.apps[root.down].id;
                     Wm.ctx-x = grid.absolute-position.x + root.slot-x(root.down) - root.page * root.gw;
                     Wm.ctx-y = grid.absolute-position.y + root.slot-y(root.down);
-                    self.running = false;
                 }
             }
             pointer-event(e) => {
                 if (e.kind == PointerEventKind.down) {
                     root.down = root.hit(self.mouse-x, self.mouse-y);
+                    if (root.down >= 0 && !Shell.apps[root.down].folder && !Wm.wedit) { Shell.touch-app(Shell.apps[root.down].id); }
+                    self.empty = root.down < 0;
+                    self.spent = false;
                     self.held = -1;
                     root.swiping = false;
                 }
                 if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
                     if (root.moving >= 0) {
                         let to = root.place(root.mx, root.my);
-                        if (to != root.moving) { Shell.move-app(root.moving, to); }
+                        if (e.kind == PointerEventKind.up && root.merging >= 0) { Shell.merge-apps(root.moving, root.merging); }
+                        else if (Wm.free-icons) { if (e.kind == PointerEventKind.up) { Wm.icon-place(root.moving, root.page, root.fc, root.fr); } }
+                        else if (to != root.moving) { Shell.move-app(root.moving, to); }
                     } else if (root.swiping) {
                         if (root.drag < -root.gw * 0.18 && root.page < root.pages - 1) { root.page += 1; }
                         if (root.drag > root.gw * 0.18 && root.page > 0) { root.page -= 1; }
+                    } else if (Wm.wedit) {
+                        if (e.kind == PointerEventKind.up && self.empty && !self.spent) { Wm.wedit = false; }
+                        else if (e.kind == PointerEventKind.up && root.down >= 0 && self.held < 0 && Wm.free-icons) { Shell.haptic(); Wm.icon-pick(root.down); }
                     } else if (e.kind == PointerEventKind.up && root.down >= 0 && self.held < 0) {
                         let a = Shell.apps[root.down];
-                        if (a.folder) { Shell.open-folder(a.id); }
+                        if (a.folder) {
+                            root.fox = root.gx + root.slot-x(root.down) - root.page * root.gw + root.icon / 2;
+                            root.foy = root.gy + root.slot-y(root.down) + root.icon / 2;
+                            Plus.folder-tap(a.id, grid.absolute-position.x + root.slot-x(root.down) - root.page * root.gw, grid.absolute-position.y + root.slot-y(root.down), root.icon);
+                        }
                         else { Shell.open-app(a.id, grid.absolute-position.x + root.slot-x(root.down) - root.page * root.gw, grid.absolute-position.y + root.slot-y(root.down), root.icon); }
                     }
-                    root.drag = 0; root.down = -1; root.moving = -1; root.swiping = false; self.held = -1;
+                    root.drag = 0; root.down = -1; root.moving = -1; root.merging = -1; root.swiping = false; self.held = -1;
                 }
             }
             moved => {
                 let dx = self.mouse-x - self.pressed-x;
                 let dy = self.mouse-y - self.pressed-y;
                 if (self.held >= 0) {
-                    if (root.moving < 0 && (Math.abs(dx) > 10px || Math.abs(dy) > 10px)) {
-                        root.moving = self.held; Wm.ctx-app = "";
+                    if (root.moving < 0 && !Nx.home-locked && (Math.abs(dx) > 10px || Math.abs(dy) > 10px)) {
+                        root.gap = self.held; root.moving = self.held; Wm.ctx-app = "";
                     }
-                    if (root.moving >= 0) { root.mx = self.mouse-x; root.my = self.mouse-y; }
+                    if (root.moving >= 0) {
+                        root.mx = self.mouse-x; root.my = self.mouse-y;
+                        let o = root.over(self.mouse-x, self.mouse-y);
+                        if (o != root.merging) { if (o >= 0) { Shell.haptic(); } root.merging = o; }
+                    }
                     return;
                 }
+                // pulled down in the middle of the home: the search
+                if (!root.swiping && !self.spent && !Wm.wedit && dy > 90px && dy > 2 * Math.abs(dx)) { self.spent = true; root.down = -1; root.find(); }
+                if (self.spent) { return; }
                 if (!root.swiping && Math.abs(dx) > 14px && Math.abs(dx) > Math.abs(dy)) {
-                    root.swiping = true; root.down = -1;
+                    root.swiping = true; root.down = -1; Shell.touch-app("");
                 }
                 if (root.swiping) {
                     // resistance past the first and the last page
@@ -499,9 +547,135 @@ export component NoxHome inherits Rectangle {
                 }
             }
         }
+        // the widgets of every page, over the icons' touch area
+        Rectangle {
+            x: pg.x; width: root.gw; height: parent.height;
+            for w[wi] in Wm.witems: tile := Rectangle {
+                property <bool> lifted: w.id == root.wheld;
+                property <length> rx: root.ox + w.c * root.cell-w + 6px;
+                property <length> ry: w.r * root.cell-h;
+                // near enough to be seen: the others keep their picture
+                visible: self.lifted || Math.abs(w.page - root.page) <= 1;
+                x: self.lifted ? root.wx - pg.x : w.page * root.gw + self.rx;
+                y: self.lifted ? root.wy : self.ry;
+                width: w.w * root.cell-w - 12px; height: w.h * root.cell-h - 18px;
+                z: self.lifted ? 5 : 0;
+                animate x, y, width, height { duration: Wm.wedit && !tile.lifted && !Theme.lite ? 240ms : 0ms; easing: Theme.decel; }
+                transform-scale: self.lifted ? 1.04 : 1;
+                function lift(x: length, y: length) {
+                    if (root.wheld < 0) {
+                        root.wheld = w.id;
+                        root.wx = tile.absolute-position.x - grid.absolute-position.x; root.wy = tile.y;
+                        tile.fx = x - root.wx; tile.fy = y - root.wy; tile.key = -1;
+                    }
+                }
+                property <length> fx;
+                property <length> fy;
+                property <int> key: -1;
+                function carry(x: length, y: length) {
+                    root.wx = x - tile.fx; root.wy = y - tile.fy;
+                }
+                // the cell its corner is nearest to
+                property <int> tc: Math.max(0, Math.min(root.cols - w.w, Math.round((root.wx - root.ox) / root.cell-w)));
+                property <int> tr: Math.max(0, Math.min(root.rows - w.h, Math.round(root.wy / root.cell-h)));
+                property <int> want: root.page * 10000 + self.tr * 100 + self.tc;
+                function drop() {
+                    if (root.wheld == w.id) {
+                        root.wheld = -1;
+                        Wm.widget-place(w.id, root.page, tile.tc, tile.tr, w.w, w.h);
+                    }
+                }
+                // rests over a place a moment: the others make room
+                Timer {
+                    interval: 160ms; running: tile.lifted && tile.want != tile.key;
+                    triggered => { tile.key = tile.want; Wm.widget-over(w.id, root.page, tile.tc, tile.tr, w.w, w.h); }
+                }
+                // held at the edge of the screen: the next page
+                Timer {
+                    interval: 700ms;
+                    running: tile.lifted && ((root.wx > root.gw - tile.width * 0.6 && root.page < root.pages - 1) || (root.wx < -tile.width * 0.4 && root.page > 0));
+                    triggered => { if (root.wx > 0) { root.page += 1; } else { root.page -= 1; } Shell.haptic(); }
+                }
+                // the finger that held the card down still carries it
+                property <bool> hand: Wm.hand;
+                changed hand => {
+                    let hx = Wm.hand-x - tile.absolute-position.x;
+                    let hy = Wm.hand-y - tile.absolute-position.y;
+                    if (tile.hand && hx >= 0 && hy >= 0 && hx <= tile.width && hy <= tile.height) { tile.lift(Wm.hand-x, Wm.hand-y); }
+                    else if (!tile.hand) { tile.drop(); }
+                }
+                property <length> hand-x: Wm.hand-x;
+                property <length> hand-y: Wm.hand-y;
+                changed hand-x => { if (tile.hand && tile.lifted) { tile.carry(Wm.hand-x, Wm.hand-y); } }
+                changed hand-y => { if (tile.hand && tile.lifted) { tile.carry(Wm.hand-x, Wm.hand-y); } }
+
+                sg := SwipeGestureHandler {
+                    enabled: !Wm.wedit;
+                    handle-swipe-left: true; handle-swipe-right: true; handle-swipe-down: true;
+                    property <length> dx: self.current-position.x - self.pressed-position.x;
+                    property <length> dy: self.current-position.y - self.pressed-position.y;
+                    // from where the finger came down, the page's own move added
+                    moved => { if (root.swiping || abs(self.dx) >= abs(self.dy)) { root.swipe(self.dx + root.drag); } }
+                    swiped => { if (!root.swiping && self.dy > 90px) { root.find(); } root.swipe-end(); }
+                    cancelled => { root.swipe-end(); }
+                    WidgetCard {
+                        kind: w.kind; id: w.id; picture: w.picture; state: w.state;
+                        width: tile.width; height: tile.height;
+                        sw: root.width; sh: root.height; gx: root.gx + tile.rx; gy: root.gy + tile.ry;
+                        cache-rendering-hint: true;
+                    }
+                }
+                if Wm.wedit: Rectangle {
+                    border-radius: 28px * Theme.round; border-width: 2px; border-color: tile.lifted ? Theme.primary : #ffffff73;
+                    ed := TouchArea {
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.down) { tile.lift(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+                            if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { tile.drop(); }
+                        }
+                        moved => { tile.carry(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+                    }
+                    // away with it
+                    Rectangle {
+                        x: 6px; y: 6px; width: 34px; height: 34px; border-radius: 17px; background: Theme.dark ? #3a3a3ef2 : #fffffff2; border-width: 1px; border-color: #00000026;
+                        Rectangle { width: 14px; height: 3px; border-radius: 1.5px; background: Theme.on-surface; }
+                        TouchArea { x: -8px; y: -8px; width: 52px; height: 52px; clicked => { Wm.widget-remove(w.id); } }
+                    }
+                    // its size, a cell at a time
+                    if w.mw > w.lw || w.mh > w.lh: Rectangle {
+                        x: parent.width - 46px; y: parent.height - 46px; width: 46px; height: 46px;
+                        Path {
+                            width: 24px; height: 24px; viewbox-width: 24; viewbox-height: 24; fill: transparent;
+                            commands: "M22 4 A18 18 0 0 1 4 22"; stroke: #ffffff; stroke-width: 5px; stroke-line-cap: round;
+                        }
+                        rz := TouchArea {
+                            property <int> w0;
+                            property <int> h0;
+                            property <length> x0;
+                            property <length> y0;
+                            property <int> last;
+                            property <int> nw: Math.max(w.lw, Math.min(Math.min(w.mw, root.cols - w.c), self.w0 + Math.round((self.absolute-position.x + self.mouse-x - self.x0) / root.cell-w)));
+                            property <int> nh: Math.max(w.lh, Math.min(Math.min(w.mh, root.rows - w.r), self.h0 + Math.round((self.absolute-position.y + self.mouse-y - self.y0) / root.cell-h)));
+                            pointer-event(e) => {
+                                if (e.kind == PointerEventKind.down) {
+                                    self.w0 = w.w; self.h0 = w.h; self.last = w.w * 100 + w.h;
+                                    self.x0 = self.absolute-position.x + self.mouse-x; self.y0 = self.absolute-position.y + self.mouse-y;
+                                }
+                                if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { Wm.widget-place(w.id, w.page, w.c, w.r, w.w, w.h); }
+                            }
+                            moved => {
+                                if (self.nw * 100 + self.nh != self.last) {
+                                    self.last = self.nw * 100 + self.nh;
+                                    Wm.widget-over(w.id, w.page, w.c, w.r, self.nw, self.nh);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     // page dots
-    if root.pages > 1: HorizontalLayout {
+    if root.pages > 1 && !Nx.quiet-home: HorizontalLayout {
         y: root.gy + root.rows * root.cell-h + 4px; x: root.gx; width: root.gw; height: 16px;
         alignment: center; spacing: 9px;
         for p in root.pages: Rectangle {
@@ -510,50 +684,116 @@ export component NoxHome inherits Rectangle {
         }
     }
 
-    Dock {
+    // the Dock's second row, and the handle that opens it
+    if Nx.dock-more && Nx.dock-open: Rectangle {
+        property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999;
+        width: max(220px, Nx.suggest.length * (root.dock-icon + 16px) + 20px); height: root.dock-icon + 28px;
+        x: (root.uw - self.width) / 2; y: dk.y - self.height - 26px;
+        Glass { width: parent.width; height: parent.height; sw: root.width; sh: root.height; border-radius: 30px; tint: 0.6; }
+        if Nx.suggest.length == 0: Text { text: @tr("Nothing opened lately"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; }
+        for a[i] in Nx.suggest: AppIcon {
+            x: 18px + i * (root.dock-icon + 16px); y: 14px; app: a; size: root.dock-icon;
+            activated(x, y, s) => { Nx.dock-open = false; Shell.open-app(a.id, x, y, s); }
+        }
+    }
+    if Nx.dock-more: Rectangle {
+        x: (root.uw - self.width) / 2; y: dk.y - 24px; width: 96px; height: 24px;
+        Rectangle { width: 40px; height: 5px; border-radius: 3px; background: #ffffff.with-alpha(Nx.dock-open ? 0.9 : 0.55); }
+        accessible-role: button;
+        accessible-label: @tr("More apps");
+        TouchArea { clicked => { if (!Nx.dock-open) { Nx.suggest-now(); } Nx.dock-open = !Nx.dock-open; } }
+    }
+    dk := Dock {
         sw: root.width; sh: root.height;
         icon: root.dock-icon;
         x: (root.uw - self.width) / 2;
         y: root.height - root.inset - self.height - 18px;
+        cache-rendering-hint: true;
+        visible: !Wm.wedit;
     }
 
-    // the widget editor: each widget on or off, and moved up the list
+    FolderCard {
+        z: 40;
+        width: root.width; height: root.height; inset: root.inset;
+        shown: Shell.folder-open && root.shown;
+        icon: root.icon; fx: root.fox; fy: root.foy;
+    }
+
+    // arranging: what the Dock's place says then
     if Wm.wedit: Rectangle {
-        z: 50;
-        background: #000000.with-alpha(0.45);
-        TouchArea { clicked => { Wm.wedit = false; } }
-        Rectangle {
-            width: Math.min(root.width - 48px, 460px); height: Math.min(root.height - 120px, 96px + Wm.wkinds.length * 64px);
-            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-            border-radius: 28px; background: Theme.container-high; clip: true;
-            TouchArea { }
-            Text { x: 24px; y: 22px; text: @tr("Widgets"); color: Theme.on-surface; font-family: Theme.display; font-size: 22px; font-weight: 600; }
-            Text { x: 24px; y: 52px; width: parent.width - 120px; text: @tr("Turn widgets on or off, and move them up"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; overflow: elide; }
-            Rectangle {
-                x: parent.width - 84px; y: 20px; width: 64px; height: 36px; border-radius: 18px; background: Theme.primary;
-                Text { text: @tr("Done"); color: Theme.on-primary; font-family: Theme.body; font-size: 14px; font-weight: 600; }
-                TouchArea { clicked => { Wm.wedit = false; } }
-            }
-            for k[i] in Wm.wkinds: Rectangle {
-                x: 12px; y: 84px + i * 64px; width: parent.width - 24px; height: 60px; border-radius: 16px;
-                background: k.on ? Theme.primary-container.with-alpha(0.5) : transparent;
-                Text { x: 16px; text: k.name; color: Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 500; vertical-alignment: center; }
-                // up the list
-                if i > 0: Rectangle {
-                    x: parent.width - 132px; y: 10px; width: 40px; height: 40px; border-radius: 20px; background: Theme.on-surface.with-alpha(0.08);
-                    Text { text: "↑"; color: Theme.on-surface; font-size: 18px; font-weight: 600; }
-                    TouchArea { clicked => { Wm.widget-up(k.kind); } }
-                }
-                // on or off
-                Rectangle {
-                    x: parent.width - 76px; y: 14px; width: 56px; height: 32px; border-radius: 16px;
-                    background: k.on ? Theme.primary : Theme.on-surface.with-alpha(0.2);
-                    animate background { duration: 160ms; }
-                    Rectangle {
-                        x: k.on ? parent.width - 28px : 4px; y: 4px; width: 24px; height: 24px; border-radius: 12px; background: #ffffff;
-                        animate x { duration: 160ms; easing: Theme.ease; }
+        z: 45;
+        y: root.height - root.inset - root.dock-h - 18px; height: root.dock-h;
+        x: (root.uw - self.width) / 2; width: Math.min(root.uw - 48px, Wm.icons-put ? 700px : 560px);
+        Glass { width: parent.width; height: parent.height; sw: root.width; sh: root.height; border-radius: 34px * Theme.round; tint: 0.6; }
+        TouchArea { }
+        HorizontalLayout {
+            padding: 16px; spacing: 12px;
+            for b[i] in Wm.icons-put ? [@tr("Add a widget"), @tr("As at first"), @tr("Done"), @tr("Tidy icons")] : [@tr("Add a widget"), @tr("As at first"), @tr("Done")]: Rectangle {
+                horizontal-stretch: 1; border-radius: self.height / 2; background: i == 0 ? Theme.primary : Theme.on-surface.with-alpha(bt.pressed ? 0.24 : 0.12);
+                Text { width: parent.width - 16px; horizontal-alignment: center; overflow: elide; text: b; color: i == 0 ? Theme.on-primary : Theme.on-surface; font-family: Theme.body; font-size: 16px; font-weight: 600; }
+                bt := TouchArea {
+                    clicked => {
+                        if (i == 0) { Wm.gallery(0); root.wcat = 0; Wm.wadd = true; }
+                        else if (i == 1) { Wm.widgets-reset(); }
+                        else if (i == 3) { Wm.icons-tidy(); }
+                        else { Wm.wedit = false; }
                     }
-                    TouchArea { clicked => { Wm.widget-toggle(k.kind); } }
+                }
+            }
+        }
+    }
+    property <int> wcat: 0;
+    property <bool> arranging: Wm.wedit;
+    changed arranging => { if (!root.arranging) { root.wheld = -1; Wm.icon-pick(-1); Wm.wadd = false; if (root.page >= Wm.home-pages) { root.page = Wm.home-pages - 1; } } }
+    // the gallery: the real cards, a kind at a time
+    if Wm.wadd && Wm.wedit: Rectangle {
+        z: 50;
+        background: #000000.with-alpha(0.5);
+        TouchArea { clicked => { Wm.wadd = false; } }
+        gal := Rectangle {
+            width: Math.min(root.width - 48px, 860px); height: root.height - root.inset - 120px;
+            x: (parent.width - self.width) / 2; y: 60px;
+            border-radius: 34px * Theme.round; background: Theme.container-high; clip: true;
+            TouchArea { }
+            Text { x: 28px; y: 24px; text: @tr("Widgets"); color: Theme.on-surface; font-family: Theme.display; font-size: 26px; font-weight: 700; }
+            Rectangle {
+                x: parent.width - 108px; y: 18px; width: 84px; height: 44px; border-radius: 22px; background: Theme.on-surface.with-alpha(0.1);
+                Text { text: @tr("Close"); color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600; }
+                TouchArea { clicked => { Wm.wadd = false; } }
+            }
+            Flickable {
+                x: 0; y: 74px; width: parent.width; height: 48px; viewport-width: chips.preferred-width; viewport-height: 48px;
+                chips := HorizontalLayout {
+                    x: 0; height: 44px; padding-left: 24px; padding-right: 24px; spacing: 10px;
+                    for t[i] in [@tr("Time"), @tr("The day"), @tr("Weather and places"), @tr("Music and photos"), @tr("Tablet"), @tr("Apps and tools"), @tr("Android")]: Rectangle {
+                        width: ct.preferred-width + 32px; border-radius: 22px; background: root.wcat == i ? Theme.primary : Theme.on-surface.with-alpha(0.09);
+                        ct := Text { text: t; color: root.wcat == i ? Theme.on-primary : Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600; }
+                        TouchArea { clicked => { root.wcat = i; Wm.gallery(i); gl.viewport-y = 0px; } }
+                    }
+                }
+            }
+            if Wm.wgallery.length == 0: Text { width: parent.width - 80px; horizontal-alignment: center; wrap: word-wrap; text: @tr("No Android app here has a widget. Install one that does and it shows up here"); color: Theme.on-surface-variant; font-family: Theme.body; font-size: 17px; }
+            gl := Flickable {
+                y: 134px; width: parent.width; height: parent.height - 134px;
+                property <length> cw: (gal.width - 24px * 3) / 2;
+                viewport-width: self.width; viewport-height: Math.ceil(Wm.wgallery.length / 2) * 262px + 24px;
+                for g[i] in Wm.wgallery: gc := Rectangle {
+                    property <length> pw: g.w * root.cell-w - 12px;
+                    property <length> ph: g.h * root.cell-h - 18px;
+                    property <float> f: Math.min(1, Math.min((gl.cw - 24px) / self.pw, 188px / self.ph));
+                    x: 24px + mod(i, 2) * (gl.cw + 24px); y: Math.floor(i / 2) * 262px; width: gl.cw; height: 250px; border-radius: 26px;
+                    background: Theme.on-surface.with-alpha(gt.pressed ? 0.14 : 0.05);
+                    Rectangle {
+                        y: 12px; width: parent.width; height: 188px; clip: true;
+                        if g.kind != "android": WidgetCard {
+                            kind: g.kind; width: gc.pw; height: gc.ph; transform-scale: gc.f; cache-rendering-hint: true;
+                            sw: root.width; sh: root.height; gx: 200px; gy: 300px;
+                        }
+                        if g.kind == "android" && g.has-picture: Image { source: g.picture; width: parent.width - 48px; height: 172px; image-fit: contain; }
+                        if g.kind == "android" && !g.has-picture: Icon { d: Icons.phone-f; size: 56px; tint: Theme.on-surface-variant; }
+                    }
+                    Text { x: 12px; y: 208px; width: parent.width - 24px; horizontal-alignment: center; overflow: elide; text: g.sub != "" ? g.name + " · " + g.sub : g.name; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600; }
+                    gt := TouchArea { clicked => { Shell.haptic(); Wm.widget-add(g.kind, g.arg, root.page); Wm.wadd = false; } }
                 }
             }
         }
@@ -572,9 +812,20 @@ export component AppLibrary inherits Rectangle {
     property <length> ch: root.fh + 34px;
     property <int> rows: Math.ceil(Wm.library.length / root.ccols);
     property <int> acols: Math.max(4, Math.floor((root.width - 2 * root.pad) / 112px));
+    // kept while closed (main.slint): it opens again from the top
+    in property <bool> shown: true;
+    // open and still: its background and each card are saved pictures then,
+    // drawn once and only moved by a scroll (a scroll took the Mali 18 to
+    // 22 ms a frame). Not while it fades: it is one picture itself then
+    in property <bool> rest: false;
+    changed shown => { if (!root.shown) { root.open-cat = -1; lib.viewport-y = 0px; } }
     // the group opened in full (-1 none)
     property <int> open-cat: -1;
-    Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; tint: 0.72; border-width: 0px; }
+    Rectangle {
+        width: root.width; height: root.height;
+        cache-rendering-hint: root.rest;
+        Glass { width: root.width; height: root.height; sw: root.sw; sh: root.sh; tint: 0.72; border-width: 0px; }
+    }
     TouchArea { clicked => { if (root.open-cat >= 0) { root.open-cat = -1; } else { Wm.library-open = false; } } }
     Text { x: root.pad; y: 52px; text: @tr("App Library"); color: Theme.on-surface; font-family: Theme.display; font-size: 32px; font-weight: 600; }
     Rectangle {
@@ -583,16 +834,22 @@ export component AppLibrary inherits Rectangle {
         Icon { d: Icons.close; size: 22px; tint: Theme.on-surface; }
         TouchArea { clicked => { Wm.library-open = false; } }
     }
-    Flickable {
+    // where a letter's first app is
+    property <length> all-y: 10px + root.rows * (root.ch + 20px) + 64px;
+    function jump(i: int) {
+        lib.viewport-y = -Math.max(0px, Math.min(lib.viewport-height - lib.height, root.all-y + Math.floor(i / root.acols) * 112px - 12px));
+    }
+    lib := Flickable {
         y: 112px; height: root.height - 112px;
         viewport-height: 20px + root.rows * (root.ch + 20px) + 60px + Math.ceil(Wm.all-apps.length / root.acols) * 112px + 40px;
         for c[i] in Wm.library: Rectangle {
             x: root.pad + Math.mod(i, root.ccols) * (root.cw + 20px);
             y: 10px + Math.floor(i / root.ccols) * (root.ch + 20px);
             width: root.cw; height: root.ch;
+            cache-rendering-hint: root.rest;
             Rectangle {
-                width: root.cw; height: root.fh; border-radius: 26px;
-                background: Theme.on-surface.with-alpha(0.08);
+                y: 0; width: root.cw; height: root.fh; border-radius: 30px;
+                background: Theme.lift; border-width: 1px; border-color: Theme.rim;
                 property <length> big: Math.min((root.cw - 3 * 18px) / 2, (root.fh - 3 * 14px) / 2);
                 property <length> ox: (root.cw - 2 * self.big - 18px) / 2;
                 property <length> oy: (root.fh - 2 * self.big - 14px) / 2;
@@ -622,6 +879,7 @@ export component AppLibrary inherits Rectangle {
             x: root.pad + Math.mod(i, root.acols) * self.cw2 + (self.cw2 - 64px) / 2;
             y: 10px + root.rows * (root.ch + 20px) + 64px + Math.floor(i / root.acols) * 112px;
             width: 64px; height: 100px;
+            cache-rendering-hint: root.rest;
             AppIcon {
                 y: 0; app: a; size: 64px;
                 activated(x, y, s) => { Wm.library-open = false; Shell.open-app(a.id, x, y, s); }
@@ -629,8 +887,30 @@ export component AppLibrary inherits Rectangle {
             Text { y: 70px; x: -18px; width: 100px; text: a.name; horizontal-alignment: center; overflow: elide; color: Theme.on-surface; font-family: Theme.body; font-size: 12px; }
         }
     }
+    // the letters: a finger along them runs through the apps
+    if Nx.letters.length > 4 && root.open-cat < 0: Rectangle {
+        property <length> lh: Math.min(26px, (root.height - 160px) / Nx.letters.length);
+        x: root.width - 30px; width: 30px;
+        height: self.lh * Nx.letters.length;
+        y: 112px + (root.height - 112px - self.height) / 2;
+        border-radius: 15px;
+        background: lt.pressed ? Theme.on-surface.with-alpha(0.12) : transparent; animate background { duration: lt.pressed ? 0ms : 240ms; easing: ease-out; }
+        for l[i] in Nx.letters: Text {
+            y: i * parent.lh; width: parent.width; height: parent.lh;
+            text: l.l; horizontal-alignment: center; vertical-alignment: center;
+            color: Theme.on-surface; font-family: Theme.body; font-size: 12px; font-weight: 700;
+        }
+        lt := TouchArea {
+            function at() {
+                let i = Math.max(0, Math.min(Nx.letters.length - 1, Math.floor(self.mouse-y / parent.lh)));
+                root.jump(Nx.letters[i].i);
+            }
+            pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.at(); } }
+            moved => { self.at(); }
+        }
+    }
     // one group in full
-    if root.open-cat >= 0: Rectangle {
+    if root.open-cat >= 0: Rectangle { property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999;
         background: Theme.scrim.with-alpha(0.35);
         TouchArea { clicked => { root.open-cat = -1; } }
         Rectangle {

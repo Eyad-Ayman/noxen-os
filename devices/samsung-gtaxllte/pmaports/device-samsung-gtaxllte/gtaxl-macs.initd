@@ -26,7 +26,26 @@ valid_mac() {
 		[ "$1" != "00:00:00:00:00:00" ]
 }
 
+# The Wi-Fi chip sometimes does not answer the driver at a start ("bmi
+# communication timeout"), and the driver does not ask again: no Wi-Fi until
+# the next restart (25/12). Load it anew, three times at most
+wake_wifi() {
+	for n in 1 2 3 last; do
+		for i in $(seq 1 50); do
+			[ -e /sys/class/net/wlan0 ] && return 0
+			sleep 0.2
+		done
+		[ "$n" = last ] && return 1
+		[ -d /sys/module/ath10k_sdio ] || return 1
+		einfo "Wi-Fi did not answer, asking again ($n)"
+		# waits for a try that still runs
+		timeout 20 modprobe -r ath10k_sdio
+		timeout 20 modprobe ath10k_sdio
+	done
+}
+
 start() {
+	awake=; wake_wifi && awake=1
 	ebegin "Reading Wi-Fi and Bluetooth addresses from EFS"
 	part=$(efs_part) || { eend 1 "no EFS partition"; return 0; }
 	dir=$(mktemp -d)
@@ -41,11 +60,7 @@ start() {
 	rmdir "$dir"
 
 	if valid_mac "$wifi"; then
-		for i in $(seq 1 50); do
-			[ -e /sys/class/net/wlan0 ] && break
-			sleep 0.2
-		done
-		if [ -e /sys/class/net/wlan0 ]; then
+		if [ -n "$awake" ]; then
 			ip link set wlan0 down
 			ip link set wlan0 address "$wifi"
 		fi

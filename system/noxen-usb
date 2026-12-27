@@ -123,6 +123,52 @@ if [ "${1:-}" = files ]; then
 	fi
 	exit 0
 fi
+# "noxen-usb hid on|off": the tablet as a mouse and keyboard of the computer.
+# Two more functions on the same link; the computer sees it leave and come back
+if [ "${1:-}" = hid ]; then
+	exec >>/var/log/noxen-usb-files.txt 2>&1
+	echo "== $(date) hid ${2:-}"
+	G=/sys/kernel/config/usb_gadget; N=$G/noxen
+	[ -d "$N" ] || { echo "hid: no gadget"; exit 1; }
+	have() { [ -e "$N/configs/c.1/hid.keys" ]; }
+	case "${2:-}" in
+		on) have && [ -e /dev/hidg1 ] && exit 0 ;;
+		off) have || exit 0 ;;
+		*) exit 2 ;;
+	esac
+	UDC=$(cat "$N/UDC" 2>/dev/null); [ -n "$UDC" ] || UDC=$(ls /sys/class/udc | head -n 1)
+	hid_off() {
+		rm -f "$N/configs/c.1/hid.keys" "$N/configs/c.1/hid.mouse"
+		rmdir "$N/functions/hid.keys" "$N/functions/hid.mouse" 2>/dev/null
+	}
+	link_up() { # the rebind takes the network card down: its address again
+		IF=$(cat "$N/functions/ncm.noxen/ifname" 2>/dev/null)
+		[ -n "$IF" ] || return 0
+		ip addr add 172.16.42.1/24 dev "$IF" 2>/dev/null; ip link set "$IF" up 2>/dev/null
+		pgrep -f noxen-udhcpd.conf >/dev/null || udhcpd -f /run/noxen-udhcpd.conf >/dev/null 2>&1 &
+	}
+	echo "" > "$N/UDC" 2>/dev/null
+	if [ "$2" = on ]; then
+		modprobe usb_f_hid 2>/dev/null
+		mkdir -p "$N/functions/hid.keys" "$N/functions/hid.mouse"
+		cd "$N/functions/hid.keys" && echo 1 > protocol && echo 1 > subclass && echo 8 > report_length &&
+			printf '\005\001\011\006\241\001\005\007\031\340\051\347\025\000\045\001\165\001\225\010\201\002\225\001\165\010\201\003\225\006\165\010\025\000\045\145\005\007\031\000\051\145\201\000\300' > report_desc
+		cd "$N/functions/hid.mouse" && echo 2 > protocol && echo 1 > subclass && echo 4 > report_length &&
+			printf '\005\001\011\002\241\001\011\001\241\000\005\011\031\001\051\003\025\000\045\001\225\003\165\001\201\002\225\001\165\005\201\003\005\001\011\060\011\061\011\070\025\201\045\177\165\010\225\003\201\006\300\300' > report_desc
+		cd /
+		ln -s "$N/functions/hid.keys" "$N/configs/c.1/"; ln -s "$N/functions/hid.mouse" "$N/configs/c.1/"
+		if ! echo "$UDC" > "$N/UDC"; then
+			echo "hid: the controller has no room for it"
+			hid_off; echo "$UDC" > "$N/UDC"; link_up; exit 1
+		fi
+		link_up
+		i=0; while [ ! -e /dev/hidg1 ] && [ $i -lt 20 ]; do sleep 0.1; i=$((i + 1)); done
+		for d in /dev/hidg0 /dev/hidg1; do chgrp input "$d" && chmod 660 "$d" || exit 1; done
+	else
+		hid_off; echo "$UDC" > "$N/UDC"; link_up
+	fi
+	exit 0
+fi
 exec >"$LOG" 2>&1
 modprobe libcomposite; modprobe usb_f_acm; modprobe usb_f_ncm; modprobe usb_f_fs 2>/dev/null
 mountpoint -q /sys/kernel/config || mount -t configfs none /sys/kernel/config
@@ -189,7 +235,7 @@ if ! waitcfg 15; then
 	fi
 fi
 echo "state: $(st)"
-dmesg | grep -iE "ci_hdrc|msm_hsusb|usb-hs-phy|ulpi|gadget|udc|extcon|smbb" | tail -n 15
+dmesg | grep -iE "dwc3|usb-phy|gadget|udc|extcon" | tail -n 15
 
 IF=$(cat "$G/noxen/functions/ncm.noxen/ifname")
 ip addr add 172.16.42.1/24 dev "$IF" 2>/dev/null

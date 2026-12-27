@@ -1,0 +1,86 @@
+import { Theme } from "../theme.slint";
+import { Sys, Settings } from "../data.slint";
+import { Icon, Icons, NoxenMark } from "../components.slint";
+// Settings > About: the start picture as its head, and the credits as at the
+// end of a film. Both keep the brand's own night colours in light and dark.
+// Nothing here moves by itself: a page left open costs nothing.
+
+export component AboutHero inherits Rectangle {
+    height: 400px; border-radius: 28px; clip: true;
+    background: #08090d;
+    // the horizon of the start picture: 1200 x 1260, its light 900 down
+    Image {
+        x: (parent.width - self.width) / 2; y: 322px - self.width * 0.75;
+        width: max(parent.width, 560px); height: self.width * 1.05;
+        source: @image-url("../splash-horizon.jpg"); image-fit: fill;
+    }
+    NoxenMark { x: (parent.width - self.width) / 2; y: 44px; width: 112px; height: 112px; }
+    Text {
+        y: 176px; width: parent.width; horizontal-alignment: center;
+        text: "N O X E N   O S"; color: #f1f2f6; font-family: Theme.body; font-size: 32px; font-weight: 500;
+    }
+    Text {
+        y: 222px; width: parent.width; horizontal-alignment: center;
+        text: "Beyond Ordinary"; color: #a3a9b8; font-family: Theme.body; font-size: 15px; letter-spacing: 1.5px;
+    }
+    Text {
+        y: 354px; width: parent.width; horizontal-alignment: center;
+        text: @tr("Version ") + Sys.version; color: #a3a9b8; font-family: Theme.body; font-size: 14px;
+    }
+}
+
+// a line of the credits: what it does, small, over its name
+component Role inherits VerticalLayout {
+    in property <string> does;
+    in property <string> name;
+    spacing: 3px; alignment: start;
+    Text { text: root.does; color: #8b91a1; font-family: Theme.body; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
+    Text { text: root.name; color: #eceef3; font-family: Theme.body; font-size: 17px; font-weight: 600; horizontal-alignment: center; wrap: word-wrap; }
+}
+
+component Way inherits Rectangle {
+    in property <string> label;
+    in property <string> key;
+    height: 48px; border-radius: 24px;
+    background: ta.pressed ? #ffffff30 : #ffffff14; animate background { duration: ta.pressed ? 0ms : 240ms; easing: ease-out; }
+    accessible-role: button; accessible-label: root.label;
+    Text { width: parent.width - 24px; x: 12px; height: parent.height; text: root.label; color: #f1f2f6; font-family: Theme.body; font-size: 15px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+    ta := TouchArea { clicked => { Settings.row-clicked(root.key); } }
+}
+
+export component AboutCredits inherits Rectangle {
+    height: body.preferred-height; border-radius: 28px; clip: true;
+    background: #08090d;
+    body := VerticalLayout {
+        padding: 28px; padding-top: 40px; spacing: 0px; alignment: start;
+        Text { text: @tr("Created, designed and engineered by"); color: #8b91a1; font-family: Theme.body; font-size: 14px; horizontal-alignment: center; wrap: word-wrap; }
+        Rectangle { height: 8px; }
+        Text { text: "Eyad Ayman"; color: #ffffff; font-family: Theme.display; font-size: 38px; font-weight: 700; horizontal-alignment: center; }
+        Rectangle { height: 36px; }
+        Rectangle { height: 1px; Rectangle { width: 64px; height: 1px; background: #ffffff38; } }
+        Rectangle { height: 30px; }
+        Text { text: @tr("Built with open source"); color: #c9cdd8; font-family: Theme.body; font-size: 15px; font-weight: 600; horizontal-alignment: center; }
+        Rectangle { height: 26px; }
+        for pair[i] in Settings.about-made: VerticalLayout {
+            padding-bottom: 22px;
+            HorizontalLayout {
+                spacing: 16px;
+                Role { horizontal-stretch: 1; preferred-width: 0px; min-width: 0px; does: pair.a-does; name: pair.a; }
+                if pair.b != "": Role { horizontal-stretch: 1; preferred-width: 0px; min-width: 0px; does: pair.b-does; name: pair.b; }
+            }
+        }
+        // the notices the licence asks for
+        if Settings.about-open: VerticalLayout {
+            padding-top: 8px; padding-bottom: 24px; spacing: 14px;
+            Rectangle { height: 1px; background: #ffffff1f; }
+            Text { text: Settings.about-notice; color: #a3a9b8; font-family: Theme.body; font-size: 13px; wrap: word-wrap; horizontal-alignment: left; }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            Way { horizontal-stretch: 1; label: @tr("Website"); key: "act:web"; }
+            Way { horizontal-stretch: 1; label: Settings.about-open ? @tr("Close") : @tr("Licences"); key: "act:team"; }
+        }
+        Rectangle { height: 22px; }
+        Text { text: "© 2026 Eyad Ayman  ·  GNU GPL 3"; color: #8b91a1; font-family: Theme.body; font-size: 13px; horizontal-alignment: center; }
+    }
+}

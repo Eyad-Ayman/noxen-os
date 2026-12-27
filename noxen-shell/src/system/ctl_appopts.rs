@@ -61,13 +61,15 @@ fn options(ui: &AppWindow, id: &str) -> Vec<OptRow> {
         "browser" => vec![
             switch("lite", "Lite mode", "No ads or trackers, pages open faster", ui.global::<crate::WebG>().get_lite()),
             switch("web_gpu", "Faster scrolling (GPU)", "Pages drawn by the graphics chip. If pages look wrong, turn it off", web_gpu_file().map(|f| std::fs::read_to_string(f).map(|v| v.trim() != "0").unwrap_or(true)).unwrap_or(true)),
-            switch("web_lowres", "Faster pages", "Pages drawn at half the resolution: much less work for the processor, softer text", std::fs::read_to_string(web_file("lowres").unwrap_or_default()).map(|v| v.trim() == "1").unwrap_or(false)),
+            switch("web_lowres", "Faster pages", "Pages drawn at half the resolution, softer text and videos. Only when Faster scrolling (GPU) is off", std::fs::read_to_string(web_file("lowres").unwrap_or_default()).map(|v| v.trim() == "1").unwrap_or(false)),
+            switch("web_dark", "Dark pages", "Every site on a dark background. Some look odd", web_on("dark")),
+            switch("web_nopics", "Save data", "Pages without pictures", web_on("nopics")),
             action("clear_history", "Clear history", "Forget every visited page"),
         ],
         "files" => vec![switch("files_hidden", "Show hidden files", "System files, to look at only: they can't be deleted or changed", pref("files_hidden").as_deref() == Some("1"))],
         "store" => vec![
             switch("notif", "Update notifications", "Tell me when apps can be updated", notif_on("store")),
-            action("check", "Check for updates", "Android, Linux and System apps"),
+            action("check", "Check for updates", "Mobile, Linux and System apps"),
         ],
         "detox" => vec![switch("detox_night", "Night clock", "While charging at night, the screen stays on with a dim clock", ui.global::<crate::DetoxG>().get_night_auto())],
         "2048" => vec![action("reset_best", "Reset best score", "")],
@@ -128,6 +130,20 @@ fn rows(ui: &AppWindow, id: &str) -> Vec<OptRow> {
         }
         v.push(switch(&format!("perm:{key}"), &format!("{name} access"), hint, crate::perms::allowed(id, key)));
     }
+    if v.iter().any(|r| r.key == "notif") {
+        v.push(choice("tone", "Notification sound", "", &["Like the others", "Pop", "Chime", "Drop", "No sound"], num(&format!("nt_{id}"), 0)));
+    }
+    if v.iter().any(|r| r.key == "notif") {
+        let until = pref(&format!("mute_{id}")).and_then(|t| t.parse::<i64>().ok()).unwrap_or(0) - chrono::Local::now().timestamp();
+        v.push(switch("top", "Always first", "Its notifications stay above the others", pref(&format!("top_{id}")).as_deref() == Some("1")));
+        v.push(switch("keep", "Keep it when closing all", "Close all in the recent apps leaves this one open", pref(&format!("keep_{id}")).as_deref() == Some("1")));
+        v.push(switch("still", "No alerts while it is open", "For games and films: other apps' notifications wait without a sound or a banner", pref(&format!("still_{id}")).as_deref() == Some("1")));
+        v.push(choice("limit", "Time a day", "At the end the home screen comes back", &["No limit", "15 minutes", "30 minutes", "1 hour", "2 hours", "3 hours"], num(&format!("limit_{id}"), 0)));
+        v.push(switch("mute1h", "Quiet for an hour", "Its notifications arrive without a sound or a banner", until > 0));
+    }
+    let mut groups = vec!["Automatic"];
+    groups.extend(crate::wm::GROUP_NAMES);
+    v.push(choice("group", "Group in the App Library", "", &groups, num(&format!("grp_{id}"), 0)));
     v
 }
 
@@ -189,6 +205,15 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
                 crate::ctl_wl::kill_app("browser");
                 controller::toast(&ui, "Applied the next time the browser opens");
             }
+            "web_dark" | "web_nopics" => {
+                if let Some(f) = web_file(key.trim_start_matches("web_")) {
+                    let _ = std::fs::create_dir_all(f.parent().unwrap_or(std::path::Path::new("/tmp")));
+                    let _ = std::fs::write(&f, if on { "1" } else { "0" });
+                }
+                #[cfg(feature = "native")]
+                crate::ctl_wl::kill_app("browser");
+                controller::toast(&ui, "Applied the next time the browser opens");
+            }
             "web_gpu" => {
                 if let Some(f) = web_gpu_file() {
                     // "1" on, "0" off (no file: on, the default since 0.6.26)
@@ -200,6 +225,9 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
                 crate::ctl_wl::kill_app("browser");
                 controller::toast(&ui, "Applied the next time the browser opens");
             }
+            "top" | "keep" => save(&format!("{key}_{id}"), if on { "1".into() } else { "0".into() }),
+            "still" => save(&format!("still_{id}"), if on { "1".into() } else { "0".into() }),
+            "mute1h" => save(&format!("mute_{id}"), if on { (chrono::Local::now().timestamp() + 3600).to_string() } else { "0".into() }),
             "files_hidden" => {
                 save("files_hidden", if on { "1".into() } else { "0".into() });
                 if let Some(st) = controller::shared() {
@@ -221,6 +249,11 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
                 #[cfg(feature = "native")]
                 if id == "browser" && what == "net" {
                     crate::ctl_wl::kill_app("browser");
+                }
+                // an Android app gets its box at its start
+                #[cfg(feature = "native")]
+                if crate::art::valid(&id) {
+                    crate::ctl_wl::kill_app(&id);
                 }
                 if what == "net" && matches!(id.as_str(), "novagram") {
                     controller::toast(&ui, "Applied when the phone starts again");
@@ -251,6 +284,24 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
                 ui.global::<crate::Cal>().set_default_remind(i);
             }
             "clock_snooze" | "mail_count" | "mail_check" => save(key.as_str(), i.to_string()),
+            "limit" => save(&format!("limit_{}", ui.global::<AppOpts>().get_id()), i.to_string()),
+            "group" => {
+                let id = ui.global::<AppOpts>().get_id().to_string();
+                save(&format!("grp_{id}"), i.to_string());
+                if let Some(st) = controller::shared() {
+                    if let Ok(s) = st.try_borrow() {
+                        crate::wm::set_groups(&s.store.data.prefs);
+                        controller::relist(&ui, &s);
+                    }
+                }
+            }
+            "tone" => {
+                let id = ui.global::<AppOpts>().get_id().to_string();
+                save(&format!("nt_{id}"), i.to_string());
+                if (1..=3).contains(&i) {
+                    controller::alert(&ui, crate::feedback::Sound::Tone(i - 1), 120);
+                }
+            }
             "notes_sort" => {
                 save("notes_sort", i.to_string());
                 crate::controller::notes_resort(&ui);
@@ -330,7 +381,7 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
             shell.invoke_open_app("store".into(), w.width / 2.0 - 28.0, w.height / 2.0 - 28.0, 56.0);
         }
         let sg = ui.global::<crate::StoreG>();
-        sg.set_tab(2);
+        sg.set_tab(4);
         sg.invoke_open_detail(format!("sys:{id}").into());
     });
     g.on_update(|| {
@@ -344,6 +395,32 @@ pub fn wire(ui: &AppWindow, _st: &Shared) {
 /// NOXEN Web's option files (gpu, lowres) in its data folder
 fn web_file(name: &str) -> Option<std::path::PathBuf> {
     web_gpu_file().map(|f| f.with_file_name(name))
+}
+
+/// Only while the CPU paints the pages. With the GPU on it, a quarter of the
+/// pixels stretched to twice the size made videos and pictures soft for nothing
+pub fn lowres_applies(lowres: Option<&str>, gpu: Option<&str>, import: bool) -> bool {
+    let on_gpu = import && gpu.map(|v| v.trim() != "0").unwrap_or(true);
+    lowres.is_some_and(|v| v.trim() == "1") && !on_gpu
+}
+
+#[cfg(test)]
+mod lowres_tests {
+    use super::lowres_applies;
+
+    #[test]
+    fn only_without_the_gpu() {
+        assert!(!lowres_applies(Some("1\n"), None, true));
+        assert!(!lowres_applies(Some("1"), Some("1"), true));
+        assert!(lowres_applies(Some("1"), Some("0"), true));
+        assert!(lowres_applies(Some("1"), None, false));
+        assert!(!lowres_applies(None, Some("0"), false));
+        assert!(!lowres_applies(Some("0"), Some("0"), true));
+    }
+}
+
+fn web_on(name: &str) -> bool {
+    web_file(name).and_then(|f| std::fs::read_to_string(f).ok()).is_some_and(|v| v.trim() == "1")
 }
 
 /// NOXEN Web reads this file at start: GPU drawing on

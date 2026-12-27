@@ -1,0 +1,60 @@
+#!/bin/sh
+# Cold memory on its own partition (VENDOR, 410 MB, unused by NOXEN OS): pages
+# of the compressed swap that nobody touched for half an hour leave RAM.
+#
+# noxen-coldmem attach   zram0, just reset and without a size: give it the
+#                        partition. Does nothing when it is not ours
+# noxen-coldmem run      the watcher, started with the memory service
+#
+# "Ours" is a mark in the first 4 KB. It is written by hand, once, when the
+# owner has agreed to give the partition up. zram writes from the first block
+# on, so it gets a view of the partition that starts after the mark.
+Z=${COLD_ZRAM:-/sys/block/zram0}
+MARK=NOXENCOLD1
+# at most 256 MB written a day, in pages of 4 KB: the storage wears
+DAY=${COLD_DAY:-65536}
+WAIT=${COLD_WAIT:-1800}
+
+part() {
+	p=${COLD_DEV:-/dev/disk/by-partlabel/VENDOR}
+	[ -b "$p" ] || return 1
+	p=$(readlink -f "$p")
+	grep -q "^$p " /proc/mounts /proc/swaps && return 1
+	command -v dmsetup > /dev/null || return 1
+	[ "$(dd if="$p" bs=10 count=1 2>/dev/null)" = "$MARK" ] || return 1
+	echo "$p"
+}
+
+case "${1:-}" in
+attach)
+	[ -e $Z/backing_dev ] && [ "$(cat $Z/disksize)" = 0 ] || exit 0
+	p=$(part) || exit 0
+	n=${COLD_NAME:-noxen-cold}
+	if [ ! -e /dev/mapper/$n ]; then
+		s=$(cat "/sys/class/block/${p##*/}/size")
+		dmsetup create "$n" --table "0 $((s - 8)) linear $p 8" || exit 0
+		dmsetup mknodes "$n" 2>/dev/null
+	fi
+	readlink -f "/dev/mapper/$n" > $Z/backing_dev || exit 0
+	echo 1 > $Z/writeback_limit_enable
+	echo 0 > $Z/writeback_limit
+	;;
+run)
+	day=
+	while :; do
+		[ "$(cat $Z/backing_dev 2>/dev/null || echo none)" != none ] || { sleep "$WAIT"; continue; }
+		echo all > $Z/idle
+		sleep "$WAIT"
+		now=$(date +%j)
+		[ "$now" = "$day" ] || { day=$now; echo "$DAY" > $Z/writeback_limit; }
+		# only when memory is short (32 MB or more held, less than a quarter free):
+		# 80 MB took 2.75 s to come back from VENDOR, 25 December
+		held=$(awk '{print $3}' $Z/mm_stat)
+		[ "${held:-0}" -gt "${COLD_HELD:-33554432}" ] || continue
+		awk -v f="${COLD_FREE:-25}" '/^MemTotal/ {t=$2} /^MemAvailable/ {a=$2} END {exit !(a*100 < t*f)}' /proc/meminfo || continue
+		# stops with an error when the day's share is used up: expected
+		echo idle > $Z/writeback 2>/dev/null
+	done
+	;;
+*) echo "noxen-coldmem attach|run" >&2; exit 2 ;;
+esac

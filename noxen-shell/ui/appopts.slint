@@ -78,11 +78,11 @@ export component AppOptsPage inherits Rectangle {
                 height: 176px;
                 Path {
                     x: (parent.width - 88px) / 2; y: 0px; width: 88px; height: 88px;
-                    commands: Shapes.cookie; viewbox-width: 100; viewbox-height: 100;
+                    commands: Shapes.squircle; viewbox-width: 100; viewbox-height: 100;
                     fill: Theme.primary-container;
                 }
                 if AppOpts.glyph != "": Icon { x: (parent.width - 44px) / 2; y: 22px; d: AppOpts.glyph; size: 44px; tint: Theme.on-primary-container; }
-                Text { y: 102px; width: parent.width; text: AppOpts.name; color: Theme.on-surface; font-family: Theme.display; font-weight: 500; font-size: 26px; horizontal-alignment: center; overflow: elide; }
+                Text { y: 102px; width: parent.width; text: AppOpts.name; color: Theme.on-surface; font-family: Theme.display; font-weight: 700; font-size: 26px; horizontal-alignment: center; overflow: elide; }
                 Text { y: 138px; width: parent.width; text: @tr("Version ") + AppOpts.version; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 14px; horizontal-alignment: center; }
             }
             HorizontalLayout {

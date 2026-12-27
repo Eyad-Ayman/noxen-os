@@ -6,31 +6,13 @@
 # (security report, 11/12)
 TMPD=$(mktemp -d /tmp/noxen.XXXXXXXX) || exit 1
 trap 'rm -rf "$TMPD"' EXIT
+# stopped from outside too
+trap 'exit 143' TERM HUP INT
+# hand over to another program. A plain "exec" drops the trap and leaves the
+# folder: 27 885 empty ones had piled up in /tmp (25/12)
+go() { rm -rf "$TMPD"; exec "$@"; }
 
 set -eu
-
-# Android commands without Java: "cmd" talks to the services directly, where
-# "waydroid shell -- pm/am/settings" started Python and a Java process each
-# time (a second of CPU and 30 MB, felt as lag)
-acmd() {
-	t=$1; shift
-	timeout "$t" lxc-attach -P /var/lib/waydroid/lxc -n waydroid --clear-env -- /system/bin/cmd "$@"
-}
-
-# The graphics overclock lives in the device tree: patch the one in /boot
-# again (adds or removes the extra GPU step), used from the next start
-oc_dtb() {
-	N=$(cat /var/lib/noxen/lumia-dtb 2>/dev/null || true)
-	S=/var/lib/noxen/${N%.dtb}-patched.dtb
-	case "$N" in
-		qcom-msm8926-microsoft-tesla.dtb|qcom-msm8226-microsoft-dempsey.dtb|qcom-msm8226-microsoft-makepeace.dtb) ;;
-		*) N=qcom-msm8926-microsoft-superman-lte.dtb; S=/var/lib/noxen/superman-patched.dtb ;;
-	esac
-	D=/boot/$N
-	[ -s "$D" ] || return 0
-	python3 /usr/libexec/noxen/dtb-lumia.py "$D" "$TMPD"/noxen-oc.dtb >/dev/null 2>&1 && grep -q mppark "$TMPD"/noxen-oc.dtb && cp "$TMPD"/noxen-oc.dtb "$D" && cp "$TMPD"/noxen-oc.dtb "$S"
-	rm -f "$TMPD"/noxen-oc.dtb
-}
 
 case "${1:-}" in
 	update)
@@ -48,8 +30,7 @@ case "${1:-}" in
 		# package that is not on the phone yet
 		R=$(grep -m1 'noxen-os/ota' /etc/apk/repositories)
 		echo "$R" > /run/noxen-ota-repos
-		# The kernel this phone runs (msm8226 on the Lumia, sm8150 on the G8X)
-		KP=$(apk info 2>/dev/null | grep -m1 '^linux-postmarketos-' || echo linux-postmarketos-qcom-msm8226)
+		KP=$(apk info 2>/dev/null | grep -m1 '^linux-postmarketos-' || echo linux-postmarketos-exynos7870)
 		PK="noxen-shell postmarketos-ui-noxen $KP"
 		# A device that names its own packages in this file gets those instead
 		# of the kernel guess above (a port whose kernel package has another name)
@@ -63,8 +44,6 @@ case "${1:-}" in
 		# apk 3 skips a package whose new dependencies are not in the index it
 		# reads, and still says OK (0.4.86: kernel updated, shell left at 0.4.85).
 		# Behind = the newest version apk knows is not the installed one
-		# Boot files right whatever happens below, even on an error exit
-		trap '/usr/libexec/noxen/noxen-bootfix >/dev/null 2>&1' EXIT
 		behind() {
 			for p in $PK; do
 				newest=$(apk policy "$p" 2>/dev/null | grep -E '^  [^ ].*:$' | tail -n 1 | tr -d ' :')
@@ -93,6 +72,14 @@ case "${1:-}" in
 		plan=$(apk add -s -u $RF $PK 2>>"$L" | sed -n 's/^([0-9]*\/[0-9]*) \(Installing\|Upgrading\|Replacing\) \([^ ]*\) .*/\2/p')
 		echo "-- plan: $plan" >> "$L"
 		if [ -n "$plan" ]; then
+			# the interface that works now stays beside the new one: it
+			# comes back by itself if the new one does not stay up
+			# (noxen-session). Room for it and for the update first
+			case " $(echo $plan) " in *" noxen-shell "*)
+				if [ "$(df -m /var/lib/noxen | awk 'NR==2 {print $4}')" -gt 300 ]; then
+					cp /usr/bin/noxen-shell /var/lib/noxen/shell-before.tmp && chmod 755 /var/lib/noxen/shell-before.tmp && mv /var/lib/noxen/shell-before.tmp /var/lib/noxen/shell-before
+				fi ;;
+			esac
 			# Plain apk add, retried. (--cache-predownload with --cache-dir on
 			# apk 3.0 fails every package with "mentioned in index not found",
 			# seen on the phone 01/12.) Names only, never files
@@ -119,7 +106,6 @@ case "${1:-}" in
 			done
 		fi
 		if behind; then echo "-- still behind after the update" >> "$L"; tail -n 5 "$L" >&2; exit 1; fi
-		/usr/libexec/noxen/noxen-bootfix >> "$L" 2>&1 || true
 		echo "1/1" >> "$P"
 		;;
 	zram)
@@ -129,7 +115,7 @@ case "${1:-}" in
 		# (lower priority), when there is room for it plus 512 MB
 		total=$(echo "${2:-}" | tr -cd 0-9); [ -n "$total" ] || { echo "uso: zram MB" >&2; exit 2; }
 		# all of it compressed in memory, up to this device's own RAM rounded
-		# up to a whole GB (1 GB on the Lumia, 6 GB on a 6 GB phone)
+		# up to a whole GB 
 		cap=$(awk '/MemTotal/ {print int(($2 / 1024 + 1023) / 1024) * 1024}' /proc/meminfo 2>/dev/null)
 		case "$cap" in ''|*[!0-9]*) cap=1024 ;; esac
 		[ "$cap" -ge 1024 ] || cap=1024
@@ -181,6 +167,7 @@ case "${1:-}" in
 					echo $a > /sys/block/zram0/comp_algorithm 2>/dev/null && break
 				done
 				echo "algorithm: $(cat /sys/block/zram0/comp_algorithm 2>/dev/null)"
+				[ -x /usr/libexec/noxen/noxen-coldmem ] && /usr/libexec/noxen/noxen-coldmem attach || true
 				echo "${mb}M" > /sys/block/zram0/disksize && mkswap /dev/zram0 >/dev/null && swapon -p 100 /dev/zram0 || echo "swapon failed"
 			fi
 			grep zram /proc/swaps || echo "no compressed swap"
@@ -217,19 +204,8 @@ case "${1:-}" in
 		exit 1
 		;;
 	wifi-restart)
-		# Settings > Network: the Wi-Fi core is not answering. The audio DSP
-		# stops (it can hold the core's memory) and stays off, then the core
-		# starts again
-		mkdir -p /var/lib/noxen; echo "turned off to restart Wi-Fi" > /var/lib/noxen/no-adsp
-		for r in /sys/class/remoteproc/remoteproc*; do
-			grep -qE "fe200000|^adsp$" "$r/name" 2>/dev/null && [ "$(cat "$r/state")" = running ] && echo stop > "$r/state"
-		done
-		modprobe qcom_wcnss_pil 2>/dev/null; modprobe wcn36xx 2>/dev/null
-		for r in /sys/class/remoteproc/remoteproc*; do
-			grep -qiE "pronto|wcnss" "$r/name" "$r/firmware" 2>/dev/null || continue
-			[ "$(cat "$r/state")" = running ] && { echo stop > "$r/state"; sleep 3; }
-			echo start > "$r/state"
-		done
+		# Settings > Network: the Wi-Fi chip is not answering: its driver anew
+		modprobe -r ath10k_sdio 2>/dev/null || true; sleep 1; modprobe ath10k_sdio 2>/dev/null || true
 		for i in $(seq 1 20); do ip link show wlan0 >/dev/null 2>&1 && break; sleep 2; done
 		ip link set wlan0 up 2>/dev/null
 		nmcli radio wifi on 2>/dev/null
@@ -287,9 +263,17 @@ case "${1:-}" in
 			lo=$(echo "$fs" | tr ' ' '\n' | grep -v '^$' | sort -n | head -1)
 			hi=$(echo "$fs" | tr ' ' '\n' | grep -v '^$' | sort -n | tail -1)
 			[ -n "$hi" ] || continue
+			# balanced starts from the highest step at or under half of the top:
+			# from the lowest one the clock came 50 ms (three frames) late to
+			# every touch. An idle GPU is off either way
+			half=$lo
+			for f in $fs; do [ "$f" -le $((hi / 2)) ] && [ "$f" -gt "$half" ] && half=$f; done
+			# how long the GPU keeps its power after the last frame (ms)
+			case "$2" in turbo|lite) keep=400 ;; balanced) keep=150 ;; *) keep=50 ;; esac
+			[ -w "$g/device/power/autosuspend_delay_ms" ] && echo $keep > "$g/device/power/autosuspend_delay_ms" 2>/dev/null || true
 			case "$2" in
 				turbo|lite) echo "$hi" > "$g/max_freq" 2>/dev/null; echo "$hi" > "$g/min_freq" 2>/dev/null ;;
-				balanced) echo "$lo" > "$g/min_freq" 2>/dev/null; echo "$hi" > "$g/max_freq" 2>/dev/null ;;
+				balanced) echo "$half" > "$g/min_freq" 2>/dev/null; echo "$hi" > "$g/max_freq" 2>/dev/null ;;
 				saver) mid=$(echo "$fs" | tr ' ' '\n' | grep -v '^$' | sort -n | head -2 | tail -1)
 					echo "$lo" > "$g/min_freq" 2>/dev/null; echo "${mid:-$lo}" > "$g/max_freq" 2>/dev/null ;;
 			esac
@@ -318,6 +302,24 @@ case "${1:-}" in
 				mountpoint -q "$BOX/$d" || mount --rbind "/$d" "$BOX/$d"
 			done
 		}
+		# Windows' programs run as the user, never as root: their files are
+		# then the user's, and the shell can pause and close them
+		who() {
+			U=${DOAS_USER:-user}
+			PRE="chroot $BOX /usr/bin/setpriv --reuid $(id -u "$U") --regid $(id -g "$U") --groups $(id -G "$U" | tr ' ' ',') --no-new-privs /usr/bin/env -i HOME=/wine WINEPREFIX=/wine/prefix PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 WINEDEBUG=-all WINEDLLOVERRIDES=mscoree,mshtml="
+		}
+		# Windows' own folder, made once (80 s and 2.3 GB on the SM-T585)
+		prep() {
+			[ -e "$BOX/.noxen-wine" ] && return 0
+			say 0.85 "Getting Windows ready (once, about two minutes)"
+			free=$(df -m "$BOX" | awk 'NR==2 {print $4}')
+			[ "${free:-0}" -ge 3000 ] || { say -1 "Not enough free space: 3 GB are needed"; return 1; }
+			mkdir -p "$BOX/wine"; chown "$U:" "$BOX/wine"
+			timeout 900 $PRE wineboot -i < /dev/null > /dev/null 2>&1 || true
+			[ -s "$BOX/wine/prefix/system.reg" ] && [ -e "$BOX/wine/prefix/drive_c/windows/system32/kernel32.dll" ] \
+				|| { say -1 "Windows' folder could not be made"; return 1; }
+			touch "$BOX/.noxen-wine"
+		}
 		case "${2:-}" in
 			setup)
 				mkdir -p "$BOX"
@@ -342,6 +344,12 @@ case "${1:-}" in
 					|| { say -1 "Installing Hangover failed: $(tail -n 1 "$TMPD/ap.log")"; exit 1; }
 				mkdir -p "$BOX/wine"
 				touch "$BOX/.noxen-ready"
+				who; prep || exit 1
+				say 1 "Ready"
+				;;
+			prep)
+				[ -e "$BOX/.noxen-ready" ] || exit 3
+				mounts; who; prep || exit 1
 				say 1 "Ready"
 				;;
 			run)
@@ -362,16 +370,51 @@ case "${1:-}" in
 				done
 				mkdir -p "$BOX/run/noxen"
 				mountpoint -q "$BOX/run/noxen" || mount --bind "$RT" "$BOX/run/noxen"
-				mkdir -p "$BOX/wine"
-				exec chroot "$BOX" /usr/bin/env -i HOME=/wine WINEPREFIX=/wine/prefix PATH=/usr/local/bin:/usr/bin:/bin \
-					XDG_RUNTIME_DIR=/run/noxen WAYLAND_DISPLAY="$SOCK" LANG=C.UTF-8 WINEDEBUG=-all \
-					wine start /unix "/host$EXE"
+				cp /etc/asound.conf "$BOX/etc/asound.conf" 2>/dev/null || true
+				who; prep || exit 1
+				PRE="$PRE XDG_RUNTIME_DIR=/run/noxen WAYLAND_DISPLAY=$SOCK"
+				# Windows' services stay a while after the last program (the
+				# next opens in a second, not in six), in a session of their
+				# own: pausing this program must not pause them
+				if ! pgrep -u "$U" -x wineserver > /dev/null; then
+					$PRE wineserver -p900 < /dev/null > /dev/null 2>&1 || true
+					setsid $PRE wineboot < /dev/null > /dev/null 2>&1 || true
+				fi
+				# a program installed in the box, or a file of the user's
+				case "$EXE" in "$BOX"/*) IN=${EXE#"$BOX"} ;; *) IN=/host$EXE ;; esac
+				case "$EXE" in
+					*.msi|*.MSI) go $PRE wine msiexec /i "Z:$(printf %s "$IN" | tr / '\\')" ;;
+					# started in its own folder, as Windows does
+					*) go $PRE /usr/bin/env -C "$(dirname "$IN")" wine "$IN" ;;
+				esac
 				;;
 			stop)
-				pkill -f 'wineserver|wine-preloader|\.exe' 2>/dev/null || true
+				who; $PRE wineserver -k 2>/dev/null || true
 				;;
-			*) echo "uso: winbox setup|run|stop" >&2; exit 2 ;;
+			*) echo "uso: winbox setup|prep|run|stop" >&2; exit 2 ;;
 		esac
+		;;
+	charge)
+		# What the charger chip does: as usual, hold (the cable feeds the
+		# tablet, the battery rests) or gentle (a slow charge for the night)
+		for c in /sys/class/power_supply/*; do
+			[ -e "$c/charge_behaviour" ] || continue
+			k=/run/noxen-charge-usual
+			[ -s "$k" ] || cat "$c/constant_charge_current" > "$k" 2>/dev/null || true
+			usual=$(tr -cd 0-9 < "$k" 2>/dev/null)
+			case "${2:-}" in
+				hold) echo inhibit-charge > "$c/charge_behaviour"; exit ;;
+				gentle) slow=900000 ;;
+				auto) slow= ;;
+				*) echo "usage: charge auto|hold|gentle" >&2; exit 2 ;;
+			esac
+			[ -z "$usual" ] || echo "${slow:-$usual}" > "$c/constant_charge_current" 2>/dev/null || true
+			echo auto > "$c/charge_behaviour"; exit
+		done
+		exit 1
+		;;
+	hid)
+		case "${2:-}" in on|off) go /usr/libexec/noxen/noxen-usb hid "$2" ;; *) exit 2 ;; esac
 		;;
 	governor)
 		case "${2:-}" in
@@ -383,362 +426,53 @@ case "${1:-}" in
 		done
 		;;
 	android)
+		# Android apps run on ART inside programs of their own (Android
+		# Translation Layer). Nothing here starts or stops: the shell does
 		case "${2:-}" in
-			start)
-				# Graphics: the GPU (Adreno 305 through Mesa) by default since
-				# 0.6.13. With SwiftShader every frame was drawn by the CPU:
-				# minutes to start, apps barely moving. 0.5.2 broke on the GPU
-				# (graphics memory taken from the shell); the kernel now gives
-				# idle buffers back (0007). If Android does not finish starting
-				# on the GPU, it goes back to the CPU by itself (android-soft)
-				C=/var/lib/waydroid/waydroid.cfg
-				mkdir -p /var/lib/noxen
-				# 0.6.30: the GPU no longer runs out of memory (buffers that do
-				# not fit in the carveout come from CMA, kernel 0011), so an
-				# Android that fell back to the CPU gets one more try on the GPU.
-				# On the CPU apps showed their first screen and nothing more
-				if [ -e /var/lib/noxen/android-soft ] && [ ! -e /var/lib/noxen/android-gpu-retry1 ] && [ -e /sys/module/msm/parameters/vram_overflow ]; then
-					rm -f /var/lib/noxen/android-soft
-				fi
-				[ -e /sys/module/msm/parameters/vram_overflow ] && touch /var/lib/noxen/android-gpu-retry1
-				# Other GPUs (Mali on panfrost): one more try on the GPU for each
-				# GPU driver. 12/12 on the SM-T585 the fallback below had fired
-				# while Android was still being downloaded, and kept every app
-				# on the CPU from then on
-				GD=$(basename "$(readlink /sys/class/drm/renderD128/device/driver 2>/dev/null)" 2>/dev/null)
-				if [ -n "$GD" ] && [ "$GD" != msm ] && [ -e /var/lib/noxen/android-soft ] && [ ! -e "/var/lib/noxen/android-gpu-retry-$GD" ]; then
-					rm -f /var/lib/noxen/android-soft
-					touch "/var/lib/noxen/android-gpu-retry-$GD"
-				fi
-				# Not set up yet (the download is still running): nothing to
-				# start, and no verdict on the GPU
-				SP=$(cat /run/noxen-android-setup.pid 2>/dev/null || true)
-				if [ ! -f /var/lib/waydroid/waydroid.cfg ] || { [ -n "$SP" ] && kill -0 "$SP" 2>/dev/null; }; then
-					echo "$(date) android: not set up yet, not started" >> /var/log/noxen-android.txt
-					exit 0
-				fi
-				if [ -e /var/lib/noxen/android-soft ]; then GR=default; GL=swiftshader; else GR=gbm; GL=mesa; fi
-				if [ -f $C ] && ! grep -q "^ro.hardware.egl = $GL\$" $C; then
-					grep -q '^\[properties\]' $C || printf '\n[properties]\n' >> $C
-					sed -i '/^ro.hardware.gralloc/d; /^ro.hardware.egl/d; /^debug.hwui.renderer/d' $C
-					sed -i "/^\[properties\]/a ro.hardware.gralloc = $GR\nro.hardware.egl = $GL" $C
-					waydroid upgrade --offline >/dev/null 2>&1
-				fi
-				# lighter Android: no window animations, no launcher wallpaper work
-				if [ -f $C ] && ! grep -q "^persist.sys.window_animation_scale" $C; then
-					sed -i '/^\[properties\]/a persist.sys.window_animation_scale = 0\npersist.sys.transition_animation_scale = 0.5\npersist.sys.animator_duration_scale = 0.5\ndalvik.vm.dex2oat-threads = 2\ndalvik.vm.image-dex2oat-threads = 2\npm.dexopt.first-boot = verify\npm.dexopt.boot = verify\npm.dexopt.install = quicken' $C
-					waydroid upgrade --offline >/dev/null 2>&1
-				fi
-				# Android Go settings: 1 GB phone. Less memory per app, fewer
-				# background services, so the shell is not starved (0.5.6: the
-				# shell restarted while Android booted)
-				if [ -f $C ] && ! grep -q "^ro.config.low_ram = true" $C; then
-					grep -q '^\[properties\]' $C || printf '\n[properties]\n' >> $C
-					sed -i '/^ro.config.low_ram/d; /^dalvik.vm.heapgrowthlimit/d; /^dalvik.vm.heapsize/d; /^ro.lmk.critical_upgrade/d' $C
-					sed -i '/^\[properties\]/a ro.config.low_ram = true\ndalvik.vm.heapgrowthlimit = 96m\ndalvik.vm.heapsize = 192m\nro.lmk.critical_upgrade = true' $C
-					waydroid upgrade --offline >/dev/null 2>&1
-				fi
-				# Android's memory killer: in the container its per-app memory
-				# groups are missing ("Querying MemSoftLimit path failed"), so it
-				# never closed a background app and Android filled the phone.
-				# The kernel's memory pressure (PSI) and the free memory levels
-				# work without them, as on an Android Go phone (04/12)
-				if [ -f $C ] && ! grep -q "^ro.lmk.use_psi" $C; then
-					grep -q '^\[properties\]' $C || printf '\n[properties]\n' >> $C
-					sed -i '/^ro.lmk.use_psi/d; /^ro.lmk.use_minfree_levels/d; /^ro.lmk.low/d; /^ro.lmk.medium/d; /^ro.lmk.kill_heaviest_task/d' $C
-					sed -i '/^\[properties\]/a ro.lmk.use_psi = true\nro.lmk.use_minfree_levels = true\nro.lmk.low = 1001\nro.lmk.medium = 800\nro.lmk.kill_heaviest_task = true' $C
-					waydroid upgrade --offline >/dev/null 2>&1
-				fi
-				# No boot animation: it never ends on a slow start and alone took
-				# 400 MB and a core (04/12: 15 minutes of bootanimation)
-				if [ -f $C ] && ! grep -q "^debug.sf.nobootanimation" $C; then
-					grep -q '^\[properties\]' $C || printf '\n[properties]\n' >> $C
-					sed -i '/^\[properties\]/a debug.sf.nobootanimation = 1' $C
-					waydroid upgrade --offline >/dev/null 2>&1
-				fi
-				# One set of folders for both: Android's Download, Pictures, Music
-				# and Documents are the NOXEN OS ones (Files), mounted before the
-				# container starts (its data is bound with rbind, so they show
-				# inside). Android writes as group media_rw (1023)
-				W=$(sed -n 's/^lxc.mount.entry = \([^ ]*\) data none.*/\1/p' /var/lib/waydroid/lxc/waydroid/config* 2>/dev/null | head -n 1)
-				H=${W%/.local/share/waydroid/data}
-				if [ -n "$W" ] && [ -d "$W/media/0" ] && [ "$H" != "$W" ]; then
-					for pair in Download:Downloads Pictures:Pictures Music:Music Documents:Documents; do
-						a=${pair%%:*}; c=${pair#*:}
-						mountpoint -q "$W/media/0/$a" && continue
-						mkdir -p "$H/$c" "$W/media/0/$a"
-						# what Android already had there comes along once
-						cp -an "$W/media/0/$a/." "$H/$c/" 2>/dev/null
-						chgrp 1023 "$H/$c" && chmod 2775 "$H/$c"
-						mount --bind "$H/$c" "$W/media/0/$a"
-					done
-				fi
-				rc-service waydroid-container start
-				# A kernel without policy routing (no CONFIG_IP_MULTIPLE_TABLES,
-				# the SM-T585's): netd cannot put Android's default route in
-				# its own table and every app is offline. The default route
-				# in the main table instead, kept while Android runs (12/12)
-				RP=$(cat /run/noxen-android-route.pid 2>/dev/null || true)
-				if ! ip rule >/dev/null 2>&1 && ! { [ -n "$RP" ] && kill -0 "$RP" 2>/dev/null; }; then
-					(
-						trap '' HUP
-						A="lxc-attach -P /var/lib/waydroid/lxc -n waydroid --clear-env --"
-						i=0
-						while [ $i -lt 2880 ]; do
-							sleep 15; i=$((i+1))
-							pidof lxc-start >/dev/null 2>&1 || { [ $i -gt 40 ] && break; continue; }
-							r=$(timeout 8 $A /system/bin/ip route 2>/dev/null)
-							case "$r" in *"default via"*) ;; *"dev eth0"*)
-								timeout 8 $A /system/bin/ip route add default via 192.168.240.1 dev eth0 >/dev/null 2>&1 ;;
-							esac
-						done
-						rm -f /run/noxen-android-route.pid
-					) >/dev/null 2>&1 &
-					echo $! > /run/noxen-android-route.pid
-				fi
-				# Android below the shell: lower CPU priority for the container
-				# manager (lxc-start and all of Android are its children), so a
-				# start no longer freezes the screen (02/12: load 6 for 2 min)
-				for p in $(pgrep -f "waydroid.*container" 2>/dev/null) $(pidof lxc-start); do
-					renice -n 8 -p "$p" >/dev/null 2>&1
-				done
-				# if memory runs out, Android goes first, never the shell
-				for p in $(pidof lxc-start); do echo 600 > /proc/$p/oom_score_adj 2>/dev/null; done
-				# GPU start watched: not up in 10 minutes, back to the CPU
-				if [ ! -e /var/lib/noxen/android-soft ]; then
-					(
-						i=0
-						while [ $i -lt 120 ]; do
-							sleep 5; i=$((i+1))
-							[ "$(timeout 8 lxc-attach -P /var/lib/waydroid/lxc -n waydroid --clear-env -- /system/bin/getprop sys.boot_completed 2>/dev/null | tr -d '\r\n ')" = 1 ] && exit 0
-						done
-						# Only a container that is still running and never
-						# finished booting says the GPU failed: one stopped
-						# or never started (stopped by hand, set up again)
-						# says nothing about it
-						pidof lxc-start >/dev/null 2>&1 || exit 0
-						echo "$(date) android: no boot on the GPU, back to SwiftShader" >> /var/log/noxen-android.txt
-						touch /var/lib/noxen/android-soft
-						rc-service waydroid-container stop
-						"$0" android start
-					) >/dev/null 2>&1 &
-				fi
-				;;
-			stop) rc-service waydroid-container stop ;;
 			setup)
-				# Android for the apps (LineageOS for Waydroid, ARM, no Google
-				# apps): download once in the background, log in /run for the
-				# progress shown in Settings. Apps open in their own windows
+				# From Alpine's testing repository, for these packages only: the
+				# line is tagged, so nothing else ever comes from there
 				P=/run/noxen-android-setup
-				if [ -s $P.pid ] && kill -0 "$(cat $P.pid)" 2>/dev/null; then exit 0; fi
-				(
-					# Own downloader: waydroid's restarts from zero on a weak
-					# Wi-Fi and failed the vendor hash (01/12). wget -c resumes,
-					# each image is checked against the OTA sha256, then
-					# waydroid init -i uses the images already on the card
-					: > $P.log
-					I=/var/lib/waydroid/images; C=/var/lib/waydroid/cache_http
-					mkdir -p $I $C
-					rc=0
-					for kind in system vendor; do
-						case $kind in
-							system) J=https://ota.waydro.id/system/lineage/waydroid_arm/VANILLA.json ;;
-							vendor) J=https://ota.waydro.id/vendor/waydroid_arm/MAINLINE.json ;;
-						esac
-						[ -s $I/$kind.img ] && [ -e $C/$kind.done ] && continue
-						set -- $(wget -qO- "$J" | python3 -c 'import json,sys; r=json.load(sys.stdin)["response"][-1]; print(r["url"], r["id"])' 2>/dev/null)
-						U=$1; H=$2; F=$C/$kind.zip
-						[ -n "$U" ] || { echo "no OTA info for $kind" >> $P.log; rc=1; break; }
-						T=$(wget --spider -S "$U" 2>&1 | sed -n 's/.*Content-Length: *\([0-9]*\).*/\1/p' | tail -n 1)
-						ok=0
-						for t in 1 2 3 4 5 6 7 8 9 10; do
-							wget -q -c -T 30 -O $F "$U" &
-							w=$!
-							while kill -0 $w 2>/dev/null; do
-								n=$(stat -c %s $F 2>/dev/null || echo 0)
-								echo "[Downloading] $kind $((n / 1048576)) MB/$(( ${T:-0} / 1048576 )) MB" >> $P.log
-								sleep 3
-							done
-							[ "$(sha256sum $F | cut -d' ' -f1)" = "$H" ] && { ok=1; break; }
-							sleep 5
-						done
-						[ $ok = 1 ] || { echo "$kind download failed" >> $P.log; rc=1; break; }
-						echo "Unpacking $kind" >> $P.log
-						( cd $I && unzip -o $F >> $P.log 2>&1 ) && rm -f $F && touch $C/$kind.done || { rc=1; break; }
-					done
-					if [ $rc = 0 ]; then
-						waydroid init -f -i $I >> $P.log 2>&1 || rc=$?
-					fi
-					if [ $rc = 0 ]; then
-						C=/var/lib/waydroid/waydroid.cfg
-						grep -q '^\[properties\]' $C || printf '\n[properties]\n' >> $C
-						grep -q multi_windows $C || sed -i '/^\[properties\]/a persist.waydroid.multi_windows = true' $C
-						grep -q "^ro.hardware.egl" $C || sed -i '/^\[properties\]/a ro.hardware.gralloc = gbm\nro.hardware.egl = mesa' $C
-						waydroid upgrade --offline >> $P.log 2>&1
-					fi
-					echo "noxen-exit $rc" >> $P.log
-				) >/dev/null 2>&1 &
-				echo $! > $P.pid
-				;;
-			# Inside Android: these need root (waydroid shell), the shell runs as
-			# the user. 0.5.5 called them directly: they failed in silence and
-			# apps stayed on "Opening", removals on "Removing"
-			booted)
-				# lxc-attach directly: "waydroid shell" is Python and costs a
-				# second of CPU each time, polled every few seconds it lagged
-				# the whole phone while Android started
-				if [ "$(timeout 8 lxc-attach -P /var/lib/waydroid/lxc -n waydroid --clear-env -- /system/bin/getprop sys.boot_completed 2>/dev/null | tr -d '\r\n ')" = 1 ]; then
-					# once per Android data, in the background: its own apps that
-					# NOXEN OS does the job of (launcher, clock, gallery, contacts,
-					# camera...) and the services that only woke up at start and
-					# stayed in RAM (updater, backups, ads, themes...) are turned
-					# off, and at most 3 apps are kept cached. Tried on the
-					# Lumia 735 (05/12): Android with NewPipe open 110 MB lighter,
-					# but NewPipe then went to the background as soon as it
-					# opened. Off until that is understood: only with the file
-					# /var/lib/noxen/android-lean-test. Undo: pm enable <package>
-					if [ -e /var/lib/noxen/android-lean-test ] && [ ! -e /var/lib/noxen/android-lean1 ]; then
-						touch /var/lib/noxen/android-lean1
-						( A="lxc-attach -P /var/lib/waydroid/lxc -n waydroid --clear-env -- /system/bin/sh -c"
-						  for p in com.android.deskclock org.lineageos.etar com.android.contacts com.android.gallery3d org.lineageos.eleven org.lineageos.aperture org.lineageos.jelly org.lineageos.recorder com.android.printspooler com.android.bips com.android.egg com.android.wallpaper.livepicker com.android.dreams.basic com.android.dreams.phototable com.android.backupconfirm com.android.sharedstoragebackup com.android.emergency org.lineageos.profiles com.android.htmlviewer com.android.bookmarkprovider org.lineageos.waydroidupdater com.android.statementservice org.calyxos.backup.contacts com.android.onetimeinitializer com.android.dynsystem com.android.managedprovisioning com.android.calculator2 com.android.cameraextensions com.android.companiondevicemanager com.android.printservice.recommendation com.android.ondevicepersonalization.services com.android.adservices.api com.android.nearby.halfsheet com.android.hotspot2.osulogin com.android.customization.themes com.android.providers.calendar com.android.mms.service com.android.se com.android.wallpaperbackup org.lineageos.lineageparts com.android.smspush com.android.simappdialog com.android.carrierdefaultapp com.android.vpndialogs com.android.providers.blockednumber com.android.calllogbackup com.android.providers.userdictionary; do
-							timeout 30 $A "pm disable-user --user 0 $p" >/dev/null 2>&1
-						  done
-						  timeout 30 $A "device_config put activity_manager max_cached_processes 3; am kill-all" >/dev/null 2>&1
-						  echo "$(date) android: lean, its unused apps off" >> /var/log/noxen-android.txt ) &
-					fi
-					true
-				else
-					false
-				fi ;;
-			ime)
-				# Android's own keyboard opens by itself on a text field (Waydroid
-				# reports a hardware keyboard, so Android hid it)
-				acmd 30 settings put secure show_ime_with_hard_keyboard 1 >/dev/null 2>&1; true ;;
-			unfreeze)
-				# lxc directly: "waydroid container unfreeze" went through the
-				# container manager and on 0.6.13 left Android frozen, so every
-				# app open and install waited forever (log of 03/12)
-				if [ "$(lxc-info -P /var/lib/waydroid/lxc -n waydroid -sH 2>/dev/null)" = FROZEN ]; then
-					lxc-unfreeze -P /var/lib/waydroid/lxc -n waydroid >/dev/null 2>&1 || waydroid container unfreeze >/dev/null 2>&1
+				: > $P.log; rm -f $P.progress
+				R=/etc/apk/repositories
+				if ! grep -q '^@noxen-art ' $R; then
+					M=$(sed -n 's#^\(https\{0,1\}://.*/edge\)/community/*$#\1#p' $R | head -n 1)
+					cp $R "$TMPD/repositories"
+					echo "@noxen-art ${M:-https://dl-cdn.alpinelinux.org/alpine/edge}/testing" >> $R
 				fi
-				true ;;
-			freeze)
-				# Screen off: Android sleeps instead of shutting down. Its
-				# memory can go to swap, and it is back in a second (a cold
-				# start takes two to three minutes on this phone)
-				# lxc directly, like unfreeze: the waydroid command is a Python
-				# program that took a core for seconds every time (05/12)
-				lxc-freeze -P /var/lib/waydroid/lxc -n waydroid >/dev/null 2>&1 || waydroid container freeze >/dev/null 2>&1
-				# no Android app open (the shell says "reclaim"): its memory
-				# goes to the compressed swap in RAM, in the background and at
-				# low priority. Only zram: with no swap file there is nothing
-				# slow to read back when an app opens again
-				if [ "${3:-}" = reclaim ] && ! grep -q "^/var/noxen-swap " /proc/swaps; then
-					CG=$(sed -n 's/^0:://p' /proc/$(pgrep -x system_server | head -n 1)/cgroup 2>/dev/null)
-					[ -n "$CG" ] && [ -w "/sys/fs/cgroup$CG/memory.reclaim" ] && \
-						( nice -n 19 sh -c "echo 600M > /sys/fs/cgroup$CG/memory.reclaim" 2>/dev/null & )
-				fi
-				# Its memory is not pushed to swap by hand any more (0.6.26
-				# did): with the swap file on the microSD, opening Android
-				# again took minutes. The kernel swaps only what it must
-				true ;;
-			pkgs)
-				acmd 20 package list packages --show-versioncode -3 2>/dev/null | tr -d '\r' ;;
-			du)
-				# Settings > Storage: "kilobytes package" for each Android app on
-				# disk (APK, data, its media folder). Works with Android stopped
-				H=$(awk -F: '$3==10000{print $6}' /etc/passwd); D="$H/.local/share/waydroid/data"
-				[ -d "$D/data" ] || exit 0
-				for d in "$D"/data/*/; do
-					p=$(basename "$d")
-					k=$(du -sk "$d" "$D"/app/*/"$p"-* "$D"/app/"$p"-* "$D/media/0/Android/data/$p" 2>/dev/null | awk '{t+=$1} END {print t+0}')
-					echo "$k $p"
-				done ;;
-			slim)
-				# Once per Android: the system apps nobody uses here are turned
-				# off (each idle one kept 20-40 MB and woke up the CPU; 02/12
-				# Android filled the 738 MB and the phone swapped for minutes)
-				F=/var/lib/waydroid/.noxen-slim-2
-				[ -e $F ] && exit 0
-				# no "not responding" dialogs: on this phone a slow system app
-				# raised one that took the touch away from the app on screen,
-				# and the dialog itself is not shown (04/12, NewPipe)
-				acmd 15 settings put global hide_error_dialogs 1 >/dev/null 2>&1
-				for p in org.lineageos.updater org.lineageos.recorder org.lineageos.eleven \
-					org.lineageos.etar org.lineageos.jelly org.lineageos.snap org.lineageos.aperture \
-					org.lineageos.audiofx com.android.musicfx com.android.printspooler com.android.bips \
-					com.android.bookmarkprovider com.android.calllogbackup com.android.dreams.basic \
-					com.android.dreams.phototable com.android.egg com.android.wallpaper.livepicker \
-					com.android.wallpaperbackup com.android.traceur com.android.gallery3d \
-					com.android.messaging com.android.dialer com.android.emergency com.android.nfc \
-					com.android.stk com.android.cellbroadcastreceiver com.android.cellbroadcastreceiver.module \
-					com.android.calendar com.android.deskclock com.android.camera2 \
-					com.android.quicksearchbox com.android.email com.android.exchange \
-					com.android.providers.partnerbookmarks com.android.smspush com.android.mms.service; do
-					acmd 15 package disable-user --user 0 "$p" >/dev/null 2>&1
+				for try in 1 2 3; do
+					apk update >> $P.log 2>&1 || true
+					if nice -n 10 apk add --progress-fd 3 android-translation-layer@noxen-art 3>$P.progress >> $P.log 2>&1 && [ -x /usr/bin/android-translation-layer ]; then
+						exit 0
+					fi
+					sleep 5
 				done
-				touch $F ;;
-			perms|perm)
-				# What an Android app may use, for Settings > Apps: read from
-				# Android itself and changed there (it has to be running)
-				case "${3:-}" in
-					*[!A-Za-z0-9._]*|'') echo "bad package" >&2; exit 2 ;;
-				esac
-				names() {
-					case "$1" in
-						cam) echo "android.permission.CAMERA" ;;
-						mic) echo "android.permission.RECORD_AUDIO" ;;
-						loc) echo "android.permission.ACCESS_FINE_LOCATION android.permission.ACCESS_COARSE_LOCATION" ;;
-						contacts) echo "android.permission.READ_CONTACTS android.permission.WRITE_CONTACTS" ;;
-						notif) echo "android.permission.POST_NOTIFICATIONS" ;;
-						files) echo "android.permission.READ_EXTERNAL_STORAGE android.permission.WRITE_EXTERNAL_STORAGE android.permission.READ_MEDIA_IMAGES android.permission.READ_MEDIA_VIDEO android.permission.READ_MEDIA_AUDIO" ;;
-						phone) echo "android.permission.READ_PHONE_STATE android.permission.CALL_PHONE" ;;
-						sms) echo "android.permission.READ_SMS android.permission.SEND_SMS android.permission.RECEIVE_SMS" ;;
-					esac
-				}
-				if [ "$2" = perms ]; then
-					# "req KEY" for what the app asks for, "on KEY" for what it has
-					d=$(timeout 20 lxc-attach -P /var/lib/waydroid/lxc -n waydroid --clear-env -- /system/bin/dumpsys package "$3" 2>/dev/null) || exit 1
-					[ -n "$d" ] || exit 1
-					for k in cam mic loc contacts notif files phone sms; do
-						for n in $(names $k); do
-							if echo "$d" | grep -q "^ *$n\b"; then echo "req $k"; break; fi
-						done
-						for n in $(names $k); do
-							if echo "$d" | grep -q "$n: granted=true"; then echo "on $k"; break; fi
-						done
-					done
-				else
-					ns=$(names "${4:-}"); [ -n "$ns" ] || { echo "bad permission" >&2; exit 2; }
-					case "${5:-}" in on) act=grant ;; off) act=revoke ;; *) echo "uso: android perm PKG KEY on|off" >&2; exit 2 ;; esac
-					ok=1
-					for n in $ns; do
-						acmd 15 package $act "$3" "$n" >/dev/null 2>&1 && ok=0
-					done
-					exit $ok
+				# not installed: the repositories as they were
+				if [ -s "$TMPD/repositories" ]; then cat "$TMPD/repositories" > $R; fi
+				exit 1
+				;;
+			oldrm)
+				# The mobile apps system of older versions (a whole Android in
+				# a container), its apps and their data. Fixed places only, and
+				# never while something of it is still mounted or running
+				if pgrep -f 'lxc-start.*waydroid' >/dev/null 2>&1; then
+					rc-service waydroid-container stop >/dev/null 2>&1 || true
+					sleep 3
 				fi
+				rc-update del waydroid-container default >/dev/null 2>&1 || true
+				if pgrep -f 'lxc-start.*waydroid' >/dev/null 2>&1; then echo "still running" >&2; exit 1; fi
+				H=$(awk -F: '$3==10000{print $6}' /etc/passwd)
+				case "$H" in /home/?*) ;; *) echo "no home" >&2; exit 1 ;; esac
+				for d in /var/lib/waydroid "$H/.local/share/waydroid"; do
+					if grep -q " $d/" /proc/mounts; then echo "in use: $d" >&2; exit 1; fi
+				done
+				for d in /var/lib/waydroid "$H/.local/share/waydroid"; do
+					[ -d "$d" ] && [ ! -L "$d" ] || continue
+					find "$d" -xdev -mindepth 1 -delete
+				done
+				rm -f "$H"/.local/share/applications/waydroid.*.desktop
 				;;
-			share)
-				# Text or a link to an Android app, as Android's own share menu
-				# does: a SEND intent for that package. No shell in between,
-				# the text is one argument
-				case "${3:-}" in
-					*[!A-Za-z0-9._]*|'') echo "bad package" >&2; exit 2 ;;
-				esac
-				[ -n "${4:-}" ] || { echo "nothing to share" >&2; exit 2; }
-				acmd 20 activity start-activity -a android.intent.action.SEND -t text/plain -f 0x10000000 --es android.intent.extra.TEXT "$4" -p "$3" >/dev/null 2>&1
-				;;
-			has|uninstall|force-stop)
-				case "${3:-}" in
-					*[!A-Za-z0-9._]*|'') echo "bad package" >&2; exit 2 ;;
-				esac
-				case "$2" in
-					has) acmd 15 package path "$3" 2>/dev/null | grep -q '^package:' ;;
-					uninstall) acmd 60 package uninstall "$3" 2>&1 | grep -q Success ;;
-					force-stop) acmd 15 activity force-stop "$3" >/dev/null 2>&1; true ;;
-				esac
-				;;
-			*) echo "uso: android start|stop|setup|booted|unfreeze|freeze|slim|pkgs|du|has|uninstall|force-stop|perms|perm|share" >&2; exit 2 ;;
+			*) echo "uso: android setup|oldrm" >&2; exit 2 ;;
 		esac
 		;;
 	browser)
@@ -793,11 +527,15 @@ case "${1:-}" in
 		}
 		case "${2:-}" in
 			install)
-				for try in 1 2; do
-					nice -n 10 apk add scrcpy android-tools uxplay avahi miraclecast openssl gst-plugins-bad > /run/noxen-cast.log 2>&1 && exit 0
-					apk update >> /run/noxen-cast.log 2>&1
+				# one by one: a package the repository lacks kept out all the
+				# others
+				: > /run/noxen-cast.log
+				apk update >> /run/noxen-cast.log 2>&1 || true
+				r=0
+				for p in openssl gst-plugins-good gst-plugins-bad gst-libav avahi uxplay android-tools scrcpy; do
+					apk info -e "$p" > /dev/null 2>&1 || nice -n 10 apk add "$p" >> /run/noxen-cast.log 2>&1 || r=1
 				done
-				exit 1
+				exit $r
 				;;
 			pc-open)
 				castclose
@@ -806,33 +544,50 @@ case "${1:-}" in
 			airplay-open)
 				castclose
 				rc-service avahi-daemon start > /dev/null 2>&1
+				# UxPlay ends at once when it does not answer yet
+				n=0; while [ ! -S /run/avahi-daemon/socket ] && [ $n -lt 30 ]; do sleep 0.2; n=$((n + 1)); done
+				[ -S /run/avahi-daemon/socket ] || { castclose; exit 1; }
 				castport udp dport 5353
 				castport tcp dport '{ 7000, 7001, 7100 }'
 				castport udp dport '{ 6000, 6001, 7011 }'
 				;;
-			miracast-start)
-				command -v miracle-wifid > /dev/null || exit 1
+			phone-open)
+				# adb looks for the phone by itself (mDNS)
 				castclose
-				castport tcp dport 7236
-				castport udp dport '{ 1991, 5353 }'
-				# the Wi-Fi chip goes to Wi-Fi Direct: NetworkManager lets it go
-				nmcli device set wlan0 managed no > /dev/null 2>&1
-				( setsid miracle-wifid > /run/noxen-miracast.log 2>&1 & )
-				sleep 3
-				L=$(miracle-sinkctl list 2>/dev/null | awk '/wlan0/ {print $1; exit}')
-				[ -n "$L" ] || { nmcli device set wlan0 managed yes > /dev/null 2>&1; pkill -f miracle-wifid; castclose; exit 1; }
-				mkfifo /run/noxen-miracast.in 2>/dev/null
-				( setsid sh -c "tail -f /run/noxen-miracast.in | miracle-sinkctl >> /run/noxen-miracast.log 2>&1" & )
-				printf 'set-friendly-name %s NOXEN-Tablet\nset-managed %s yes\nrun %s\n' "$L" "$L" "$L" > /run/noxen-miracast.in
+				castport udp dport 5353
+				;;
+			miracast-start)
+				# it stays there and says what happens, line by line, until
+				# miracast-stop. The pictures come in from the other side only
+				pkill -f /usr/libexec/noxen/noxen-miracast || true
+				castclose
+				castport iifname '"p2p-*"' udp dport 16384
+				# or over the Wi-Fi both are on
+				castport iifname '"wlan*"' udp dport 16384
+				castport iifname '"wlan*"' tcp dport 7250
+				exec /usr/libexec/noxen/noxen-miracast "NOXEN Tablet" 2> /run/noxen-miracast.log
 				;;
 			miracast-stop)
-				pkill -f miracle-sinkctl; pkill -f "tail -f /run/noxen-miracast.in"; pkill -f miracle-wifid
-				rm -f /run/noxen-miracast.in
-				nmcli device set wlan0 managed yes > /dev/null 2>&1
+				pkill -f /usr/libexec/noxen/noxen-miracast || true
+				rm -f /run/noxen-miracast.dhcp /run/noxen-miracast.server /run/noxen-miracast.leases
 				castclose
 				;;
 			close) castclose ;;
-			*) echo "uso: cast install|pc-open|airplay-open|miracast-start|miracast-stop|close" >&2; exit 2 ;;
+			link-open|link-close)
+				# the page for a phone or a computer (NOXEN Tools)
+				nft -a list chain inet filter input 2>/dev/null | sed -n 's/.*comment "noxen-link".*# handle \([0-9]*\).*/\1/p' | while read h; do
+					nft delete rule inet filter input handle "$h"
+				done
+				[ "$2" = link-close ] || nft insert rule inet filter input tcp dport 8444 accept comment noxen-link 2>/dev/null
+				;;
+			sync-open|sync-close)
+				# the folder kept the same on a computer (pcsync.rs)
+				nft -a list chain inet filter input 2>/dev/null | sed -n 's/.*comment "noxen-sync".*# handle \([0-9]*\).*/\1/p' | while read h; do
+					nft delete rule inet filter input handle "$h"
+				done
+				[ "$2" = sync-close ] || nft insert rule inet filter input tcp dport 8445 accept comment noxen-sync 2>/dev/null
+				;;
+			*) echo "uso: cast install|pc-open|phone-open|airplay-open|miracast-start|miracast-stop|close" >&2; exit 2 ;;
 		esac
 		;;
 	linux)
@@ -917,7 +672,7 @@ case "${1:-}" in
 		# D-Bus, so "Pair new device" found nothing (03/12). Only bluetoothctl
 		# with the arguments the shell passes
 		shift
-		exec bluetoothctl "$@"
+		go bluetoothctl "$@"
 		;;
 	modem)
 		# reprobe: ModemManager looks at the modem again (a SIM put in
@@ -977,7 +732,7 @@ case "${1:-}" in
 		# Marker files the shell keeps in /var/lib/noxen (it is a normal user,
 		# the folder is root's). Only these names
 		case "${3:-}" in
-			android-warm|oc-crashed|oc-gpu-crashed|remote-on) ;;
+			oc-crashed|oc-gpu-crashed|remote-on) ;;
 			pkg-tried-*) case "${3#pkg-tried-}" in ''|*[!a-z0-9_-]*) echo "flag: name not allowed" >&2; exit 2 ;; esac ;;
 			*) echo "flag: name not allowed" >&2; exit 2 ;;
 		esac
@@ -994,39 +749,7 @@ case "${1:-}" in
 		t="${2:-}"
 		case "$t" in
 			phone)
-				if grep -q "Lumia 735" /proc/asound/cards 2>/dev/null; then
-					# The 735's sound path takes 48 kHz, 16 bit, stereo and nothing
-					# else: GStreamer asked for the file's own format and the
-					# driver refused (no sound and a video that never started in
-					# the browser, 09/12). So everything is converted to that, and
-					# mixed, so a system sound does not find the card busy
-					cat > /etc/asound.conf.new <<-'EOF'
-					# NOXEN OS: sound goes to the phone, v2
-					pcm.noxenmix {
-						type dmix
-						ipc_key 573148
-						ipc_perm 0666
-						slave {
-							pcm "hw:L735,0"
-							format S16_LE
-							rate 48000
-							channels 2
-							period_size 1024
-							buffer_size 8192
-						}
-					}
-					pcm.!default {
-						type plug
-						slave.pcm "noxenmix"
-					}
-					ctl.!default {
-						type hw
-						card L735
-					}
-					EOF
-				else
-					echo "# NOXEN OS: sound goes to the phone, v2" > /etc/asound.conf.new
-				fi
+				echo "# NOXEN OS: sound goes to the phone, v2" > /etc/asound.conf.new
 				;;
 			[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f])
 				printf '%s\n' "# NOXEN OS: sound goes to Bluetooth $t" "defaults.bluealsa.device \"$t\"" 'defaults.bluealsa.profile "a2dp"' 'pcm.!default {' '	type plug' '	slave.pcm "bluealsa"' '}' 'ctl.!default {' '	type bluealsa' '}' > /etc/asound.conf.new
@@ -1055,20 +778,6 @@ case "${1:-}" in
 		printf '%s\n' "$n" > /var/lib/noxen/devname
 		# Bluetooth: now if it is on, and at every power on (see bluetooth on)
 		timeout 6 bluetoothctl system-alias "$n" >/dev/null 2>&1
-		;;
-	deepsleep)
-		# CPU deep sleep (device tree, from the next start), armed for a test
-		# run like the overclock: a crash before "deepsleep ok" turns it off
-		mkdir -p /var/lib/noxen
-		case "${2:-}" in
-			on) touch /var/lib/noxen/deepsleep /var/lib/noxen/ds-testing; rm -f /var/lib/noxen/ds-booted /var/lib/noxen/ds-crashed; oc_dtb ;;
-			off) rm -f /var/lib/noxen/deepsleep /var/lib/noxen/ds-testing /var/lib/noxen/ds-booted; oc_dtb ;;
-			*) echo "uso: deepsleep on|off" >&2; exit 2 ;;
-		esac
-		;;
-	stable)
-		# ten minutes up with the device tree settings on: they are kept
-		rm -f /var/lib/noxen/ds-testing /var/lib/noxen/ds-booted /var/lib/noxen/oc-gpu-testing /var/lib/noxen/oc-gpu-booted
 		;;
 	i2cscan)
 		# read only: which addresses answer on every I2C bus (finding the
@@ -1105,20 +814,7 @@ PY
 				case "$p" in ''|*[!0-9]*) ;; *) [ "$p" -gt 1190400 ] && echo 1190400 > /var/lib/noxen/perf ;; esac ;;
 			*) echo "uso: overclock on|ok|off" >&2; exit 2 ;;
 		esac
-		exec "$0" cpu-apply
-		;;
-	gpu-overclock)
-		# Graphics overclock: an extra GPU step in the device tree, used from
-		# the next start. Armed for a test run: a second start before
-		# "stable" (a crash) turns it off again (cpu-apply, oc-gpu-booted)
-		mkdir -p /var/lib/noxen
-		case "${2:-}" in
-			on) touch /var/lib/noxen/oc-gpu /var/lib/noxen/oc-gpu-testing
-				rm -f /var/lib/noxen/oc-gpu-booted /var/lib/noxen/oc-gpu-crashed ;;
-			off) rm -f /var/lib/noxen/oc-gpu /var/lib/noxen/oc-gpu-testing /var/lib/noxen/oc-gpu-booted ;;
-			*) echo "uso: gpu-overclock on|off" >&2; exit 2 ;;
-		esac
-		oc_dtb
+		go "$0" cpu-apply
 		;;
 	perf)
 		# CPU top speed from the Settings slider (kHz, digits only): the
@@ -1127,7 +823,7 @@ PY
 		[ "$2" -ge 300000 ] && [ "$2" -le 3000000 ] || { echo "perf: out of range" >&2; exit 2; }
 		mkdir -p /var/lib/noxen
 		echo "$2" > /var/lib/noxen/perf
-		exec "$0" cpu-apply
+		go "$0" cpu-apply
 		;;
 	cpu-apply)
 		# The clocks the system should have now (boot, saver, performance)
@@ -1139,22 +835,6 @@ PY
 		if [ -e /var/lib/noxen/oc-testing ] && [ ! -e /run/noxen-oc-session ]; then
 			rm -f /var/lib/noxen/oc /var/lib/noxen/oc-testing
 			touch /var/lib/noxen/oc-crashed
-		fi
-		# Settings that live in the device tree (deep sleep, graphics
-		# overclock) are tested on the first start that uses them: a second
-		# start before "stable" means the phone crashed with them on
-		if [ ! -e /run/noxen-boot-checked ]; then
-			touch /run/noxen-boot-checked
-			for t in ds oc-gpu; do
-				[ -e /var/lib/noxen/$t-testing ] || continue
-				if [ -e /var/lib/noxen/$t-booted ]; then
-					rm -f /var/lib/noxen/$t-testing /var/lib/noxen/$t-booted
-					case $t in ds) rm -f /var/lib/noxen/deepsleep; touch /var/lib/noxen/ds-crashed ;; oc-gpu) rm -f /var/lib/noxen/oc-gpu; touch /var/lib/noxen/oc-gpu-crashed ;; esac
-					oc_dtb
-				else
-					touch /var/lib/noxen/$t-booted
-				fi
-			done
 		fi
 		# boost first: with cpufreq-dt the turbo steps (and cpuinfo_max_freq)
 		# only exist for the policy once boost is 1. Global switch and the
@@ -1284,8 +964,8 @@ PY
 		esac
 		# screen state changed: cores and graphics follow (cpu-apply calls
 		# back here once the flag is right)
-		if [ "${2}" = on ] && [ "$was_off" = 1 ]; then exec "$0" cpu-apply; fi
-		if [ "${2}" = off ] && [ "$was_off" = 0 ]; then exec "$0" cpu-apply; fi
+		if [ "${2}" = on ] && [ "$was_off" = 1 ]; then go "$0" cpu-apply; fi
+		if [ "${2}" = off ] && [ "$was_off" = 0 ]; then go "$0" cpu-apply; fi
 		# Wi-Fi power save only with the screen off: the wcn36xx firmware
 		# stalls under load with it (why NetworkManager keeps it off), and
 		# with the screen off there is no load. Off it costs a lot all night
@@ -1310,7 +990,7 @@ PY
 		# Automatic sleep (ctl_sleep.rs): only devices that ship the helper
 		case "${2:-}" in ""|*[!0-9]*) echo "uso: sleep <seconds>" >&2; exit 2 ;; esac
 		[ -x /usr/libexec/noxen/noxen-sleep ] || exit 1
-		exec /usr/libexec/noxen/noxen-sleep "$2"
+		go /usr/libexec/noxen/noxen-sleep "$2"
 		;;
 	boost)
 		mkdir -p /etc/noxen
@@ -1348,28 +1028,23 @@ PY
 		ln -sf "/usr/share/zoneinfo/$2" /etc/localtime
 		echo "$2" > /etc/timezone
 		;;
-	windows)
-		# Windows Phone first in the boot menu (the installer page left
-		# BCD.noxenwin next to BCD; older setups only have the original
-		# menu, BCD.noxenbak), then restart
-		dev=""
-		for u in /sys/class/block/*/uevent; do
-			grep -qx "PARTNAME=EFIESP" "$u" && dev="/dev/$(grep '^DEVNAME=' "$u" | cut -d= -f2)" && break
+	usbguard)
+		# While locked a newly plugged USB device waits; unlocked, the ones
+		# that waited are let in. What was there before is not touched
+		case "${2:-}" in
+			on) v=0 ;;
+			off) v=1 ;;
+			*) echo "uso: usbguard on|off" >&2; exit 2 ;;
+		esac
+		for f in /sys/bus/usb/devices/usb*/authorized_default; do
+			[ -w "$f" ] && echo $v > "$f"
 		done
-		[ -n "$dev" ] || dev=$(blkid -L EFIESP 2>/dev/null || true)
-		[ -n "$dev" ] || { echo "no EFIESP" >&2; exit 3; }
-		m=/run/noxen-efiesp
-		mkdir -p "$m"
-		mount -t vfat "$dev" "$m"
-		d="$m/efi/Microsoft/Boot"
-		[ -d "$d" ] || d=$(find "$m" -maxdepth 3 -type d -iname boot | head -n 1)
-		src=""
-		for f in BCD.noxenwin BCD.noxenbak; do [ -s "$d/$f" ] && { src="$d/$f"; break; }; done
-		if [ -z "$src" ]; then umount "$m"; echo "no Windows boot menu saved" >&2; exit 4; fi
-		cp "$d/BCD" "$d/BCD.beforewin" 2>/dev/null || true
-		cp "$src" "$d/BCD"
-		sync; umount "$m"
-		setsid sh -c 'sleep 2; reboot' >/dev/null 2>&1 &
+		if [ $v = 1 ]; then
+			for f in /sys/bus/usb/devices/*/authorized; do
+				[ -w "$f" ] && [ "$(cat "$f")" = 0 ] && echo 1 > "$f"
+			done
+		fi
+		exit 0
 		;;
 	iosched)
 		# Advanced Lab: the storage scheduler, only one the kernel lists for
@@ -1384,23 +1059,61 @@ PY
 			grep -qw "$2" "$q" && echo "$2" > "$q" || true
 		done
 		;;
-	power)
-		# Boot files right before any restart (an update may have regenerated
-		# them), but never in the way of the restart itself: 0.6.16 hung here
-		# and Restart / Power off did nothing (03/12)
-		timeout 20 /usr/libexec/noxen/noxen-bootfix >/dev/null 2>&1 || true
+	rescue)
+		# What Settings asks of NOXEN Recovery, and what it should know: files
+		# in a folder both can reach
+		d=/mnt/userdata/noxen-recovery
+		mountpoint -q /mnt/userdata || { echo "rescue: no data partition" >&2; exit 1; }
+		mkdir -p "$d"; chmod 755 "$d"
 		case "${2:-}" in
-			off) how=poweroff ;;
-			reboot) how=reboot ;;
-			*) echo "uso: power off|reboot" >&2; exit 2 ;;
+			ask)
+				case "${3:-}" in snapshot|repair|health|report) ;; *) echo "rescue: not a job" >&2; exit 2 ;; esac
+				# only NOXEN's recovery does it: it leaves its version here
+				[ -s "$d/recovery" ] || { echo "rescue: another recovery" >&2; exit 3; }
+				rm -f "$d/todo-file"
+				echo "$3" > "$d/todo"; sync
+				go "$0" power recovery ;;
+			install)
+				# a NOXEN ZIP of the user's: the recovery checks its seal,
+				# installs it and comes back. The file is told as the recovery
+				# sees it, below the data partition
+				f=$(readlink -f "${3:-}") || exit 2
+				case "$f" in *[!A-Za-z0-9\ ._/+@\(\)-]*) echo "rescue: that name can't be passed on" >&2; exit 4 ;; esac
+				case "$f" in *.zip) ;; *) exit 2 ;; esac
+				[ -f "$f" ] || exit 2
+				case "$f" in
+					/home/*) g=/mnt/userdata/noxen-root$f ;;
+					/mnt/userdata/*) g=$f ;;
+					*) echo "rescue: not on the tablet's storage" >&2; exit 4 ;;
+				esac
+				cmp -s -n 65536 "$f" "$g" || { echo "rescue: not on the data partition" >&2; exit 4; }
+				[ -s "$d/recovery" ] || { echo "rescue: another recovery" >&2; exit 3; }
+				printf '%s\n' "${g#/mnt/userdata/}" > "$d/todo-file"
+				echo install > "$d/todo"; sync
+				go "$0" power recovery ;;
+			look)
+				case "${3:-}" in ar|en) ;; *) exit 2 ;; esac
+				{ echo "lang=$3"; echo "owner=$(printf %s "${4:-}" | tr -cd 'A-Za-z0-9 .@_+-' | cut -c1-40)"; } > "$d/look.new" && mv "$d/look.new" "$d/look" ;;
+			guard-off) touch "$d/unguarded" ;;
+			guard-on) rm -f "$d/unguarded" ;;
+			*) echo "usage: rescue ask JOB|install FILE|look LANG OWNER|guard-on|guard-off" >&2; exit 2 ;;
 		esac
+		;;
+	power)
+		case "${2:-}" in
+			off) how="poweroff -f" ;;
+			reboot) how="reboot -f" ;;
+			recovery) how="/usr/libexec/noxen/noxen-bootguard recovery || reboot -f" ;;
+			*) echo "uso: power off|reboot|recovery" >&2; exit 2 ;;
+		esac
+		# asked for by hand: no start that went wrong
+		/usr/libexec/noxen/noxen-bootguard good 2>/dev/null || true
 		# Fast: the services' own stop took 10-15 s (Android's Python, the
 		# modem, the network one by one). Android goes down at once, every
 		# process gets a second to save, then the disks are written and
 		# made read-only before the power goes: nothing is lost
 		setsid sh -c "
 			sync
-			lxc-stop -P /var/lib/waydroid/lxc -n waydroid -k >/dev/null 2>&1
 			# the modem off cleanly before the power goes (it may be writing
 			# its settings through rmtfs)
 			for r in /sys/class/remoteproc/remoteproc*; do
@@ -1411,7 +1124,7 @@ PY
 			umount -a -r >/dev/null 2>&1
 			mount -o remount,ro / >/dev/null 2>&1
 			sync
-			$how -f
+			$how
 		" >/dev/null 2>&1 &
 		;;
 	*)

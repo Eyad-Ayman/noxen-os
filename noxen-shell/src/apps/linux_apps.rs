@@ -118,8 +118,60 @@ fn desktop_for(id: &str) -> Option<PathBuf> {
     APP_DIRS.iter().map(|d| expand(d).join(format!("{stem}.desktop"))).find(|p| p.exists())
 }
 
+/// A website as an app of its own: the web apps' program opens it, and to the
+/// rest of the interface it is one more app. `hex`: the number of its address
+pub fn add_site(hex: &str, name: &str, url: &str, icon: &str, glyph: &str) -> bool {
+    let dir = expand(APP_DIRS[1]);
+    let Some(text) = site_entry(hex, name, url, icon) else { return false };
+    let text = format!("{text}X-Noxen-Glyph={}\n", glyph.chars().filter(char::is_ascii_alphanumeric).collect::<String>());
+    let f = dir.join(format!("{SITE}{hex}.desktop"));
+    let tmp = dir.join(format!(".{hex}.part"));
+    // a new file in the folder each time: that is how the list hears of it
+    std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&tmp, text)).and_then(|_| std::fs::rename(&tmp, &f)).is_ok()
+}
+
+const SITE: &str = "app.noxen.s";
+
+fn site_entry(hex: &str, name: &str, url: &str, icon: &str) -> Option<String> {
+    use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
+    if !url.starts_with("http") || url.contains(|c: char| c.is_whitespace() || c.is_control() || c == '"') || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    // one line of the file, whatever a page calls itself. "n:" before it: a
+    // word that begins with % is a field code, and command() leaves those out
+    let name: String = name.chars().filter(|c| !c.is_control()).take(60).collect();
+    let word = utf8_percent_encode(&name, NON_ALPHANUMERIC).to_string();
+    let id = format!("s{hex}");
+    Some(format!("[Desktop Entry]\nType=Application\nName={name}\nExec=/usr/bin/noxen-app --site {id} {url} n:{word}\nIcon={icon}\nStartupWMClass=app.noxen.{id}\nCategories=Network;\nTerminal=false\n"))
+}
+
+/// Is it a website added by hand
+pub fn is_site(id: &str) -> bool {
+    id.strip_prefix("linux.d.").and_then(|s| s.strip_prefix(SITE)).is_some_and(|h| !h.is_empty() && h.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+/// The drawing picked when it was added
+pub fn site_glyph(id: &str) -> String {
+    let f = expand(APP_DIRS[1]).join(format!("{}.desktop", id.trim_start_matches("linux.d.")));
+    std::fs::read_to_string(f).ok().and_then(|t| desktop_field(&t, "X-Noxen-Glyph")).unwrap_or_default()
+}
+
+/// Off the home, its logins and its kept pages too
+pub fn remove_site(id: &str) {
+    if !is_site(id) {
+        return;
+    }
+    let stem = id.trim_start_matches("linux.d.");
+    let _ = std::fs::remove_file(expand(APP_DIRS[1]).join(format!("{stem}.desktop")));
+    // its own home (own_home in ctl_wl.rs): is_site leaves no way out of the folder
+    let _ = std::fs::remove_dir_all(expand("~/.local/share/noxen-apps").join(id));
+}
+
 /// The command line from the desktop file, without the %f %U field codes
 pub fn command(id: &str) -> Option<Vec<String>> {
+    if crate::windows::mine(id) {
+        return crate::windows::argv(id);
+    }
     let text = std::fs::read_to_string(desktop_for(id)?).ok()?;
     let exec = desktop_field(&text, "Exec")?;
     let argv: Vec<String> = exec.split_whitespace().filter(|a| !a.starts_with('%')).map(|a| a.trim_matches('"').to_string()).collect();
@@ -191,7 +243,7 @@ struct Other {
 
 static OTHERS: std::sync::Mutex<Option<(Vec<Option<std::time::SystemTime>>, Vec<Other>)>> = std::sync::Mutex::new(None);
 
-/// Graphical apps that are not curated: no Android (Waydroid's own
+/// Graphical apps that are not curated: no Android (the old Waydroid's own
 /// entries), nothing hidden, nothing that needs a terminal, nothing of the
 /// system's. Read again only when a folder changed
 fn others() -> Vec<Other> {
@@ -288,33 +340,64 @@ fn index_files() -> Vec<PathBuf> {
     v
 }
 
-/// The APKINDEX text inside one index file (signature, then a tar in gzip)
+/// The APKINDEX inside one index file (signature, then a tar in gzip), read
+/// as it is unpacked: the three texts together were 36 MB of the interface's
+/// memory (25/12)
 #[cfg(feature = "native")]
-fn index_text(p: &Path) -> Option<String> {
+fn index_reader(p: &Path) -> Option<Box<dyn std::io::BufRead>> {
     let f = std::fs::File::open(p).ok()?;
-    let mut raw = Vec::new();
-    std::io::Read::read_to_end(&mut flate2::read::MultiGzDecoder::new(std::io::BufReader::new(f)), &mut raw).ok()?;
-    let mut at = 0usize;
-    while at + 512 <= raw.len() {
-        let h = &raw[at..at + 512];
-        if h.iter().all(|b| *b == 0) {
-            at += 512;
-            continue;
-        }
-        let name: String = h[..100].iter().take_while(|b| **b != 0).map(|b| *b as char).collect();
-        let size_s: String = h[124..136].iter().take_while(|b| **b != 0 && **b != b' ').map(|b| *b as char).collect();
-        let size = usize::from_str_radix(size_s.trim(), 8).unwrap_or(0);
-        let body = at + 512;
-        if name == "APKINDEX" {
-            return raw.get(body..body + size).map(|b| String::from_utf8_lossy(b).into_owned());
-        }
-        at = body + size.div_ceil(512) * 512;
-    }
-    None
+    find_index(std::io::BufReader::new(flate2::read::MultiGzDecoder::new(std::io::BufReader::new(f)))).map(|r| Box::new(r) as Box<dyn std::io::BufRead>)
 }
 #[cfg(not(feature = "native"))]
-fn index_text(_p: &Path) -> Option<String> {
+fn index_reader(_p: &Path) -> Option<Box<dyn std::io::BufRead>> {
     None
+}
+
+/// The tar entry "APKINDEX" of an unpacked index, ready to be read
+#[cfg(any(feature = "native", test))]
+fn find_index<R: std::io::BufRead>(mut r: R) -> Option<std::io::Take<R>> {
+    use std::io::Read;
+    let mut h = [0u8; 512];
+    loop {
+        r.read_exact(&mut h).ok()?;
+        if h.iter().all(|b| *b == 0) {
+            continue;
+        }
+        let text = |b: &[u8]| -> String { b.iter().take_while(|b| **b != 0 && **b != b' ').map(|b| *b as char).collect() };
+        let size = u64::from_str_radix(&text(&h[124..136]), 8).unwrap_or(0);
+        if text(&h[..100]) == "APKINDEX" {
+            return Some(r.take(size));
+        }
+        let skip = size.div_ceil(512) * 512;
+        if std::io::copy(&mut (&mut r).take(skip), &mut std::io::sink()).ok()? < skip {
+            return None;
+        }
+    }
+}
+
+/// apk's records (lines up to an empty one), one at a time in one buffer
+fn records(mut r: impl std::io::BufRead, mut f: impl FnMut(&str)) {
+    let (mut line, mut rec) = (Vec::new(), String::new());
+    loop {
+        line.clear();
+        let n = r.read_until(b'\n', &mut line).unwrap_or(0);
+        if n > 1 {
+            rec.push_str(&String::from_utf8_lossy(&line));
+            continue;
+        }
+        if !rec.is_empty() {
+            f(&rec);
+            rec.clear();
+        }
+        if n == 0 {
+            return;
+        }
+    }
+}
+
+/// The Store is closed: its list goes
+pub fn forget_repo() {
+    *REPO.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
 /// Every graphical app the repositories offer, A to Z (read once, again
@@ -330,8 +413,8 @@ pub fn repo_apps() -> Vec<RepoApp> {
     }
     let mut map: std::collections::BTreeMap<String, RepoApp> = std::collections::BTreeMap::new();
     for f in &files {
-        let Some(text) = index_text(f) else { continue };
-        for rec in text.split("\n\n") {
+        let Some(index) = index_reader(f) else { continue };
+        records(index, |rec| {
             let (mut p, mut o, mut t, mut i, mut d) = ("", "", "", 0u64, "");
             for l in rec.lines() {
                 match l.split_at_checked(2) {
@@ -345,17 +428,17 @@ pub fn repo_apps() -> Vec<RepoApp> {
             }
             // the app itself, not its libraries, plugins or translations
             if p.is_empty() || p != o || !valid_pkg(p) {
-                continue;
+                return;
             }
             if ["-dev", "-doc", "-lang", "-libs", "-dbg", "-static", "-tests", "-openrc"].iter().any(|s| p.ends_with(s))
                 || ["lib", "py3-", "perl-", "lua", "ruby-", "php", "font-", "gst-", "qt5-", "qt6-", "kf5", "kf6", "gtk", "mesa", "xf86-", "linux-"].iter().any(|s| p.starts_with(s))
             {
-                continue;
+                return;
             }
             // libraries and toolkits that pull in GTK or Qt are no apps
             let low = t.to_lowercase();
             if ["library", "toolkit", "bindings", "widgets for", "framework", " kit for", "plugin", "theme"].iter().any(|w| low.contains(w)) {
-                continue;
+                return;
             }
             let has = |s: &str| d.split(' ').any(|x| x.starts_with(s));
             let kind = if has("so:libSDL2-2.0.so") || has("so:libSDL3.so") {
@@ -365,10 +448,10 @@ pub fn repo_apps() -> Vec<RepoApp> {
             } else if has("so:libQt5Widgets.so") || has("so:libQt6Widgets.so") || has("so:libQt6Quick.so") || has("so:libQt5Quick.so") {
                 "Qt"
             } else {
-                continue;
+                return;
             };
             map.entry(p.to_string()).or_insert(RepoApp { pkg: p.to_string(), desc: t.to_string(), size: i, kind });
-        }
+        });
     }
     let v: Vec<RepoApp> = map.into_values().collect();
     *REPO.lock().unwrap_or_else(|e| e.into_inner()) = Some((stamp, v.clone()));
@@ -390,8 +473,10 @@ pub fn installed_set() -> std::collections::HashSet<String> {
             return v.clone();
         }
     }
-    let text = std::fs::read_to_string(db).unwrap_or_default();
-    let v: std::collections::HashSet<String> = text.lines().filter_map(|l| l.strip_prefix("P:")).map(|s| s.to_string()).collect();
+    let mut v = std::collections::HashSet::new();
+    if let Ok(f) = std::fs::File::open(db) {
+        records(std::io::BufReader::new(f), |rec| v.extend(rec.lines().find_map(|l| l.strip_prefix("P:")).map(String::from)));
+    }
     *g = Some((m, v.clone()));
     v
 }
@@ -427,4 +512,47 @@ pub fn repo_desktop(pkg: &str) -> Option<String> {
         *g = Some((m, map));
     }
     g.as_ref().and_then(|(_, map)| map.get(pkg).cloned())
+}
+
+#[cfg(all(test, feature = "native"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_site_becomes_an_app() {
+        let t = site_entry("1f3a", "\u{645}\u{648}\u{642}\u{639} News\nExec=rm", "https://news.example/a?b=1&c=%20", "/x.png").unwrap();
+        // the page's name can't add a line of its own
+        assert_eq!(t.lines().count(), 8);
+        let exec = desktop_field(&t, "Exec").unwrap();
+        let argv: Vec<&str> = exec.split_whitespace().filter(|a| !a.starts_with('%')).collect();
+        assert_eq!(argv.len(), 5);
+        assert_eq!(&argv[..4], ["/usr/bin/noxen-app", "--site", "s1f3a", "https://news.example/a?b=1&c=%20"]);
+        assert!(argv[4].starts_with("n:%D9"));
+        assert!(site_entry("1f3a", "x", "file:///etc/passwd", "").is_none() && site_entry("1f3a", "x", "https://a b", "").is_none() && site_entry("../x", "x", "https://a", "").is_none());
+        assert!(is_site("linux.d.app.noxen.s1f3a") && !is_site("linux.d.app.noxen.s") && !is_site("linux.d.app.noxen.reddit"));
+    }
+
+    fn entry(name: &str, body: &[u8]) -> Vec<u8> {
+        let mut h = vec![0u8; 512];
+        h[..name.len()].copy_from_slice(name.as_bytes());
+        h[124..135].copy_from_slice(format!("{:011o}", body.len()).as_bytes());
+        h.extend_from_slice(body);
+        h.resize(512 + body.len().div_ceil(512) * 512, 0);
+        h
+    }
+
+    #[test]
+    fn the_index_is_read_out_of_its_tar_record_by_record() {
+        let body = b"P:one\nT:First\n\nP:two\nT:Caf\xc3\xa9\n\nP:last\nT:no empty line after";
+        let mut tar = entry(".SIGN.RSA.key", &[7u8; 700]);
+        tar.extend(vec![0u8; 1024]);
+        tar.extend(entry("DESCRIPTION", b"v1"));
+        tar.extend(entry("APKINDEX", body));
+        let mut got = Vec::new();
+        records(find_index(std::io::Cursor::new(tar)).expect("the entry"), |r| got.push(r.lines().map(String::from).collect::<Vec<_>>()));
+        assert_eq!(got, [vec!["P:one", "T:First"], vec!["P:two", "T:Café"], vec!["P:last", "T:no empty line after"]]);
+        // cut short or without the entry: none, and no endless loop
+        assert!(find_index(std::io::Cursor::new(entry("other", b"x"))).is_none());
+        assert!(find_index(std::io::Cursor::new(vec![1u8; 100])).is_none());
+    }
 }

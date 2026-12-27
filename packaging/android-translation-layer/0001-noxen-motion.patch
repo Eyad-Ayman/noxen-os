@@ -1,0 +1,370 @@
+diff --git a/src/api-impl/android/view/Choreographer.java b/src/api-impl/android/view/Choreographer.java
+index 8c1af63..9c9ef82 100644
+--- a/src/api-impl/android/view/Choreographer.java
++++ b/src/api-impl/android/view/Choreographer.java
+@@ -21,6 +21,7 @@ import android.os.Message;
+ import android.os.SystemClock;
+ //import android.os.SystemProperties;
+ import android.util.Log;
++import android.view.animation.AnimationUtils;
+ /**
+  * Coordinates the timing of animations, input and drawing.
+  * <p>
+@@ -92,7 +93,7 @@ public final class Choreographer {
+ 	// Enable/disable vsync for animations and drawing.
+ 	private static final boolean USE_VSYNC = false;
+ 	// Enable/disable using the frame time instead of returning now.
+-	private static final boolean USE_FRAME_TIME = false;
++	private static final boolean USE_FRAME_TIME = true;
+ 	// Set a limit to warn about skipped frames.
+ 	// Skipped frames imply jank.
+ 	private static final int SKIPPED_FRAME_WARNING_LIMIT = 30;
+@@ -403,16 +404,31 @@ public final class Choreographer {
+ 	private void scheduleFrameLocked(long now) {
+ 		if (!mFrameScheduled) {
+ 			mFrameScheduled = true;
+-			final long nextFrameTime = Math.max(
+-			    mLastFrameTimeNanos / NANOS_PER_MS + sFrameDelay, now);
+-			if (DEBUG) {
+-				Log.d(TAG, "Scheduling next frame in " + (nextFrameTime - now) + " ms.");
+-			}
++			final long nowNanos = System.nanoTime();
++			// on the grid of the frame before; after a pause at once
++			long nextFrameTime = now;
++			if (onGrid(nowNanos))
++				nextFrameTime = Math.max(now, (mLastFrameTimeNanos + mFrameIntervalNanos + NANOS_PER_MS / 2) / NANOS_PER_MS);
+ 			Message msg = mHandler.obtainMessage(MSG_DO_FRAME);
+ 			msg.setAsynchronous(true);
+ 			mHandler.sendMessageAtTime(msg, nextFrameTime);
+ 		}
+ 	}
++
++	/** Whether the last frame is recent enough to count from it */
++	private boolean onGrid(long nowNanos) {
++		return mLastFrameTimeNanos != Long.MIN_VALUE && nowNanos - mLastFrameTimeNanos < 4 * mFrameIntervalNanos;
++	}
++
++	/** The time of the frame that runs at nowNanos: whole intervals after the
++	 * last one, so that the milliseconds of the timer do not add up */
++	private long frameTime(long nowNanos) {
++		if (!onGrid(nowNanos))
++			return nowNanos;
++		final long n = (nowNanos - mLastFrameTimeNanos + NANOS_PER_MS) / mFrameIntervalNanos;
++		return mLastFrameTimeNanos + Math.max(1, n) * mFrameIntervalNanos;
++	}
++
+ 	void doFrame(long frameTimeNanos, int frame) {
+ 		final long startNanos;
+ 		synchronized (mLock) {
+@@ -420,22 +436,8 @@ public final class Choreographer {
+ 				return; // no work to do
+ 			}
+ 			startNanos = System.nanoTime();
+-			final long jitterNanos = startNanos - frameTimeNanos;
+-			if (jitterNanos >= mFrameIntervalNanos) {
+-				final long skippedFrames = jitterNanos / mFrameIntervalNanos;
+-				if (skippedFrames >= SKIPPED_FRAME_WARNING_LIMIT) {
+-					Log.i(TAG, "Skipped " + skippedFrames + " frames!  "
+-					           + "The application may be doing too much work on its main thread.");
+-				}
+-				final long lastFrameOffset = jitterNanos % mFrameIntervalNanos;
+-				if (DEBUG) {
+-					Log.d(TAG, "Missed vsync by " + (jitterNanos * 0.000001f) + " ms "
+-					           + "which is more than the frame interval of " + (mFrameIntervalNanos * 0.000001f) + " ms!  "
+-					           + "Skipping " + skippedFrames + " frames and setting frame "
+-					           + "time to " + (lastFrameOffset * 0.000001f) + " ms in the past.");
+-				}
+-				frameTimeNanos = startNanos - lastFrameOffset;
+-			}
++			frameTimeNanos = frameTime(startNanos);
++
+ 			if (frameTimeNanos < mLastFrameTimeNanos) {
+ 				if (DEBUG) {
+ 					Log.d(TAG, "Frame time appears to be going backwards.  May be due to a "
+@@ -447,9 +449,14 @@ public final class Choreographer {
+ 			mFrameScheduled = false;
+ 			mLastFrameTimeNanos = frameTimeNanos;
+ 		}
+-		doCallbacks(Choreographer.CALLBACK_INPUT, frameTimeNanos);
+-		doCallbacks(Choreographer.CALLBACK_ANIMATION, frameTimeNanos);
+-		doCallbacks(Choreographer.CALLBACK_TRAVERSAL, frameTimeNanos);
++		AnimationUtils.lockAnimationClock(frameTimeNanos / NANOS_PER_MS);
++		try {
++			doCallbacks(Choreographer.CALLBACK_INPUT, frameTimeNanos);
++			doCallbacks(Choreographer.CALLBACK_ANIMATION, frameTimeNanos);
++			doCallbacks(Choreographer.CALLBACK_TRAVERSAL, frameTimeNanos);
++		} finally {
++			AnimationUtils.unlockAnimationClock();
++		}
+ 		if (DEBUG) {
+ 			final long endNanos = System.nanoTime();
+ 			Log.d(TAG, "Frame " + frame + ": Finished, took " + (endNanos - startNanos) * 0.000001f + " ms, latency " + (startNanos - frameTimeNanos) * 0.000001f + " ms.");
+diff --git a/src/api-impl/android/view/VelocityTracker.java b/src/api-impl/android/view/VelocityTracker.java
+index be2ff15..ae52ec6 100644
+--- a/src/api-impl/android/view/VelocityTracker.java
++++ b/src/api-impl/android/view/VelocityTracker.java
+@@ -1,54 +1,153 @@
+ package android.view;
+ 
++/**
++ * The speed of a pointer at the end of its movement: a straight line through
++ * the points of the last HORIZON ms, by least squares.
++ */
+ public class VelocityTracker {
+ 
++	private static final int HORIZON = 80; // ms
++	private static final int STOPPED = 40; // ms without a movement: it stands
++	private static final int POINTS = 20;
++	private static final int POINTERS = 10;
++
+ 	public static VelocityTracker obtain() {
+ 		return new VelocityTracker();
+ 	}
+ 
+-	private float startX;
+-	private float startY;
+-	private long startEventTime;
+-	private float currentX;
+-	private float currentY;
+-	private long currentEventTime;
++	private static final class Track {
++		int id;
++		int count; // points ever added
++		final long[] time = new long[POINTS];
++		final float[] x = new float[POINTS];
++		final float[] y = new float[POINTS];
++		float vx, vy; // per ms
++	}
++
++	private final Track[] tracks = new Track[POINTERS];
++	private int size;
++	private int active = -1;
++	private long lastTime;
++	private int units = 1000;
++	private float max = Float.MAX_VALUE;
++	private boolean computed;
++
++	private Track track(int id) {
++		for (int i = 0; i < size; i++)
++			if (tracks[i].id == id)
++				return tracks[i];
++		return null;
++	}
+ 
+ 	public void addMovement(MotionEvent event) {
+-		if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+-			startX = currentX = event.getX();
+-			startY = currentY = event.getY();
+-			startEventTime = currentEventTime = event.getEventTime();
+-		} else {
+-			currentX = event.getX();
+-			currentY = event.getY();
+-			currentEventTime = event.getEventTime();
++		final int action = event.getActionMasked();
++		final long time = event.getEventTime();
++		if (action == MotionEvent.ACTION_DOWN) {
++			clear();
++		} else if (time - lastTime >= STOPPED && size > 0) {
++			// it stood still before this: what was before does not count
++			for (int i = 0; i < size; i++)
++				tracks[i].count = 0;
++		}
++		computed = false;
++		if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_CANCEL)
++			return; // brings no movement of its own
++		lastTime = time;
++		for (int i = 0; i < event.getPointerCount(); i++) {
++			final int id = event.getPointerId(i);
++			Track t = track(id);
++			if (t == null) {
++				if (size == POINTERS)
++					continue;
++				t = tracks[size++] = new Track();
++				t.id = id;
++				active = id;
++			}
++			int at = t.count % POINTS;
++			// several in one ms: the last one
++			if (t.count > 0 && t.time[(t.count - 1) % POINTS] == time)
++				at = (t.count - 1) % POINTS;
++			else
++				t.count++;
++			t.time[at] = time;
++			t.x[at] = event.getX(i);
++			t.y[at] = event.getY(i);
+ 		}
+ 	}
+ 
+-	public void recycle() {}
++	private static void solve(Track t) {
++		t.vx = t.vy = 0;
++		if (t.count < 2)
++			return;
++		final long end = t.time[(t.count - 1) % POINTS];
++		int n = 0;
++		double st = 0, sx = 0, sy = 0, stt = 0, stx = 0, sty = 0;
++		for (int i = t.count - 1; i >= 0 && i >= t.count - POINTS; i--) {
++			final int at = i % POINTS;
++			final double age = t.time[at] - end;
++			if (age < -HORIZON)
++				break;
++			n++;
++			st += age;
++			stt += age * age;
++			sx += t.x[at];
++			sy += t.y[at];
++			stx += age * t.x[at];
++			sty += age * t.y[at];
++		}
++		final double d = n * stt - st * st;
++		if (n < 2 || d <= 0)
++			return;
++		t.vx = (float)((n * stx - st * sx) / d);
++		t.vy = (float)((n * sty - st * sy) / d);
++	}
+ 
+-	public void computeCurrentVelocity(int units, float maxVelocity) {}
+-	public void computeCurrentVelocity(int units) {}
++	public void recycle() {
++		clear();
++	}
++
++	public void computeCurrentVelocity(int units) {
++		computeCurrentVelocity(units, Float.MAX_VALUE);
++	}
++
++	public void computeCurrentVelocity(int units, float maxVelocity) {
++		this.units = units;
++		max = Math.abs(maxVelocity);
++		for (int i = 0; i < size; i++)
++			solve(tracks[i]);
++		computed = true;
++	}
++
++	private float velocity(int id, boolean horizontal) {
++		if (!computed)
++			computeCurrentVelocity(units, max);
++		Track t = track(id);
++		if (t == null)
++			t = track(active);
++		if (t == null)
++			return 0.f;
++		return Math.max(-max, Math.min(max, (horizontal ? t.vx : t.vy) * units));
++	}
+ 
+ 	public float getXVelocity() {
+-		return getXVelocity(-1);
++		return velocity(active, true);
+ 	}
+ 
+ 	public float getXVelocity(int id) {
+-		if (currentEventTime == startEventTime)
+-			return 0.f;
+-		return (currentX - startX) / (currentEventTime - startEventTime) * 1000;
++		return velocity(id, true);
+ 	}
+ 
+ 	public float getYVelocity() {
+-		return getYVelocity(-1);
++		return velocity(active, false);
+ 	}
+ 
+ 	public float getYVelocity(int id) {
+-		if (currentEventTime == startEventTime)
+-			return 0.f;
+-		return (currentY - startY) / (currentEventTime - startEventTime) * 1000;
++		return velocity(id, false);
+ 	}
+ 
+-	public void clear() {}
++	public void clear() {
++		size = 0;
++		active = -1;
++		computed = false;
++	}
+ }
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index ab26061..98856d2 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -1743,6 +1743,8 @@ public class View implements Drawable.Callback {
+ 
+ 	public boolean removeCallbacks(Runnable action) {
+ 		getHandler().removeCallbacks(action);
++		if (choreographer != null && action != null)
++			choreographer.removeCallbacks(Choreographer.CALLBACK_ANIMATION, action, null);
+ 		return true;
+ 	}
+ 
+@@ -2051,13 +2053,22 @@ public class View implements Drawable.Callback {
+ 	public boolean isLaidOut() { return true; }
+ 
+ 	public void postOnAnimation(Runnable action) {
+-		postDelayed(action, 1000 / 60);
++		postOnAnimationDelayed(action, 0);
+ 	}
+ 
++	/* the choreographer that holds actions of this view, for removeCallbacks */
++	private volatile Choreographer choreographer;
++
++	/* with the frames: a delay counted from here adds the work of every step
++	 * to the 16 ms, so that a fling misses one frame after the other */
+ 	public void postOnAnimationDelayed(Runnable action, long delayMillis) {
+-		if (delayMillis < 1000 / 60)
+-			delayMillis = 1000 / 60;
+-		postDelayed(action, delayMillis);
++		if (Looper.myLooper() != getHandler().getLooper()) {
++			postDelayed(action, delayMillis);
++			return;
++		}
++		if (choreographer == null)
++			choreographer = Choreographer.getInstance();
++		choreographer.postCallbackDelayed(Choreographer.CALLBACK_ANIMATION, action, null, Math.max(0, delayMillis));
+ 	}
+ 
+ 	public void setHorizontalScrollBarEnabled(boolean enabled) {}
+diff --git a/src/api-impl/android/view/animation/AnimationUtils.java b/src/api-impl/android/view/animation/AnimationUtils.java
+index 4dc2d58..df698e4 100644
+--- a/src/api-impl/android/view/animation/AnimationUtils.java
++++ b/src/api-impl/android/view/animation/AnimationUtils.java
+@@ -1,12 +1,39 @@
+ package android.view.animation;
+ 
+ import android.content.Context;
++import android.os.SystemClock;
+ 
+ public class AnimationUtils {
+ 	public static Animation loadAnimation(Context context, int dummy) { return new Animation(); }
+ 
++	private static final class Clock {
++		boolean locked;
++		long frame;
++		long last;
++	}
++	private static final ThreadLocal<Clock> clock = new ThreadLocal<Clock>() {
++		@Override
++		protected Clock initialValue() { return new Clock(); }
++	};
++
++	/** Within a frame every animation of the thread sees the time of the frame */
++	public static void lockAnimationClock(long frameMillis) {
++		Clock c = clock.get();
++		c.locked = true;
++		c.frame = frameMillis;
++	}
++
++	public static void unlockAnimationClock() {
++		clock.get().locked = false;
++	}
++
++	/** The time base of SystemClock.uptimeMillis, never backwards */
+ 	public static long currentAnimationTimeMillis() {
+-		return System.currentTimeMillis();
++		Clock c = clock.get();
++		if (c.locked)
++			return Math.max(c.frame, c.last);
++		c.last = SystemClock.uptimeMillis();
++		return c.last;
+ 	}
+ 
+ 	public static Interpolator loadInterpolator(Context context, int dummy) {

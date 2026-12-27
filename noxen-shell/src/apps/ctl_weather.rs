@@ -167,6 +167,20 @@ fn apply(ui: &AppWindow, place: &str, j: &Value) {
     w.set_updated(format!("Updated at {when}").into());
 }
 
+/// Made-up weather, for the pictures of the interface
+#[cfg(feature = "screens")]
+pub fn demo(ui: &AppWindow) {
+    let codes = [0, 1, 2, 3, 61, 0, 1];
+    let hours: Vec<String> = (0..24).map(|h| format!("2026-12-18T{h:02}:00")).collect();
+    let days: Vec<String> = (18..25).map(|d| format!("2026-12-{d}")).collect();
+    let j = serde_json::json!({
+        "current": { "time": "2026-12-18T10:15", "is_day": 1, "weather_code": 1, "temperature_2m": 19.4, "apparent_temperature": 18.0, "relative_humidity_2m": 48, "wind_speed_10m": 14.0 },
+        "hourly": { "time": hours, "temperature_2m": (0..24).map(|h| 12.0 + (h % 13) as f64 * 0.7).collect::<Vec<_>>(), "weather_code": (0..24).map(|h| codes[h % 7]).collect::<Vec<_>>(), "precipitation_probability": vec![5; 24] },
+        "daily": { "time": days, "weather_code": codes, "temperature_2m_min": [11, 12, 10, 9, 8, 10, 12], "temperature_2m_max": [21, 22, 19, 17, 16, 20, 23], "precipitation_probability_max": [0, 0, 10, 20, 70, 0, 0], "sunrise": ["2026-12-18T06:44"], "sunset": ["2026-12-18T16:57"] },
+    });
+    apply(ui, "Cairo", &j);
+}
+
 #[cfg(feature = "native")]
 fn get(url: &str) -> Result<Value, String> {
     if !crate::perms::allowed("weather", "net") {

@@ -28,6 +28,8 @@ pub struct FilesState {
     pub images: HashMap<PathBuf, Image>,
     pub viewer_list: Vec<Entry>,
     pub viewer_idx: usize,
+    /// the video on screen, to go on from where it was left
+    pub video_path: Option<PathBuf>,
     pub pdf: Option<(PathBuf, u32, u32)>,
     pub player: Option<Player>,
     pub video: bool,
@@ -92,6 +94,7 @@ fn thumb_image(fx: &mut FilesState, p: &Path) -> Option<Image> {
 fn row(fx: &mut FilesState, e: &Entry) -> FileRow {
     let thumb = thumb_image(fx, &e.path);
     let meta = fx.meta.get(&e.path);
+    let tag = crate::filetools::tag_of(&e.path);
     let name = meta.and_then(|m| m.title.clone()).filter(|_| e.kind == Kind::Audio).unwrap_or_else(|| e.name.clone());
     FileRow {
         name: name.into(),
@@ -100,6 +103,8 @@ fn row(fx: &mut FilesState, e: &Entry) -> FileRow {
         has_thumb: thumb.is_some(),
         thumb: thumb.unwrap_or_default(),
         selected: fx.sel.contains(&e.path),
+        tagged: tag > 0,
+        tag: crate::plus::colour(tag),
     }
 }
 
@@ -128,6 +133,8 @@ fn run_job(ui: &AppWindow, st: &mut State, label: String, job: impl FnOnce() -> 
         return;
     }
     f.set_busy(true);
+    f.set_held(false);
+    f.set_busy_part(-1.0);
     f.set_busy_label(label.into());
     push_sel(ui, &st.fx);
     let weak = ui.as_weak();
@@ -154,6 +161,69 @@ fn run_job(ui: &AppWindow, st: &mut State, label: String, job: impl FnOnce() -> 
 }
 
 /// "3 items copied", or the first error and how many more
+fn numbered(name: &str, n: usize, old: &std::path::Path) -> String {
+    match old.extension().filter(|_| !old.is_dir()) {
+        Some(e) => format!("{name} {n}.{}", e.to_string_lossy()),
+        None => format!("{name} {n}"),
+    }
+}
+
+#[cfg(test)]
+mod numbered_tests {
+    #[test]
+    fn keeps_the_ending() {
+        let p = |t: &str| std::path::PathBuf::from(t);
+        assert_eq!(super::numbered("Trip", 2, &p("/x/IMG_1.jpg")), "Trip 2.jpg");
+        assert_eq!(super::numbered("Trip", 3, &p("/x/README")), "Trip 3");
+    }
+}
+
+/// Deleted files wait in Recently deleted, unless turned off there
+pub fn trash_on(s: &State) -> bool {
+    s.store.data.prefs.get("trash").map(|v| v != "0").unwrap_or(true)
+}
+
+/// Undo for what was just deleted. From the thread that deleted it
+fn offer_back(ids: Vec<u64>) {
+    let _ = slint::invoke_from_event_loop(move || {
+        let Some(ui) = crate::controller::ui_handle() else { return };
+        crate::flow::offer(&ui, "Moved to Recently deleted", move |_| {
+            crate::bg(move || {
+                for id in ids {
+                    if let Err(e) = crate::trash::restore(id) {
+                        eprintln!("trash: {id}: {e}");
+                    }
+                }
+                let _ = slint::invoke_from_event_loop(reload);
+            });
+        });
+    });
+}
+
+/// The open folder and the categories again: files came back
+pub fn reload() {
+    let (Some(ui), Some(st)) = (crate::controller::ui_handle(), crate::controller::shared()) else { return };
+    if let Ok(mut s) = st.try_borrow_mut() {
+        if s.fx.view == "folder" {
+            refresh_folder(&ui, &mut s);
+        }
+    }
+    index(&ui, &st, true);
+}
+
+/// Files opened at this folder
+pub fn go_to(ui: &AppWindow, dir: PathBuf) {
+    let Some(st) = crate::controller::shared() else { return };
+    if let Ok(mut s) = st.try_borrow_mut() {
+        s.cwd = dir;
+        s.fx.sel.clear();
+        open_category(ui, &mut s, "folder");
+    }
+    if ui.global::<Shell>().get_app_id() != "files" || !ui.global::<Shell>().get_app_open() {
+        crate::nx::open_app(ui, "files");
+    }
+}
+
 fn job_message(done: usize, errors: Vec<String>, verb: &str) -> String {
     match errors.len() {
         0 => format!("{} {verb}", plural(done)),
@@ -165,6 +235,8 @@ fn job_message(done: usize, errors: Vec<String>, verb: &str) -> String {
 fn glyph(ui: &AppWindow, c: Category) -> slint::SharedString {
     let i = ui.global::<Icons>();
     match c {
+        Category::Recent => i.get_history(),
+        Category::Screenshots => i.get_picture_f(),
         Category::Downloads => i.get_download(),
         Category::Images => i.get_picture(),
         Category::Videos => i.get_video(),
@@ -198,6 +270,162 @@ pub fn push_home(ui: &AppWindow, st: &State) {
         s.set_storage_total(files::human_size(total).into());
         s.set_storage_ratio(if total > 0 { used as f32 / total as f32 } else { 0.0 });
     }
+}
+
+// ---------- Tabs and the second folder ----------
+
+#[derive(Default)]
+struct More {
+    tabs: Vec<PathBuf>,
+    tab: usize,
+    two: Option<PathBuf>,
+    list: Vec<Entry>,
+}
+thread_local! { static MORE: std::cell::RefCell<More> = std::cell::RefCell::new(More::default()); }
+
+fn folder_name(p: &Path) -> String {
+    if p == files::home() { crate::i18n::tr("Internal storage").to_string() } else { p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default() }
+}
+
+/// The tab shown follows the folder shown
+fn push_tabs(ui: &AppWindow, cwd: &Path) {
+    let f = ui.global::<Files>();
+    MORE.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.tabs.is_empty() {
+            m.tabs.push(cwd.to_path_buf());
+        }
+        let i = m.tab.min(m.tabs.len() - 1);
+        m.tab = i;
+        m.tabs[i] = cwd.to_path_buf();
+        f.set_tabs(model(m.tabs.iter().map(|p| folder_name(p).into()).collect()));
+        f.set_tab(i as i32);
+    });
+}
+
+fn push_two(ui: &AppWindow, st: &mut State) {
+    let hidden = st.store.data.prefs.get("files_hidden").map(|v| v == "1").unwrap_or(false);
+    let dir = MORE.with(|m| m.borrow().two.clone()).filter(|p| p.is_dir()).unwrap_or_else(files::home);
+    let list = files::list(&dir, hidden);
+    let rows: Vec<FileRow> = list.iter().map(|e| { let mut r = row(&mut st.fx, e); r.selected = false; r }).collect();
+    let f = ui.global::<Files>();
+    f.set_two_label(folder_name(&dir).into());
+    f.set_two_up(dir != files::home());
+    f.set_two_entries(model(rows));
+    MORE.with(|m| {
+        let mut m = m.borrow_mut();
+        m.two = Some(dir);
+        m.list = list;
+    });
+}
+
+fn wire_more(ui: &AppWindow, st: &Shared) {
+    let f = ui.global::<Files>();
+    f.on_tab_new(with!(ui, st, |ui, s| {
+        let full = MORE.with(|m| {
+            let mut m = m.borrow_mut();
+            if m.tabs.len() >= 8 {
+                return true;
+            }
+            let at = (m.tab + 1).min(m.tabs.len());
+            m.tabs.insert(at, files::home());
+            m.tab = at;
+            false
+        });
+        if !full {
+            s.cwd = files::home();
+            s.fx.sel.clear();
+            open_category(&ui, &mut s, "folder");
+        }
+    }));
+    f.on_tab_go(with!(ui, st, |ui, s, i| {
+        let to = MORE.with(|m| {
+            let mut m = m.borrow_mut();
+            let p = m.tabs.get(i.max(0) as usize).cloned()?;
+            m.tab = i as usize;
+            Some(p)
+        });
+        if let Some(p) = to {
+            // its folder may be gone since
+            s.cwd = if p.is_dir() || !s.live { p } else { files::home() };
+            s.fx.sel.clear();
+            open_category(&ui, &mut s, "folder");
+        }
+    }));
+    f.on_tab_close(with!(ui, st, |ui, s, i| {
+        let to = MORE.with(|m| {
+            let mut m = m.borrow_mut();
+            let i = i.max(0) as usize;
+            if m.tabs.len() < 2 || i >= m.tabs.len() {
+                return None;
+            }
+            m.tabs.remove(i);
+            if m.tab > i || m.tab >= m.tabs.len() {
+                m.tab -= 1;
+            }
+            Some(m.tabs[m.tab].clone())
+        });
+        if let Some(p) = to {
+            s.cwd = p;
+            s.fx.sel.clear();
+            open_category(&ui, &mut s, "folder");
+        }
+    }));
+    f.on_two_show(with!(ui, st, |ui, s| { push_two(&ui, &mut s); }));
+    f.on_two_open(with!(ui, st, |ui, s, i| {
+        let Some(e) = MORE.with(|m| m.borrow().list.get(i.max(0) as usize).cloned()) else { return };
+        if e.kind == Kind::Dir {
+            if files::allowed(&e.path) {
+                MORE.with(|m| m.borrow_mut().two = Some(e.path));
+                push_two(&ui, &mut s);
+            }
+            return;
+        }
+        // a file opens as it does on the first side
+        let list = MORE.with(|m| m.borrow().list.clone());
+        let kept = std::mem::replace(&mut s.fx.list, list);
+        drop(s);
+        ui.global::<Files>().invoke_open(i);
+        if let Some(st) = crate::controller::shared() {
+            if let Ok(mut s) = st.try_borrow_mut() {
+                s.fx.list = kept;
+            }
+        }
+    }));
+    f.on_two_back(with!(ui, st, |ui, s| {
+        let up = MORE.with(|m| m.borrow().two.as_ref().and_then(|p| p.parent().map(Path::to_path_buf)));
+        if let Some(p) = up.filter(|p| files::allowed(p)) {
+            MORE.with(|m| m.borrow_mut().two = Some(p));
+            push_two(&ui, &mut s);
+        }
+    }));
+    f.on_two_swap(with!(ui, st, |ui, s| {
+        let Some(p) = MORE.with(|m| m.borrow().two.clone()) else { return };
+        let was = std::mem::replace(&mut s.cwd, p);
+        MORE.with(|m| m.borrow_mut().two = Some(was));
+        s.fx.sel.clear();
+        refresh_folder(&ui, &mut s);
+    }));
+    f.on_two_take(with!(ui, st, |ui, s, cut| {
+        let Some(dir) = MORE.with(|m| m.borrow().two.clone()) else { return };
+        let items = std::mem::take(&mut s.fx.sel);
+        if items.is_empty() || dir == s.cwd {
+            push_list(&ui, &mut s);
+            return;
+        }
+        let label = format!("{} {}", if cut { "Moving" } else { "Copying" }, plural(items.len()));
+        run_job(&ui, &mut s, label, move || {
+            let _count = files::counting(&items);
+            let (mut done, mut errors) = (0, Vec::new());
+            for p in &items {
+                match files::transfer(p, &dir, cut) {
+                    Ok(_) => done += 1,
+                    Err(e) => errors.push(e),
+                }
+            }
+            job_message(done, errors, if cut { "moved" } else { "copied" })
+        });
+    }));
 }
 
 fn push_list(ui: &AppWindow, st: &mut State) {
@@ -339,6 +567,7 @@ pub fn index(ui: &AppWindow, st: &Shared, background: bool) {
             s.fx.all = all;
             ui.global::<Files>().set_scanning(false);
             push_home(&ui, &s);
+            crate::plus::recent_files(&ui, &s.fx.all);
         });
     });
 }
@@ -348,6 +577,10 @@ pub fn refresh_folder(ui: &AppWindow, st: &mut State) {
     st.entries = files::list(&st.cwd, hidden);
     st.fx.list = st.entries.clone();
     push_list(ui, st);
+    push_tabs(ui, &st.cwd.clone());
+    if ui.global::<Files>().get_two() {
+        push_two(ui, st);
+    }
 }
 
 fn open_category(ui: &AppWindow, st: &mut State, id: &str) {
@@ -485,6 +718,7 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
     if live {
         index(ui, st, true);
     }
+    wire_more(ui, st);
     let f = ui.global::<Files>();
     f.on_open_home(with!(ui, st, |ui, s| {
         s.fx.view = "home".into();
@@ -521,9 +755,15 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                 f.set_audio_active(false);
                 f.set_audio_full(false);
                 s.fx.video = true;
+                f.set_speed("1x".into());
+                let at = crate::extra::video_at(&s.store.data.prefs, &e.path);
                 if let Some(p) = s.fx.player.as_mut() {
                     let _ = p.load(&e.path);
+                    if at > 0 {
+                        p.start_at(at);
+                    }
                 }
+                s.fx.video_path = Some(e.path.clone());
                 // Primo fotogramma subito, poi arrivano quelli del lettore
                 #[cfg(target_arch = "wasm32")]
                 let thumb = crate::vfs::find(&e.path).and_then(|v| v.data).and_then(crate::vfs::decode);
@@ -556,7 +796,9 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                     f.set_viewer("none".into());
                     return;
                 }
-                s.fx.pdf = Some((e.path.clone(), 1, pages));
+                // where it was left
+                let at = s.store.data.prefs.get("pdf_at").and_then(|t| t.lines().find_map(|l| l.split_once('\t').filter(|(_, p)| std::path::Path::new(p) == e.path)).and_then(|(n, _)| n.parse::<u32>().ok())).unwrap_or(1);
+                s.fx.pdf = Some((e.path.clone(), at.clamp(1, pages), pages));
                 f.set_viewer_image(Image::default());
                 f.set_viewer("pdf".into());
                 show_pdf_page(&ui, &mut s);
@@ -569,11 +811,40 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                 f.set_viewer("text".into());
             }
             Kind::Apk => show_apk(&ui, &mut s, &e.path),
+            Kind::Other if e.path.extension().is_some_and(|x| x == "zip") && crate::rescue::sealed(&e.path) => {
+                drop(s);
+                crate::rescue::offer(&ui, &e.path);
+            }
+            Kind::Other if crate::windows::is_program(&e.path.to_string_lossy()) => {
+                let path = e.path.to_string_lossy().into_owned();
+                drop(s);
+                crate::windows::run_from_files(&ui, &path);
+            }
             Kind::Other => {
                 f.set_viewer_title(e.name.into());
                 f.set_viewer_pos("".into());
                 f.set_viewer("none".into());
             }
+        }
+    }));
+    // the video goes on in a small window over the other apps, and back
+    f.on_write_on(with!(ui, st, |ui, s| {
+        if let Some((p, page, pages)) = s.fx.pdf.clone() {
+            drop(s);
+            crate::studio::write_on(&ui, &p, page, pages);
+        }
+    }));
+    f.on_float_video(with!(ui, st, |ui, s| {
+        let f = ui.global::<Files>();
+        if s.fx.video_path.is_none() {
+            return;
+        }
+        if f.get_afloat() {
+            f.set_afloat(false);
+            f.set_viewer("video".into());
+        } else {
+            f.set_afloat(true);
+            f.set_viewer("".into());
         }
     }));
     f.on_next(with!(ui, st, |ui, s| {
@@ -606,7 +877,15 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
     }));
     f.on_close_viewer(with!(ui, st, |ui, s| {
         let f = ui.global::<Files>();
-        if f.get_viewer() == "video" {
+        f.set_slideshow(false);
+        if f.get_viewer() == "video" || f.get_afloat() {
+            f.set_afloat(false);
+            let at = s.fx.player.as_ref().map(|p| (p.position(), p.duration()));
+            if let (Some((at, all)), Some(p)) = (at, s.fx.video_path.take()) {
+                let kept = crate::extra::keep_video(s.store.data.prefs.get("vid_at").map(String::as_str).unwrap_or(""), &p, at, all);
+                s.store.data.prefs.insert("vid_at".into(), kept);
+                s.store.save();
+            }
             if let Some(p) = s.fx.player.as_mut() {
                 p.stop();
             }
@@ -615,7 +894,24 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
         f.set_viewer("".into());
         f.set_viewer_image(Image::default());
         f.set_viewer_text("".into());
-        s.fx.pdf = None;
+        if let Some((p, page, _)) = s.fx.pdf.take() {
+            let p = p.display().to_string();
+            let old = s.store.data.prefs.get("pdf_at").cloned().unwrap_or_default();
+            let kept: Vec<&str> = old.lines().filter(|l| l.split_once('\t').is_some_and(|(_, x)| x != p)).take(39).collect();
+            s.store.data.prefs.insert("pdf_at".into(), std::iter::once(format!("{page}\t{p}").as_str()).chain(kept).collect::<Vec<_>>().join("\n"));
+            s.store.save();
+        }
+    }));
+    f.on_next_speed(with!(ui, st, |ui, s| {
+        const SPEEDS: [(&str, f64); 5] = [("1x", 1.0), ("1.25x", 1.25), ("1.5x", 1.5), ("2x", 2.0), ("0.5x", 0.5)];
+        let f = ui.global::<Files>();
+        let now = f.get_speed();
+        let i = SPEEDS.iter().position(|(n, _)| now == *n).unwrap_or(0);
+        let (name, rate) = SPEEDS[(i + 1) % SPEEDS.len()];
+        if let Some(p) = s.fx.player.as_mut() {
+            p.set_rate(rate);
+            f.set_speed(name.into());
+        }
     }));
     f.on_play_pause(with!(ui, st, |ui, s| {
         if let Some(p) = s.fx.player.as_mut() {
@@ -730,6 +1026,7 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
         run_job(&ui, &mut s, label, move || {
             let mut errors = Vec::new();
             let mut done = 0;
+            let _count = files::counting(&items);
             for p in &items {
                 match files::transfer(p, &dir, cut) {
                     Ok(_) => done += 1,
@@ -740,13 +1037,62 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
         });
     }));
     f.on_rename_selected(with!(ui, st, |ui, s, name| {
+        let name = name.trim().to_string();
+        if s.fx.sel.len() > 1 {
+            // "Trip" for five photos: Trip 1.jpg to Trip 5.jpg, each keeps
+            // its ending; a name already there is refused, never replaced
+            let mut items = std::mem::take(&mut s.fx.sel);
+            items.sort();
+            let label = format!("Renaming {}", plural(items.len()));
+            run_job(&ui, &mut s, label, move || {
+                let mut errors = Vec::new();
+                let mut done = 0;
+                for (i, p) in items.iter().enumerate() {
+                    match files::rename(p, &numbered(&name, i + 1, p)) {
+                        Ok(_) => done += 1,
+                        Err(e) => errors.push(e),
+                    }
+                }
+                job_message(done, errors, "renamed")
+            });
+            return;
+        }
         let [p] = s.fx.sel.as_slice() else { return };
         let p = p.clone();
-        let name = name.trim().to_string();
         run_job(&ui, &mut s, "Renaming".into(), move || match files::rename(&p, &name) {
             Ok(_) => format!("Renamed to {name}"),
             Err(e) => e,
         });
+    }));
+    f.on_more_selected(with!(ui, st, |ui, s| {
+        if !s.fx.sel.is_empty() {
+            crate::plus::file_tools(&ui, s.fx.sel.clone());
+        }
+    }));
+    f.on_hide_selected(with!(ui, st, |ui, s| {
+        if s.fx.sel.is_empty() {
+            return;
+        }
+        #[cfg(feature = "native")]
+        {
+            if s.live && !crate::vault::has_pin() {
+                ui.global::<Files>().set_status(crate::i18n::tr("Set a PIN or pattern first: private files open with it").into());
+                return;
+            }
+            let items = s.fx.sel.clone();
+            s.fx.all.retain(|x| !items.iter().any(|p| x.path.starts_with(p)));
+            run_job(&ui, &mut s, crate::i18n::tr("Encrypting"), move || {
+                let mut errors = Vec::new();
+                let mut done = 0;
+                for p in &items {
+                    match crate::private::put(p) {
+                        Ok(()) => done += 1,
+                        Err(e) => errors.push(e),
+                    }
+                }
+                job_message(done, errors, "in Settings, Security, Private files")
+            });
+        }
     }));
     f.on_remove_selected(with!(ui, st, |ui, s| {
         if s.fx.sel.is_empty() {
@@ -756,11 +1102,16 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
         let label = format!("Deleting {}", plural(items.len()));
         // the media index forgets them now, the list follows after the job
         s.fx.all.retain(|x| !items.iter().any(|p| x.path.starts_with(p)));
+        let keep = trash_on(&s);
         run_job(&ui, &mut s, label, move || {
             let mut errors = Vec::new();
             let mut done = 0;
+            let mut kept = Vec::new();
             for p in &items {
-                if files::protected(p) {
+                if let Some(id) = if keep { crate::trash::put(p) } else { None } {
+                    kept.push(id);
+                    done += 1;
+                } else if files::protected(p) {
                     errors.push(format!("{}: {}", p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), files::PROTECTED_MSG.to_lowercase()));
                 } else if files::remove(p) {
                     done += 1;
@@ -768,9 +1119,42 @@ pub fn wire(ui: &AppWindow, st: &Shared) {
                     errors.push(format!("Can't delete {}", p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
                 }
             }
+            if !kept.is_empty() {
+                offer_back(kept);
+            }
             job_message(done, errors, "deleted")
         });
     }));
+    // the selected files dragged onto a folder of the list
+    f.on_drop_on(with!(ui, st, |ui, s, i| {
+        let Some(e) = s.fx.list.get(i as usize).cloned() else { return };
+        if e.kind != files::Kind::Dir || s.fx.sel.is_empty() || s.fx.sel.contains(&e.path) {
+            return;
+        }
+        let items = std::mem::take(&mut s.fx.sel);
+        let label = format!("Moving {}", plural(items.len()));
+        run_job(&ui, &mut s, label, move || {
+            let mut errors = Vec::new();
+            let mut done = 0;
+            for p in &items {
+                match files::transfer(p, &e.path, true) {
+                    Ok(_) => done += 1,
+                    Err(e) => errors.push(e),
+                }
+            }
+            job_message(done, errors, "moved")
+        });
+    }));
+    // 0 go on, 1 wait, 2 give up
+    f.on_hold(|n| {
+        files::hold(n as u8);
+        if let Some(ui) = crate::controller::ui_handle() {
+            ui.global::<Files>().set_held(n == 1);
+        }
+    });
+    f.on_open_trash(|| {
+        crate::nx::open_settings("trash");
+    });
 }
 
 /// Avanzamento del lettore e fine traccia, 4 volte al secondo
@@ -780,9 +1164,13 @@ pub fn timer(ui: &AppWindow, st: &Shared) -> slint::Timer {
         slint::TimerMode::Repeated,
         std::time::Duration::from_millis(250),
         with!(ui, st, |ui, s| {
-            let Some(p) = s.fx.player.as_ref() else { return };
             let f = ui.global::<Files>();
-            if !f.get_audio_active() && f.get_viewer() != "video" {
+            if f.get_busy() {
+                f.set_busy_part(files::copied().map_or(-1.0, |x| x.0));
+                f.set_busy_amount(files::copied().map(|x| x.1).unwrap_or_default().into());
+            }
+            let Some(p) = s.fx.player.as_ref() else { return };
+            if !f.get_audio_active() && f.get_viewer() != "video" && !f.get_afloat() {
                 return;
             }
             let (pos, dur) = (p.position(), p.duration());
@@ -807,7 +1195,7 @@ pub fn timer(ui: &AppWindow, st: &Shared) -> slint::Timer {
                     f.set_status(e.into());
                     f.set_playing(false);
                 }
-                Event::None => {}
+                Event::None | Event::Next => {}
             }
         }),
     );
@@ -816,9 +1204,48 @@ pub fn timer(ui: &AppWindow, st: &Shared) -> slint::Timer {
 
 // ---------- Installatore APK ----------
 
+/// An Android app (a store) has one to install: the same page as for a file
+/// opened in Files. Nothing is installed before the user taps Install there
+#[cfg(feature = "native")]
+pub fn ask_apk(path: &Path) {
+    let (Some(ui), Some(st)) = (crate::controller::ui_handle(), crate::controller::shared()) else { return };
+    if ui.global::<Shell>().get_screen() == ScreenId::Lock || ui.global::<Files>().get_apk_state() == "installing" {
+        return;
+    }
+    crate::nx::open_app(&ui, "files");
+    let path = path.to_path_buf();
+    // (the page belongs to Files: it has to be there first)
+    slint::Timer::single_shot(std::time::Duration::from_millis(450), move || show_apk(&ui, &mut st.borrow_mut(), &path));
+}
+
+/// For the test steps (main.rs)
+pub fn open_apk(ui: &AppWindow, path: &Path) {
+    if let Some(st) = crate::controller::shared() {
+        show_apk(ui, &mut st.borrow_mut(), path);
+    }
+}
+
 fn show_apk(ui: &AppWindow, st: &mut State, path: &Path) {
+    #[cfg(not(target_arch = "wasm32"))]
+    if crate::bundle::is_bundle(path) && st.live {
+        // the app is taken out of it first, that can be 200 MB
+        crate::controller::toast(ui, &crate::i18n::tr("Opening the app file…"));
+        let path = path.to_path_buf();
+        std::thread::spawn(move || {
+            let look = crate::apk::read(&path);
+            let _ = slint::invoke_from_event_loop(move || {
+                let (Some(ui), Some(st)) = (crate::controller::ui_handle(), crate::controller::shared()) else { return };
+                show_read(&ui, &mut st.borrow_mut(), &path, look);
+            });
+        });
+        return;
+    }
+    show_read(ui, st, path, crate::apk::read(path));
+}
+
+fn show_read(ui: &AppWindow, st: &mut State, path: &Path, look: Result<crate::apk::ApkInfo, String>) {
     let f = ui.global::<Files>();
-    match crate::apk::read(path) {
+    match look {
         Ok(info) => {
             f.set_apk_label(info.label.clone().into());
             f.set_apk_package(info.package.clone().into());
@@ -834,10 +1261,10 @@ fn show_apk(ui: &AppWindow, st: &mut State, path: &Path) {
                     } else {
                         crate::system::dev_str("This app only ships 64-bit code. This phone has a 32-bit processor, so it will not start.")
                     }
-                } else if std::path::Path::new("/var/lib/waydroid/waydroid.cfg").exists() {
+                } else if crate::art::ready() {
                     ""
                 } else {
-                    "Android is set up the first time you install an app: keep Wi-Fi on."
+                    "Set up mobile apps first: Settings, Mobile apps"
                 }
                 .into(),
             );
@@ -882,6 +1309,10 @@ pub fn wire_apk(ui: &AppWindow, st: &Shared) {
     f.on_apk_install(with!(ui, st, |ui, s| {
         let Some((path, info)) = s.fx.apk.clone() else { return };
         let f = ui.global::<Files>();
+        if s.store.data.prefs.get("nx_noapk").map(|v| v == "1").unwrap_or(false) {
+            f.set_apk_msg(crate::i18n::tr("Installing apps from files is off in Settings, Security").into());
+            return;
+        }
         f.set_apk_state("installing".into());
         f.set_apk_msg(if f.get_apk_installed() { "Updating…" } else { "Installing…" }.into());
         if !s.live {
@@ -894,16 +1325,37 @@ pub fn wire_apk(ui: &AppWindow, st: &Shared) {
             std::mem::forget(t);
             return;
         }
-        if !crate::system::android_booted() {
-            f.set_apk_msg("Starting Android, then installing. This can take a few minutes".into());
-        }
         let label = info.label.clone();
         let update = f.get_apk_installed();
         std::thread::spawn(move || {
-            let res = crate::system::install_apk(&path);
+            let res = crate::art::install(&path, None, None);
+            let tried = res.as_ref().ok().map(|i| {
+                crate::ctl_wl::tryon::check(&i.package, !update, &|t| {
+                    let t = crate::i18n::tr(t).to_string();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = crate::controller::ui_handle() {
+                            ui.global::<Files>().set_apk_msg(t.into());
+                        }
+                    });
+                })
+            });
             let _ = slint::invoke_from_event_loop(move || match res {
-                Ok(()) if update => apk_result(true, format!("{label} is updated.")),
-                Ok(()) => apk_result(true, format!("{label} is installed. You'll find it on the home screen.")),
+                Ok(_) if update && !matches!(tried, Some(crate::ctl_wl::tryon::Tried::Fails(_))) => apk_result(true, format!("{label} is updated.")),
+                Ok(_) => {
+                    let tried = tried.unwrap_or(crate::ctl_wl::tryon::Tried::NotTried);
+                    apk_result(true, crate::ctl_wl::tryon::words(&tried, &label));
+                    if matches!(tried, crate::ctl_wl::tryon::Tried::Fails(_)) {
+                        return;
+                    }
+                    // a new app opens by itself, unless the page was closed meanwhile
+                    if let Some(ui) = crate::controller::ui_handle() {
+                        let f = ui.global::<Files>();
+                        if f.get_apk_shown() && f.get_apk_label() == label.as_str() {
+                            f.set_apk_shown(false);
+                            f.invoke_apk_open();
+                        }
+                    }
+                }
                 Err(e) => apk_result(false, e),
             });
         });

@@ -1,4 +1,4 @@
-//! Auto-rotate: the accelerometer (Kionix KX022 on the Lumia 735, through
+//! Auto-rotate: the accelerometer (through
 //! IIO; a DSP's accelerometer through iio-sensor-proxy) says how the phone is
 //! held, the backend turns the screen and the
 //! interface turns into place with an animation.
@@ -32,7 +32,7 @@ fn read(dir: &std::path::Path, axis: &str) -> Option<f32> {
 /// "a, b, c; d, e, f; g, h, i" from in_mount_matrix (identity when missing)
 fn mount_matrix(dir: &std::path::Path) -> [[f32; 3]; 3] {
     let id = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-    // KX022 (Lumia) names it in_mount_matrix, st_accel (LIS2HH12 on the
+    // some drivers name it in_mount_matrix, st_accel (LIS2HH12 on the
     // Galaxy Tab A 10.1) mount_matrix
     let Ok(t) = ["in_mount_matrix", "in_accel_mount_matrix", "mount_matrix"]
         .iter()
@@ -106,7 +106,7 @@ fn orientation(x: f32, y: f32, z: f32) -> Option<u32> {
         return None;
     }
     if ax > ay * 1.6 {
-        // left and right were swapped on the Lumia 735: x > 0 is the top to the left.
+        // x > 0 is the top to the left.
         // A device whose matrix gives the true Android frame (the Galaxy Tab A
         // 10.1) sets NOXEN_ROTATE_SWAP=1 for the other way round
         static SWAP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -245,6 +245,22 @@ thread_local! {
     static TURN_TIMER: std::cell::RefCell<Option<slint::Timer>> = const { std::cell::RefCell::new(None) };
 }
 
+thread_local! {
+    static TURNS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// How the new layout is pressed (across, down) to lie exactly over the old
+/// screen once turned back. `ratio`: short side by long side
+fn pressed(delta: i32, wide_now: bool, ratio: f32) -> (f32, f32) {
+    if delta.abs() != 90 {
+        (1.0, 1.0)
+    } else if wide_now {
+        (ratio, 1.0 / ratio)
+    } else {
+        (1.0 / ratio, ratio)
+    }
+}
+
 fn turn(ui: &AppWindow, deg: u32) {
     let from = NOW.with(|n| n.replace(deg));
     if from == deg {
@@ -257,20 +273,34 @@ fn turn(ui: &AppWindow, deg: u32) {
     if delta < -180 {
         delta += 360;
     }
+    let sh = ui.global::<Shell>();
+    let anim = !ui.global::<crate::Theme>().get_lite();
+    // the old screen, half its size, by the GPU (some 15 ms)
+    #[cfg(feature = "native")]
+    if anim && !sh.get_screen_off() {
+        crate::ctl_wl::in_picture(ui);
+        if let Some(i) = i_slint_renderer_skia::noxen_picture(ui.window(), 50) {
+            sh.set_rot_old(i);
+            sh.set_rot_under(true);
+        }
+    }
+    let was = ui.window().size();
     #[cfg(feature = "device")]
     i_slint_backend_linuxkms::set_runtime_rotation(deg);
-    let sh = ui.global::<Shell>();
     sh.set_landscape(deg == 90 || deg == 270);
-    // the new layout starts turned back to where the old one was, smaller
-    // so it fits, then turns into place
-    let anim = !ui.global::<crate::Theme>().get_lite();
+    // the new layout starts turned back and pressed into the place of the old
+    // one, whose picture is over it: the first frame looks like the last. Then
+    // both turn and take the new shape while the old one fades
     if anim {
         // while it turns the interface is drawn once into a layer and only
         // that picture is turned: smooth on a slow GPU
         sh.set_rotating(true);
         sh.set_rot_snap(true);
         sh.set_rot_from(-delta as f32);
-        sh.set_rot_scale(if delta.abs() == 90 { 360.0 / 640.0 } else { 1.0 });
+        let (long, short) = (was.width.max(was.height).max(1) as f32, was.width.min(was.height).max(1) as f32);
+        let (sx, sy) = pressed(delta, deg == 90 || deg == 270, short / long);
+        sh.set_rot_sx(sx);
+        sh.set_rot_sy(sy);
         // the turn starts once the new layout has been drawn into the layer.
         // That first frame takes 50 to 200 ms on the Tab A (a whole new
         // layout, 1200 x 1920): a fixed wait started the turn while it was
@@ -289,12 +319,21 @@ fn turn(ui: &AppWindow, deg: u32) {
             let sh = ui.global::<Shell>();
             sh.set_rot_snap(false);
             sh.set_rot_from(0.0);
-            sh.set_rot_scale(1.0);
+            sh.set_rot_sx(1.0);
+            sh.set_rot_sy(1.0);
+            sh.set_rot_under(false);
             let w = ui.as_weak();
-            // the turn's 360 ms, then the layer goes
-            slint::Timer::single_shot(std::time::Duration::from_millis(400), move || {
+            // the turn's 420 ms, then the layer and the old picture go
+            let turned = TURNS.with(|t| { t.set(t.get() + 1); t.get() });
+            slint::Timer::single_shot(std::time::Duration::from_millis(460), move || {
+                // turned again meanwhile: that turn ends it
+                if TURNS.with(|t| t.get()) != turned || TURN_TIMER.with(|t| t.borrow().as_ref().is_some_and(|t| t.running())) {
+                    return;
+                }
                 if let Some(ui) = w.upgrade() {
-                    ui.global::<Shell>().set_rotating(false);
+                    let sh = ui.global::<Shell>();
+                    sh.set_rotating(false);
+                    sh.set_rot_old(slint::Image::default());
                 }
             });
         });
@@ -316,6 +355,18 @@ fn allowed(ui: &AppWindow) -> bool {
 /// the app closes. u32::MAX = not set
 static MANUAL: AtomicU32 = AtomicU32::new(u32::MAX);
 
+/// Which way round: a hand's turn first, then what the app asks for (a game on
+/// its side: either side, as the sensor says), then the sensor
+fn wanted(ok: bool, manual: Option<u32>, app: Option<bool>, sensor: u32) -> u32 {
+    match (ok, manual, app) {
+        (false, ..) => 0,
+        (_, Some(m), _) => m,
+        (_, _, Some(true)) => if sensor == 270 { 270 } else { 90 },
+        (_, _, Some(false)) => 0,
+        _ => sensor,
+    }
+}
+
 /// Called often on the UI thread: follow the sensor when allowed
 fn tick() {
     let Some(ui) = ui_handle() else { return };
@@ -326,11 +377,14 @@ fn tick() {
     if manual != u32::MAX && !ok {
         // the app closed: upright again, the hand turn is over
         MANUAL.store(u32::MAX, Ordering::Relaxed);
-        if !on {
-            TIMER.with(|t| *t.borrow_mut() = None);
-        }
     }
-    let want = if !ok { 0 } else if manual != u32::MAX { manual } else if on { WANTED.load(Ordering::Relaxed) } else { 0 };
+    let sensor = if on { WANTED.load(Ordering::Relaxed) } else { 0 };
+    let g = ui.global::<Shell>();
+    let app = if g.get_wl_app() && g.get_app_open() { crate::ctl_wl::way() } else { None };
+    let want = wanted(ok, (manual != u32::MAX).then_some(manual), app, sensor);
+    if !on && want == 0 && (manual == u32::MAX || !ok) && !crate::ctl_wl::any_way() {
+        TIMER.with(|t| *t.borrow_mut() = None);
+    }
     turn(&ui, want);
 }
 
@@ -345,7 +399,11 @@ pub fn rotate_by_hand(ui: &AppWindow) {
     let next = if now == 0 { 90 } else { 0 };
     MANUAL.store(next, Ordering::Relaxed);
     turn(ui, next);
-    // the tick that ends it when the app closes, also with auto-rotate off
+    watch();
+}
+
+/// The tick that ends a turn when the app closes, also with auto-rotate off
+pub fn watch() {
     TIMER.with(|t| {
         let mut t = t.borrow_mut();
         if t.is_none() {
@@ -354,6 +412,11 @@ pub fn rotate_by_hand(ui: &AppWindow) {
             *t = Some(timer);
         }
     });
+}
+
+/// The test file's `turn 0`, `turn 90`, `turn 270`; anything else: the sensor again
+pub fn test_turn(deg: Option<u32>) {
+    MANUAL.store(deg.unwrap_or(u32::MAX), Ordering::Relaxed);
 }
 
 /// Switch auto-rotate on or off (quick settings tile, Display settings)
@@ -387,5 +450,30 @@ pub fn apply(ui: &AppWindow, on: bool) {
     });
     if !on {
         turn(ui, 0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Pressed, then turned a quarter: the new layout lies exactly over the
+    /// screen, whichever way it was held
+    #[test]
+    fn an_app_can_ask_for_its_side() {
+        use super::wanted;
+        assert_eq!(wanted(true, None, Some(true), 0), 90);
+        assert_eq!(wanted(true, None, Some(true), 270), 270);
+        assert_eq!(wanted(true, None, Some(false), 90), 0);
+        assert_eq!(wanted(true, None, None, 90), 90);
+        assert_eq!(wanted(true, Some(0), Some(true), 90), 0);
+        assert_eq!(wanted(false, None, Some(true), 90), 0);
+    }
+
+    #[test]
+    fn a_turn_starts_over_the_old_screen() {
+        for (delta, w, h) in [(90, 1920.0f32, 1200.0f32), (-90, 1200.0, 1920.0)] {
+            let (sx, sy) = super::pressed(delta, w > h, 1200.0 / 1920.0);
+            assert!((w * sx - h).abs() < 0.01 && (h * sy - w).abs() < 0.01);
+        }
+        assert_eq!(super::pressed(180, true, 0.6), (1.0, 1.0));
     }
 }

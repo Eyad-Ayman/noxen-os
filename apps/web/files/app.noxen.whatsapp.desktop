@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=WhatsApp
+Comment=Chats, linked to your phone
+Exec=/usr/bin/noxen-app whatsapp
+Icon=/usr/share/noxen/apps/whatsapp.png
+StartupWMClass=app.noxen.whatsapp
+Categories=Network;
+Terminal=false

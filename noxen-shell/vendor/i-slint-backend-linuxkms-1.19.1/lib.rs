@@ -66,13 +66,35 @@ mod drmoutput;
 mod dlopen;
 
 #[cfg(target_os = "linux")]
+mod late;
+#[cfg(target_os = "linux")]
+mod faster;
+#[cfg(target_os = "linux")]
+mod ahead;
+#[cfg(target_os = "linux")]
 mod display;
+#[cfg(all(target_os = "linux", feature = "renderer-skia-opengl"))]
+mod over;
+#[cfg(all(target_os = "linux", feature = "renderer-skia-opengl"))]
+pub use over::{Picture as OverPicture, over_blank, over_forget, over_off, over_ready, over_show};
 /// NOXEN OS: turn the screen at runtime (auto-rotate)
 #[cfg(target_os = "linux")]
 pub use display::set_runtime_rotation;
+#[cfg(target_os = "linux")]
+pub use frame_stats::frame_mark;
+#[cfg(target_os = "linux")]
+pub use late::{frames_and_late, take_late, Late, Why};
+#[cfg(target_os = "linux")]
+pub use ahead::set_touch_ahead;
+pub use faster::set_faster_screen;
+#[cfg(target_os = "linux")]
 pub use display::{frame_rate, hold_full_rate, note_input, panel_refresh_hz, set_frame_rate};
 #[cfg(target_os = "linux")]
-pub use calloop_backend::{set_clipboard_hook, set_touch_hook};
+pub use calloop_backend::{forget_clipboard, set_clipboard_hook, set_touch_gate, set_touch_hook, set_typing_area};
+#[cfg(target_os = "linux")]
+pub use fullscreenwindowadapter::{Field, field};
+#[cfg(target_os = "linux")]
+pub use fullscreenwindowadapter::set_pointer_scale;
 
 #[cfg(target_os = "linux")]
 mod renderer {
@@ -87,10 +109,6 @@ mod renderer {
     pub mod dmabuf;
     #[cfg(feature = "renderer-femtovg")]
     pub mod femtovg;
-    #[cfg(all(feature = "renderer-femtovg", feature = "renderer-software"))]
-    pub mod femtovg_mdp;
-    #[cfg(all(feature = "renderer-femtovg", feature = "renderer-software", feature = "renderer-skia-opengl"))]
-    pub mod skia_mdp;
     #[cfg(feature = "renderer-femtovg-wgpu")]
     pub mod femtovg_dmabuf;
     #[cfg(feature = "renderer-femtovg-wgpu")]
@@ -150,6 +168,14 @@ mod renderer {
         )))
     }
 }
+
+// NOXEN OS: the clock animations run on
+#[cfg(target_os = "linux")]
+mod motion_clock;
+
+// NOXEN OS: frames straight to the screen or through the queue
+#[cfg(target_os = "linux")]
+mod pace;
 
 #[cfg(target_os = "linux")]
 mod calloop_backend;

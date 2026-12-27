@@ -1,0 +1,209 @@
+// Photos: the pictures edge to edge under a title that floats, by day and
+// month; albums; and a dark viewer where only the picture speaks.
+// src/apps/photos.rs
+
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Shell } from "../data.slint";
+import { Icon, Icons, StatusBar, RoundButton, NavBar, EmptyState, Field } from "../components.slint";
+
+export struct PhCell { thumb: image, ready: bool, fav: bool }
+// a heading (head) or a row of pictures
+export struct PhRow { head: string, cells: [PhCell] }
+export struct PhAlbum { key: string, name: string, count: int, cover: image, ready: bool }
+
+export global PhotosG {
+    in-out property <int> tab: 0;
+    in property <bool> ready;
+    in property <int> count;
+    in property <[PhRow]> rows;
+    in property <[PhAlbum]> albums;
+    in property <string> album;
+    in property <string> album-name;
+    callback load();
+    callback layout(int);
+    callback want(int);
+    callback open(int, int);
+    callback open-album(string);
+    callback look-for(string);
+    // the viewer
+    in property <bool> viewer;
+    in property <image> pic;
+    in property <string> title;
+    in property <string> info;
+    in property <string> pos;
+    in property <bool> fav;
+    in property <bool> armed;
+    callback step(int);
+    callback like();
+    callback remove();
+    callback wallpaper();
+    callback edit();
+    callback close-viewer();
+    // back inside the app; false: nothing to go back from
+    callback back() -> bool;
+}
+
+component Grid inherits Rectangle {
+    in property <int> cols;
+    property <length> gap: 3px;
+    property <length> cell: (root.width - (root.cols - 1) * root.gap) / root.cols;
+    ListView {
+        for r[i] in PhotosG.rows: row := Rectangle {
+            property <int> n: i;
+            property <bool> top: i == 0;
+            // room for the title over the first heading, and for the bar
+            // under the last row
+            height: (r.head != "" ? (self.top ? 156px : 60px) : root.cell + root.gap) + (i == PhotosG.rows.length - 1 ? 110px : 0px);
+            init => { if (r.head == "") { PhotosG.want(self.n); } }
+            changed n => { if (r.head == "") { PhotosG.want(self.n); } }
+            if r.head != "": Text {
+                x: 20px; y: row.top ? 116px : 20px; width: parent.width - 40px; text: r.head; overflow: elide;
+                color: Theme.on-surface; font-family: Theme.display; font-size: 20px; font-weight: 600;
+            }
+            for c[k] in r.cells: Rectangle {
+                x: k * (root.cell + root.gap); y: 0; width: root.cell; height: root.cell;
+                background: Theme.container-high; clip: true;
+                if c.ready: Image { width: parent.width; height: parent.height; source: c.thumb; image-fit: cover; }
+                if c.fav: Icon { x: 8px; y: parent.height - 28px; d: Icons.star-f; size: 20px; tint: #ffffff; }
+                if ta.pressed: Rectangle { background: #00000040; }
+                ta := TouchArea { clicked => { PhotosG.open(i, k); } }
+            }
+        }
+    }
+}
+
+component Albums inherits Flickable {
+    property <int> cols: max(2, floor(root.width / 240px));
+    property <length> cw: (root.width - 40px - (root.cols - 1) * 18px) / root.cols;
+    viewport-height: 120px + ceil(PhotosG.albums.length / root.cols) * (root.cw + 66px) + 100px;
+    for a[i] in PhotosG.albums: Rectangle {
+        x: 20px + mod(i, root.cols) * (root.cw + 18px); y: 120px + floor(i / root.cols) * (root.cw + 66px);
+        width: root.cw; height: root.cw + 50px;
+        transform-scale: ta.pressed ? 0.97 : 1;
+        animate transform-scale { duration: 160ms; easing: Theme.ease; }
+        Rectangle {
+            y: 0; height: root.cw; border-radius: 26px; clip: true; background: Theme.container-high;
+            if a.ready: Image { width: parent.width; height: parent.height; source: a.cover; image-fit: cover; }
+            if !a.ready: Icon { d: Icons.picture-f; size: 40px; tint: Theme.on-surface-variant; }
+        }
+        Text { x: 4px; y: root.cw + 8px; width: parent.width - 8px; text: a.name; overflow: elide; color: Theme.on-surface; font-family: Theme.body; font-size: 15px; font-weight: 600; }
+        Text { x: 4px; y: root.cw + 28px; text: a.count; color: Theme.on-surface-variant; font-family: Theme.body; font-size: 13px; }
+        ta := TouchArea { clicked => { PhotosG.open-album(a.key); } }
+    }
+}
+
+// a glass button on the picture
+component VButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <color> tint: #ffffff;
+    callback clicked();
+    width: root.label == "" ? 50px : t.preferred-width + 62px; height: 50px; border-radius: 25px;
+    background: #2a2a2ed9; border-width: 1px;
+    border-color: @linear-gradient(150deg, #ffffff7a 0%, #ffffff1c 30%, #ffffff0f 65%, #ffffff48 100%);
+    opacity: ta.pressed ? 0.6 : 1; animate opacity { duration: ta.pressed ? 60ms : 260ms; easing: ease-out; }
+    animate width { duration: 200ms; easing: Theme.ease; }
+    Icon { x: 13px; d: root.icon; size: 24px; tint: root.tint; }
+    t := Text { x: 46px; visible: root.label != ""; text: root.label; color: root.tint; font-family: Theme.body; font-size: 15px; font-weight: 600; }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+component Viewer inherits Rectangle {
+    background: #000000;
+    property <bool> bare;
+    property <float> zoom: 1;
+    property <length> pull: tap.pressed && root.zoom == 1 ? tap.mouse-x - tap.pressed-x : 0px;
+    // the picture as large as it fits
+    property <float> k: min(root.width / 1px / max(1, PhotosG.pic.width), root.height / 1px / max(1, PhotosG.pic.height));
+    f := Flickable {
+        viewport-width: root.width * root.zoom; viewport-height: root.height * root.zoom;
+        Image {
+            x: (parent.viewport-width - self.width) / 2 + root.pull; y: (parent.viewport-height - self.height) / 2;
+            width: PhotosG.pic.width * root.k * root.zoom * 1px; height: PhotosG.pic.height * root.k * root.zoom * 1px;
+            source: PhotosG.pic; image-fit: fill;
+        }
+        tap := TouchArea {
+            width: parent.viewport-width; height: parent.viewport-height;
+            property <bool> swiped;
+            clicked => { if (!self.swiped) { root.bare = !root.bare; } }
+            double-clicked => {
+                if (root.zoom == 1) {
+                    root.zoom = 2.5;
+                    f.viewport-x = max(root.width - root.width * 2.5, min(0px, root.width / 2 - self.mouse-x * 2.5));
+                    f.viewport-y = max(root.height - root.height * 2.5, min(0px, root.height / 2 - self.mouse-y * 2.5));
+                } else { root.zoom = 1; f.viewport-x = 0px; f.viewport-y = 0px; }
+            }
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down) { self.swiped = false; }
+                if (e.kind == PointerEventKind.up && root.zoom == 1) {
+                    if (abs((self.mouse-x - self.pressed-x) / 1px) > 12) { self.swiped = true; }
+                    if (self.mouse-x - self.pressed-x > 80px) { PhotosG.step(-1); }
+                    if (self.pressed-x - self.mouse-x > 80px) { PhotosG.step(1); }
+                }
+            }
+        }
+    }
+    if !root.bare: Rectangle {
+        y: 0; height: 130px; background: @linear-gradient(180deg, #000000a6 0%, #00000000 100%);
+        VButton { x: 16px; y: 36px; icon: Icons.back; clicked => { PhotosG.close-viewer(); } }
+        Text { x: 80px; y: 38px; width: parent.width - 160px; horizontal-alignment: center; text: PhotosG.title; color: #ffffff; font-family: Theme.display; font-size: 17px; font-weight: 600; }
+        Text { x: 80px; y: 62px; width: parent.width - 160px; horizontal-alignment: center; text: PhotosG.info; overflow: elide; color: #ffffffb3; font-family: Theme.body; font-size: 13px; }
+        Text { x: parent.width - 96px; y: 50px; width: 80px; horizontal-alignment: right; text: PhotosG.pos; color: #ffffffb3; font-family: Theme.body; font-size: 13px; }
+    }
+    if !root.bare: Rectangle {
+        y: parent.height - 120px; height: 120px; background: @linear-gradient(0deg, #000000a6 0%, #00000000 100%);
+        HorizontalLayout {
+            y: 38px; height: 50px; alignment: center; spacing: 12px;
+            VButton { icon: PhotosG.fav ? Icons.star-f : Icons.star; tint: PhotosG.fav ? #ffd60a : #ffffff; clicked => { PhotosG.like(); } }
+            VButton { icon: Icons.edit-f; label: @tr("Edit"); clicked => { PhotosG.edit(); } }
+            VButton { icon: Icons.palette-f; label: @tr("Wallpaper"); clicked => { PhotosG.wallpaper(); } }
+            VButton { icon: Icons.trash; tint: PhotosG.armed ? #ff6961 : #ffffff; label: PhotosG.armed ? @tr("Tap again to delete") : ""; clicked => { PhotosG.remove(); } }
+        }
+    }
+}
+
+export component PhotosApp inherits Rectangle {
+    background: Theme.surface; clip: true;
+    property <int> cols: max(3, round(root.width / 190px));
+    changed cols => { PhotosG.layout(root.cols); }
+    init => { PhotosG.layout(root.cols); PhotosG.load(); }
+    property <bool> finding: false;
+    property <bool> grid: PhotosG.tab == 0 || PhotosG.album != "";
+    if root.grid: Grid { property <float> appear: 0; animate appear { duration: Shell.fresh ? 0ms : Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999; cols: root.cols; }
+    if !root.grid: Albums { property <float> appear: 0; animate appear { duration: Shell.fresh ? 0ms : Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999; }
+    if root.grid && PhotosG.ready && PhotosG.count == 0: EmptyState {
+        icon: Icons.picture-f; title: root.finding ? @tr("Nothing found") : @tr("No pictures yet"); hint: root.finding ? @tr("Try a name, an album, a month or a year") : @tr("Photos, screenshots and pictures from Files show here");
+    }
+    // the title over a soft fade, never a bar
+    Rectangle {
+        y: 0; height: 128px; background: @linear-gradient(180deg, Theme.surface 0%, Theme.surface.with-alpha(0.82) 55%, Theme.surface.with-alpha(0) 100%);
+        if PhotosG.album != "": RoundButton { x: 16px; y: 42px; icon: Icons.back; clicked => { PhotosG.open-album(""); } }
+        Text {
+            visible: !root.finding;
+            x: PhotosG.album != "" ? 76px : 20px; y: 42px; width: parent.width - self.x - 76px; height: 44px; vertical-alignment: center; overflow: elide;
+            text: PhotosG.album != "" ? PhotosG.album-name : PhotosG.tab == 0 ? @tr("Photos") : @tr("Albums");
+            color: Theme.on-surface; font-family: Theme.display; font-size: 32px; font-weight: 700;
+        }
+        if root.finding && root.grid: Field {
+            property <float> appear: 0; animate appear { duration: Theme.pop; easing: Theme.decel; }
+            init => { self.appear = 1; self.focus-it(); }
+            opacity: self.appear;
+            x: PhotosG.album != "" ? 76px : 20px; y: 40px; width: parent.width - self.x - 76px;
+            placeholder: @tr("A name, an album, a month or a year");
+            edited(t) => { PhotosG.look-for(t); }
+        }
+        if root.grid: RoundButton {
+            x: parent.width - 60px; y: 42px; icon: root.finding ? Icons.close : Icons.search;
+            clicked => { root.finding = !root.finding; if (!root.finding) { PhotosG.look-for(""); } }
+        }
+    }
+    StatusBar { y: 0; width: parent.width; }
+    if PhotosG.album == "": NavBar {
+        x: 0; y: root.height - 88px; width: root.width;
+        selected: PhotosG.tab;
+        items: [{ label: @tr("Library"), icon: Icons.picture, icon-f: Icons.picture-f }, { label: @tr("Albums"), icon: Icons.folder, icon-f: Icons.folder-f }];
+        picked(i) => { if (root.finding) { root.finding = false; PhotosG.look-for(""); } PhotosG.tab = i; }
+    }
+    if PhotosG.viewer: Viewer { property <float> appear: 0; animate appear { duration: Shell.fresh ? 0ms : Theme.pop; easing: Theme.decel; } init => { self.appear = 1; } opacity: self.appear; cache-rendering-hint: self.appear < 0.999; }
+}

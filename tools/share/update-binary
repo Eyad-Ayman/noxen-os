@@ -1,0 +1,176 @@
+#!/sbin/sh
+# NOXEN OS, installed from a recovery (NOXEN Recovery or TWRP).
+# Copyright 2026 the NOXEN OS project, GPLv3.
+#
+# Writes SYSTEM and BOOT, and RECOVERY and the two start pictures in PARAM when
+# the ZIP has them. Nothing else. Everything is checked before the first
+# byte is written, and read back after the last one.
+# NX_BY, NX_KEEP, NX_DEVICE, NX_BATTERY: other places, for the tests.
+OUT=$2 ZIP=$3 NX_ID=
+BY=${NX_BY:-/dev/block/platform/13540000.dwmmc0/by-name}
+KEEP=${NX_KEEP:-/data/noxen-recovery}
+
+say() { [ -n "$NX_BY" ] && echo "$*" || printf 'ui_print %s\nui_print\n' "$*" >> "/proc/self/fd/$OUT"; }
+bar() { [ -n "$NX_BY" ] || echo "progress $1 $2" >> "/proc/self/fd/$OUT"; }
+stop() { say " "; say "! $1"; [ -n "$2" ] && say "  $2"; exit 1; }
+raw() { unzip -p "$ZIP" "$1"; }
+# a part of a ZIP that was locked for one tablet opens with that tablet's number
+get() { if [ -n "$NX_ID" ]; then raw "$1.nx" | "$OPEN"; else raw "$1"; fi; }
+unpack() { get system.img.gz | { if command -v pigz >/dev/null 2>&1; then pigz -dc; else gzip -dc; fi; }; }
+sum() { sha256sum | cut -c1-64; }
+fact() { raw facts | sed -n "s/^$1=//p"; }
+size() { blockdev --getsize64 "$1" 2>/dev/null || stat -L -c %s "$1"; }
+
+# the first N bytes of a partition. The recovery's head cannot count past 2 GB
+# ("Bad address"), dd can
+first() { if [ $(($1 % 1048576)) = 0 ]; then dd if="$2" bs=1048576 count=$(($1 / 1048576)) 2>/dev/null; else head -c "$1" "$2"; fi; }
+has() { [ -n "$(fact "$1")" ]; }
+# some recoveries have a dd that refuses "notrunc" and writes nothing
+DD=
+for x in dd "toybox dd" "busybox dd"; do $x if=/dev/null of=/dev/null conv=notrunc >/dev/null 2>&1 && { DD=$x; break; }; done
+# the start pictures: "NAME AT COUNT SHA HEAD KNOWN..." a line, in blocks of 512
+# (see update-splash: PARAM also holds the bootloader's own settings)
+pics() { get list | while read -r l; do "$1" $l || exit 1; done; }
+part() { dd if="$BY/PARAM" bs=512 skip="$1" count="$2" 2>/dev/null | sum; }
+p_good() { [ "$(get "$1" | sum)" = "$4" ]; }
+p_known() { n=$(part "$2" "$3"); [ "$(part $(($2 - 1)) 1)" = "$5" ] || return 1; shift 5; case " $* " in *" $n "*) ;; *) return 1 ;; esac; }
+p_new() { get "$1" | $DD of="$BY/PARAM" bs=512 seek="$2" conv=notrunc 2>/dev/null; }
+p_same() { [ "$(part "$2" "$3")" = "$4" ]; }
+p_old() { $DD if="$KEEP/param-before.img" of="$BY/PARAM" bs=512 skip="$2" seek="$2" count="$3" conv=notrunc 2>/dev/null; }
+# a whole partition kept as a file, and the file compared with it
+keep() { mkdir -p "$KEEP" && rm -f "$KEEP/$2" && cat "$BY/$1" > "$KEEP/$2.new" && sync && [ "$(sum < "$KEEP/$2.new")" = "$(sum < "$BY/$1")" ] && mv "$KEEP/$2.new" "$KEEP/$2" || { rm -f "$KEEP/$2.new"; return 1; }; }
+
+# the tablet's NOXEN number, as Settings > About shows it (src/core/update.rs):
+# from the number burned into the storage chip
+number() {
+	for c in ${NX_CID:-/sys/block/mmcblk0/device/cid /sys/block/mmcblk1/device/cid}; do
+		[ "$(cat "${c%cid}type" 2>/dev/null)" = MMC ] || [ -n "$NX_CID" ] || continue
+		i=$(tr -d ' \n' < "$c" 2>/dev/null | cut -c1-30); [ ${#i} = 30 ] || continue
+		printf 'noxen-id:%s' "$i" | sha256sum | cut -c1-12 | tr a-f A-F | sed 's/\(....\)\(....\)\(....\)/\1-\2-\3/'
+		return
+	done
+}
+
+# the picture of the ZIP appears line by line, as fast as the system really goes
+# in: the kernel counts the sectors written. It only reads and prints
+draw() {
+	st=/sys/class/block/$(basename "$(readlink -f "$BY/SYSTEM")")/stat
+	done_() { awk '{ printf "%.0f", $7 / 2048 }' "$st" 2>/dev/null || echo 0; }
+	all=$(($(fact system_size) / 1048576)); n=$(raw art | wc -l); i=0; a=$(done_)
+	raw art | while IFS= read -r l; do
+		i=$((i + 1))
+		while [ -e "$1" ] && [ $((($(done_) - a) * n)) -lt $((all * i)) ]; do sleep 1; done
+		say "$l"
+	done
+}
+
+say " "
+say "NOXEN OS $(fact version)"
+# which build, and what may be expected of it
+if has build_number; then
+	case "$(fact build_kind)" in
+	official) k="official, for everybody" ;;
+	test) k="TEST: things may still go wrong" ;;
+	own) k="private, for one tablet only" ;;
+	*) k="unfinished, made while working" ;;
+	esac
+	say "Build $(fact build_number), $(fact build_date)"
+	say "$k"
+	say "$(fact build_serial)$(has copy && echo "  copy $(fact copy)")"
+fi
+say "Samsung Galaxy Tab A 10.1 (SM-T585)"
+say " "
+
+has for && { say "Test build for $(fact for)"; say " "; }
+
+# ---------- before anything is written
+d=${NX_DEVICE:-$(getprop ro.product.device) $(getprop ro.build.product) $(getprop ro.product.model)}
+case "$d" in *gtaxllte* | *SM-T585*) ;; *) stop "This is for the SM-T585 only. This tablet is: $d" "Nothing was changed" ;; esac
+if has locked; then
+	OPEN=${NX_OPEN:-/tmp/nxopen}
+	[ -n "$NX_OPEN" ] || { raw nxopen > $OPEN; chmod 755 $OPEN; }
+	ids=${NX_TABLET:-$(number) $(getprop ro.serialno) $(getprop ro.boot.serialno) $(tr ' ' '\n' < /proc/cmdline | sed -n 's/^androidboot.serialno=//p') $(cat /sys/class/android_usb/android0/iSerial 2>/dev/null)}
+	for i in $ids; do export NX_ID=$i; [ "$(get hello)" = NOXEN ] && break; unset NX_ID; done
+	[ -n "$NX_ID" ] || stop "This file was made for another tablet" "This one is $(number). Nothing was changed"
+fi
+[ -n "$DD" ] || stop "This recovery has no way to write a partition" "Nothing was changed"
+[ -e "$BY/SYSTEM" ] && [ -e "$BY/BOOT" ] || stop "SYSTEM or BOOT was not found" "Nothing was changed"
+b=${NX_BATTERY:-$(cat /sys/class/power_supply/battery/capacity 2>/dev/null || echo 100)}
+[ "$b" -ge 30 ] || stop "The battery is at $b%. Charge it to 30% first" "Nothing was changed"
+[ "$(size "$BY/SYSTEM")" -ge "$(fact system_size)" ] && [ "$(size "$BY/BOOT")" -ge "$(fact boot_size)" ] || stop "It does not fit" "Nothing was changed"
+if has recovery_sha; then [ -e "$BY/RECOVERY" ] && [ "$(size "$BY/RECOVERY")" -ge "$(fact recovery_size)" ] || stop "The recovery does not fit" "Nothing was changed"; fi
+
+say "1/4  Checking the file..."
+bar 0.3 60
+[ "$(get boot.img | sum)" = "$(fact boot_sha)" ] && [ "$(unpack | sum)" = "$(fact system_sha)" ] || stop "The file is damaged. Copy or download it again" "Nothing was changed"
+if has recovery_sha; then [ "$(get recovery.img | sum)" = "$(fact recovery_sha)" ] || stop "The file is damaged. Copy it again" "Nothing was changed"; fi
+if has pictures; then pics p_good || stop "The file is damaged. Copy it again" "Nothing was changed"; fi
+
+say "2/4  Keeping what is there now..."
+if [ -n "$NX_KEEP" ] || grep -q " /data " /proc/mounts 2>/dev/null || mount /data 2>/dev/null; then
+	keep BOOT boot-before-install.img && say "     in noxen-recovery, boot-before-install.img" || say "     BOOT could not be kept, going on"
+	kept=1
+else
+	say "     your data can't be opened, so it is not kept."
+	say "     If Android was here, format the data in the recovery after this"
+fi
+
+# ---------- from here on it must finish
+umount /system 2>/dev/null; umount /system_root 2>/dev/null
+say "3/4  Writing the system. Do not turn the tablet off..."
+bar 0.5 150
+say " "
+in_() { [ "$(first "$(fact system_size)" "$BY/SYSTEM" | sum)" = "$(fact system_sha)" ]; }
+if in_; then
+	draw /nowhere; say " "; say "     it is there already, and right"
+else
+	going=${NX_KEEP:-/tmp}/nx-going; : > "$going"
+	draw "$going" & pid=$!
+	unpack | $DD of="$BY/SYSTEM" bs=1048576 conv=notrunc 2>/dev/null
+	sync
+	# so that what is read back comes from the storage, not from memory
+	{ echo 3 > /proc/sys/vm/drop_caches; } 2>/dev/null
+	rm -f "$going"; wait $pid
+	say " "
+	say "     reading it back..."
+	in_ || stop "The system does not read back the same" "Install it again before you restart"
+fi
+
+say "4/4  Writing its kernel..."
+bar 0.1 5
+get boot.img | $DD of="$BY/BOOT" bs=1048576 conv=notrunc 2>/dev/null
+sync
+[ "$(first "$(fact boot_size)" "$BY/BOOT" | sum)" = "$(fact boot_sha)" ] || stop "The kernel does not read back the same" "Install it again before you restart"
+# an older start that failed says nothing about this one
+rm -f "$KEEP/tries" "$KEEP/sent" 2>/dev/null
+
+# the system is in. The other two only go in when the old one is kept, and a
+# failure here puts it back: the tablet starts either way
+if has recovery_sha; then
+	say "     The recovery..."
+	n=$(fact recovery_size)
+	if [ "$(first "$n" "$BY/RECOVERY" | sum)" = "$(fact recovery_sha)" ]; then say "     it is there already"
+	elif [ -z "$kept" ] || ! keep RECOVERY recovery-before.img; then say "     the old one can't be kept, so it stays"
+	else
+		get recovery.img | $DD of="$BY/RECOVERY" bs=1048576 conv=notrunc 2>/dev/null; sync
+		if [ "$(first "$n" "$BY/RECOVERY" | sum)" = "$(fact recovery_sha)" ]; then say "     written and checked"
+		else $DD if="$KEEP/recovery-before.img" of="$BY/RECOVERY" bs=1048576 conv=notrunc 2>/dev/null; sync; say "!    it did not read back the same, the old one returned"; bad=1; fi
+	fi
+fi
+if has pictures; then
+	say "     The start picture..."
+	if [ ! -e "$BY/PARAM" ] || ! pics p_known; then say "     the pictures here are unknown, so they stay"
+	elif pics p_same; then say "     it is there already"
+	elif [ -z "$kept" ] || ! keep PARAM param-before.img; then say "     the old one can't be kept, so it stays"
+	else
+		pics p_new; sync
+		if pics p_same; then say "     written and checked"
+		else pics p_old; sync; say "!    it did not read back the same, the old one returned"; bad=1; fi
+	fi
+fi
+
+say " "
+[ -z "$bad" ] || say "The system is in. Look above for what is not"
+say "Done, and checked. Your files were not touched"
+say "The first start takes a little longer"
+exit 0

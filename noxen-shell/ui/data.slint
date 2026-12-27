@@ -5,9 +5,9 @@ export struct DetoxItem { id: string, name: string, glyph: string, on: bool }
 // an app in the battery use list
 export struct BatApp { name: string, glyph: string, share: float, detail: string }
 // a small app icon inside a folder tile
-export struct MiniIcon { glyph: string, picture: image, has-picture: bool, tone: color, tone-on: color }
-export struct AppEntry { id: string, name: string, initial: string, android: bool, glyph: string, picture: image, has-picture: bool, badge: int, tone: color, tone-on: color, tone2: color, removable: bool, running: bool, folder: bool, kids: [MiniIcon] }
-export struct NotifItem { id: int, app: string, app-id: string, glyph: string, time: string, text: string, android: bool, progress: float, actions: int }
+export struct MiniIcon { glyph: string, picture: image, mono: image, has-picture: bool, tone: color, tone-on: color }
+export struct AppEntry { id: string, name: string, initial: string, android: bool, glyph: string, picture: image, mark: image, mono: image, ink: bool, has-picture: bool, badge: int, tone: color, tone-on: color, tone2: color, removable: bool, running: bool, folder: bool, kids: [MiniIcon] }
+export struct NotifItem { id: int, app: string, app-id: string, glyph: string, time: string, text: string, android: bool, progress: float, actions: int, more: int }
 export struct ToggleItem { id: string, label: string, glyph: string, on: bool }
 export struct RecentItem { id: string, name: string, glyph: string, mem: int, state: string, android: bool, shot: image, has-shot: bool }
 export struct DayCell { n: int, col: int, row: int, in-month: bool, today: bool, selected: bool, has-events: bool }
@@ -31,8 +31,12 @@ export struct TabRow { title: string, url: string, initial: string }
 // Settings > Storage: one kind of data, its share of the disk (frac) and
 // where its slice starts in the stacked bar (start)
 export struct StorageRow { label: string, size: string, detail: string, frac: float, start: float, icon: string, hue: int }
-export struct FileRow { name: string, info: string, kind: int, thumb: image, has-thumb: bool, selected: bool }
+export struct FileRow { name: string, info: string, kind: int, thumb: image, has-thumb: bool, selected: bool, tagged: bool, tag: color }
+// a row of the sheets of Plus
+export struct PRow { key: string, title: string, sub: string, dot: bool, colour: color }
 export struct CatRow { id: string, label: string, glyph: string, detail: string }
+// two names side by side in the credits, each with what it does
+export struct Credit { a: string, a-does: string, b: string, b-does: string }
 export struct WifiRow { ssid: string, signal: int, secure: bool, active: bool }
 
 export struct AlarmRow { id: int, time: string, label: string, days: string, on: bool, next: string, mask: int }
@@ -46,10 +50,15 @@ export struct Swatch { id: int, label: string, primary: color, secondary: color,
 export enum ScreenId { lock, home, switcher }
 
 export global Sys {
+    // the lock screen's button for a guest
+    in property <bool> guest: false;
+    callback guest-in();
     in property <string> time: "22:51";
     in property <string> hours: "22";
     in property <string> minutes: "51";
     in property <string> date: "Wednesday, November 25";
+    // for the status bar
+    in property <string> date-short: "Wed 25 Nov";
     // for the calendar widget: "WEDNESDAY" and "25"
     in property <string> weekday: "WEDNESDAY";
     in property <string> day-num: "25";
@@ -221,6 +230,11 @@ export global Sys {
     in property <bool> lock-notifs: true;
     // the PIN or pattern typed on the lock screen: true when it is right
     pure callback lock-check(string) -> bool;
+    // the keys of the PIN pad, mixed after each lock with the switch on
+    in property <[string]> pin-keys: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "<", "0", "OK"];
+    // seconds until a code can be tried again (five wrong ones)
+    in property <int> pin-wait: 0;
+    callback pin-wrong();
     // one icon per app with notifications, for the status bar and lock screen
     in property <[string]> notif-icons;
     in property <[string]> notif-apps;
@@ -229,12 +243,17 @@ export global Sys {
     in-out property <bool> touch-vib: true;
     // Night Light: strength of the amber layer over everything (0 = off)
     in property <float> night-alpha: 0;
+    in property <color> night-tint: #ffa64d;
     // Advanced Lab: Extra dim (a black layer, darker than the lowest
     // brightness), the status bar extras (RAM, heat, network speed as one
     // short text) and the battery percentage there
     in property <float> dim-alpha: 0;
     in property <string> sb-extra: "";
     in property <bool> sb-pct: false;
+    // icons left out of the status bar (Settings, System UI Mods)
+    in property <bool> sb-no-wifi: false;
+    in property <bool> sb-no-bt: false;
+    in property <bool> sb-no-notifs: true;
     // Suoni: 0 squillo, 1 vibrazione, 2 silenzioso
     in-out property <int> ringer: 0;
     in-out property <int> ringtone: 0;
@@ -243,6 +262,9 @@ export global Sys {
     callback set-ringer(int);
     callback set-ringtone(int);
     in property <[ToggleItem]> toggles;
+    // the same in two groups for the Control Center: the radios, the rest
+    in property <[ToggleItem]> radios;
+    in property <[ToggleItem]> others;
     // quick settings editor: the tiles not shown, and the edit callbacks
     in property <[ToggleItem]> toggles-hidden;
     in-out property <bool> qs-edit: false;
@@ -256,6 +278,7 @@ export global Sys {
     in-out property <float> media-volume: 0.6;
     in-out property <bool> auto-rotate: false;
     in-out property <bool> auto-bright: false;
+    in-out property <bool> tap-wake: false;
     in-out property <bool> has-light: false;
     // an accelerometer with a driver: Auto-rotate can work (Display settings)
     in-out property <bool> has-accel: true;
@@ -264,7 +287,7 @@ export global Sys {
     in-out property <bool> bat-ready: true;
     in-out property <bool> media-active: false;
     callback media-volume-changed(float);
-    in property <string> model: "Nokia Lumia 735";
+    in property <string> model: "Samsung Galaxy Tab A 10.1";
     in property <string> kernel: "";
     in property <string> version: "0.2.0";
     in property <string> update-state: "";
@@ -281,11 +304,18 @@ export global Sys {
     callback check-update();
     callback install-update();
     callback android-toggle();
-    in property <bool> android-warm: false;
-    callback android-warm-set(bool);
+    // the mobile apps system of older versions is still on the storage
+    in property <bool> android-old: false;
+    callback android-old-delete();
 }
 
 export struct WlLayer { x: length, y: length, w: length, h: length, img: image }
+
+// App lock: the PIN or pattern asked before a locked app opens
+export global AppLockG {
+    in-out property <bool> shown: false;
+    callback done();
+}
 
 export global Shell {
     // test switches for frame timing (NOXEN_ANIM_EXP, bits): 1 square window,
@@ -299,19 +329,39 @@ export global Shell {
     in-out property <bool> gbar-pass: false;
     // Boot animation (off in the web demo screenshots)
     in-out property <bool> show-splash: true;
+    // the maker's mark and model under its horizon (the tablet's own picture)
+    in property <image> device-mark;
+    in property <string> device-line;
+    // the start animation covers everything: nothing under it is drawn
+    in-out property <bool> splash-covers: false;
     in-out property <ScreenId> screen: ScreenId.lock;
     // Power key: screen black (AMOLED pixels off) and touches ignored
     in property <bool> screen-off: false;
     // Charger plugged in: short full-screen animation
     in property <bool> charge-anim: false;
     in-out property <bool> controls-open: false;
+    // the power key: the screen goes dark softly, then it is turned off
+    in-out property <bool> screen-fade: false;
     in-out property <bool> app-open: false;
+    // an app was tapped and the picture of the home under its window is being
+    // made: the window starts to grow with the next frame
+    in-out property <bool> arming: false;
+    // the open app is not on screen yet: its first page is there at once, only
+    // the ones after it fade in
+    in-out property <bool> fresh: true;
     // Outside app (Wayland: the browser, later Android) in the app window:
     // its latest picture, drawn by the compositor thread
     in-out property <bool> wl-app: false;
+    // the app on screen asked for the whole screen (a video, a game)
+    in-out property <bool> wl-full: false;
     in-out property <bool> wl-has-frame: false;
     // under the icon while an outside app opens
     in-out property <string> wl-status: "Opening…";
+    // an Android app starting: its icon, at once, until its first picture
+    in-out property <bool> wl-splash: false;
+    in-out property <image> wl-icon;
+    // the page a web app showed last, until its window is up
+    in-out property <image> wl-last;
     in-out property <image> wl-frame;
     // GPU path: the window's surfaces as layers (no copy)
     in-out property <[WlLayer]> wl-layers;
@@ -333,11 +383,25 @@ export global Shell {
     in-out property <length> from-size: 56px;
     // height of the start/end rectangle when it is not a square icon (a switcher card); -1 = square
     in-out property <length> from-h: -1px;
+    // set just before open-app by what is not a square (a widget): the
+    // window grows out of its whole shape
+    in-out property <length> grow-h: -1px;
+    // how the tablet leans, in degrees (light on glass, liquid charging)
+    in property <float> tilt: 0;
+    callback read-tilt();
+    // the frames of an opening, for the motion budget (src/perf/budget.rs)
+    callback open-step(float);
+    // this app opens slowly: no rounded clip while its window grows
+    in property <bool> plain-open: false;
     in-out property <bool> searching: false;
     in property <[AppEntry]> apps;
     in property <[AppEntry]> dock;
     in property <[RecentItem]> recents;
+    // the place of the first open app with this in its name (-1 none)
+    callback find-recent(string) -> int;
     callback open-app(string, length, length, length);
+    // a finger came down on an app's icon, not lifted yet; "": it swipes
+    callback touch-app(string);
     callback close-app();
     // a key under the screen was pressed (0 back, 1 home, 2 recent apps):
     // the seq changes on every press, main.slint acts on it
@@ -361,9 +425,16 @@ export global Shell {
     callback close-recent(string);
     callback close-all();
     callback refresh-mem();
+    // the panels or the lock screen move: saved pictures stay as they are
+    // (a list still gliding or a video under them is not drawn again)
+    callback hold-pictures(bool);
     // screen rotation animation (degrees still to turn, scale, no animation)
     in-out property <float> rot-from: 0;
-    in-out property <float> rot-scale: 1;
+    in-out property <float> rot-sx: 1;
+    in-out property <float> rot-sy: 1;
+    // the screen as it was before the turn, over the new one until it fades
+    in-out property <image> rot-old;
+    in-out property <bool> rot-under: false;
     in-out property <bool> rot-snap: false;
     in-out property <bool> rotating: false;
     // the screen is sideways (landscape)
@@ -376,8 +447,9 @@ export global Shell {
     in property <NotifItem> headsup;
     in-out property <bool> headsup-shown: false;
     in-out property <bool> volume-hud: false;
-    // a screenshot was just taken: the screen flashes white
-    in-out property <bool> shot-flash: false;
+    // a screenshot was just taken: it shows small at the corner
+    in-out property <bool> shot-show: false;
+    in-out property <image> shot-image;
     // true only while a screenshot or a recent-apps picture is taken: the
     // brightness and Night Light layers stay out of it (screenshots came
     // out dark, 05/12)
@@ -392,6 +464,8 @@ export global Shell {
     in-out property <NotifItem> quick-reply;
     in-out property <bool> quick-reply-open: false;
     callback notif-play(int);
+    // all of an app's notifications, or one card for them
+    callback notif-unfold(string);
     callback dismiss-notification(int);
     callback clear-notifications();
     callback volume-step(int);
@@ -432,6 +506,8 @@ export global Shell {
 }
 
 export global Cal {
+    // nothing in the calendar: lessons, tasks, days left, the next prayer
+    in property <string> day-text;
     in property <string> month-label: "November 2026";
     in property <[DayCell]> cells;
     in property <string> selected-label: "";
@@ -459,6 +535,13 @@ export global Notes {
     callback save(int, string, string);
     callback toggle-pin(int);
     callback remove(int);
+    // sound for the open note: the time while it records ("": not), how many
+    in property <string> recording;
+    in-out property <int> sounds: 0;
+    callback record(int);
+    callback mark();
+    callback count-sounds(int) -> int;
+    callback play-sound(int);
     // Checklists. The open note: its title, items to do and items done
     in property <bool> cur-checklist;
     in property <string> cur-title;
@@ -475,6 +558,9 @@ export global Notes {
     // leaving a checklist: an empty one (no title, no items) is dropped
     callback close-list(int);
 }
+
+// a face in the camera's picture, 0..1 of it
+export struct CamFace { x: float, y: float, w: float, h: float }
 
 export global Cam {
     in property <bool> available: false;
@@ -495,7 +581,7 @@ export global Cam {
     in property <bool> has-flash: false;
     // 0 off, 1 on for photos, 2 torch
     in-out property <int> flash: 0;
-    // 0 photo, 1 video
+    // 0 photo, 1 video, 2 night, 3 scan, 4 time-lapse
     in-out property <int> mode: 0;
     // a photo is being taken
     in property <bool> busy: false;
@@ -533,8 +619,49 @@ export global Cam {
     callback open-last();
     callback close-review();
     // a tap on the picture: focus again (a lens that moves, as on the
-    // Galaxy Tab A)
-    callback focus();
+    // Galaxy Tab A), where it was tapped, 0..1
+    callback focus(float, float);
+    // light in stops and the filter: the preview and the photo
+    in-out property <float> ev: 0;
+    in-out property <int> filter: 0;
+    in property <[string]> filters;
+    callback look-changed();
+    // how close, and what is in the middle
+    in-out property <float> zoom: 1;
+    in-out property <float> cx: 0.5;
+    in-out property <float> cy: 0.5;
+    // the front picture stays with the faces
+    in-out property <bool> follow: false;
+    in property <[CamFace]> faces;
+    // a photo as soon as one more face is there
+    in-out property <bool> waiting: false;
+    // the last photo thin over the preview
+    in-out property <bool> ghost: false;
+    in property <image> ghost-image;
+    // what a code in the picture says; link: it can be opened
+    in property <string> code;
+    in property <bool> code-link: false;
+    callback use-code();
+    // the edges of a sheet of paper (path commands, 0..1000), pages so far
+    in property <string> outline;
+    in-out property <bool> auto-scan: true;
+    in property <int> pages: 0;
+    in property <image> page-image;
+    callback scan-save();
+    callback scan-undo();
+    // how much of a night picture is in, 0..1
+    in property <float> progress: 0;
+    in property <bool> review-photo: false;
+    callback edit-last();
+    // its colours, in Studio
+    callback palette-last();
+    // a moment before and after each photo; the one shown has it
+    in-out property <bool> live-photo: false;
+    callback live-photo-toggle();
+    in property <bool> review-live: false;
+    callback play-live();
+    // the code seen is a NOXEN theme
+    in property <bool> code-theme: false;
 }
 
 // TV remote, filled by ctl_remote.rs on devices that ship an infrared helper
@@ -815,8 +942,93 @@ export global MailG {
 }
 
 export struct MediaRow { id: string, title: string, sub: string, art: image, has-art: bool, letter: string, playing: bool }
+// A copied text that can be dragged into another app
+export global Floats {
+    in-out property <string> text;
+    in property <string> shown;
+    callback drop-at(length, length, bool);
+    // the time of a screen recording ("": none)
+    in-out property <string> filming;
+    callback film-stop();
+}
+// The tablet as a computer's trackpad, and a controller's places
+export struct Place { name: string, x: float, y: float }
+export global Pad {
+    in-out property <bool> on: false;
+    // 1 joining, 2 ready, 3 not possible
+    in property <int> state: 0;
+    callback close();
+    callback moved(float, float, bool);
+    callback click(int);
+    callback hold(bool);
+    callback wheel(int);
+    callback text(string);
+    callback key(string, int);
+    pure public function has(m: int, bit: int) -> bool { mod(floor(m / bit), 2) == 1 }
+    pure public function flip(m: int, bit: int) -> int { root.has(m, bit) ? m - bit : m + bit }
+    in-out property <bool> places-on: false;
+    in-out property <[Place]> places;
+    callback places-done(bool);
+}
 // What plays now (Music, Radio, Podcasts share one player)
+// The last ideas (src/system/plus.rs, ui/noxen/plus.slint)
+export global Plus {
+    // a sheet with rows, a box that asks for a line
+    in-out property <bool> sheet-on: false;
+    // the sheet is a question of the app in front: it goes with that app
+    in-out property <bool> sheet-asks: false;
+    in property <string> sheet-title;
+    in property <[PRow]> sheet-rows;
+    callback pick(string);
+    in-out property <bool> ask-on: false;
+    in property <string> ask-title;
+    in property <string> ask-hint;
+    in property <bool> ask-secret: false;
+    callback ask-done(string);
+    // a code for a phone's camera
+    in-out property <bool> qr-on: false;
+    in property <image> qr-image;
+    in property <string> qr-title;
+    // a computer has the tablet's page open
+    in property <bool> pc-there: false;
+    in property <string> qr-text;
+    // a look at a file
+    in-out property <bool> look-on: false;
+    in property <string> look-title;
+    in property <image> look-image;
+    in property <string> look-text;
+    in-out property <bool> test-on: false;
+    in-out property <bool> mag-on: false;
+    in property <image> mag-image;
+    callback magnify();
+    in-out property <bool> frame-on: false;
+    in property <image> frame-image;
+    callback frame-close();
+    // the home's widgets and the lock screen
+    in property <image> photo;
+    in property <bool> has-photo: false;
+    in property <string> charge-left: "";
+    in property <string> prayer: "";
+    in property <string> prayer-at: "";
+    in property <string> day-name: "";
+    in property <string> day-left: "";
+    in property <[PRow]> recent-files;
+    in property <bool> folder-first: false;
+    callback folder-tap(string, length, length, length);
+    in property <bool> dock-hide: false;
+    in property <[string]> phrases;
+    // the microphone is recording
+    in property <bool> dots: true;
+    in property <bool> mic-on: false;
+    callback look-dots();
+    callback favourites();
+    // the field written in is a password: the keyboard learns nothing
+    in-out property <bool> secret: false;
+    callback front-changed();
+    callback lock-changed();
+}
 export global Audio {
+    in property <string> lyric: "";
     in property <bool> active: false;
     in property <string> title: "";
     in property <string> sub: "";
@@ -835,6 +1047,48 @@ export global Audio {
     callback prev();
     callback seek(float);
     callback stop();
+}
+export struct TubeItem { id: string, title: string, ch: string, info: string, dur: string, thumb: image, has-thumb: bool }
+// YouTube, native: src/apps/ctl_tube.rs
+export global Tube {
+    in property <[string]> topics;
+    in-out property <int> tab: 0;
+    in property <[TubeItem]> list;
+    in property <[TubeItem]> next;
+    in property <bool> loading: false;
+    in property <string> error: "";
+    // the video on the screen
+    in-out property <bool> watching: false;
+    in-out property <bool> full: false;
+    in-out property <bool> autoplay: true;
+    in property <string> title: "";
+    in property <string> channel: "";
+    in property <string> info: "";
+    in property <string> problem: "";
+    in property <image> frame;
+    in property <bool> has-frame: false;
+    in property <bool> waiting: false;
+    in property <bool> playing: false;
+    in property <bool> followed: false;
+    in property <bool> kept: false;
+    in property <float> progress: 0;
+    in property <string> pos: "0:00";
+    in property <string> dur: "";
+    in property <string> speed: "1x";
+    callback opened();
+    callback tick();
+    callback choose(int);
+    callback search(string);
+    callback open(int, bool);
+    callback leave();
+    callback retry();
+    callback toggle();
+    callback seek(float);
+    callback jump(int);
+    callback next-speed();
+    callback follow();
+    callback keep();
+    callback forget();
 }
 export global Music {
     in property <[MediaRow]> tracks;
@@ -894,6 +1148,10 @@ export global WebG {
     in-out property <int> zoom-pct: 100;
     callback zoom(int);
     callback desktop-site();
+    // "reader", "save", "forget" (this site's data), "translate"
+    callback page-do(string);
+    // what you wrote about this page
+    in property <string> page-note;
     callback typed(string);
     callback copy-link();
     // bookmarks (a row under the address field) and the star in the menu
@@ -904,6 +1162,8 @@ export global WebG {
     // Add to home screen: name and glyph ("" = the site's own icon)
     in-out property <bool> home-sheet: false;
     callback add-home(string, string);
+    // as an app of its own: no address bar, its own logins
+    in-out property <bool> home-own: true;
     // text selected in the page (hold a word): Copy, Select all, Search
     in-out property <string> selection: "";
     callback sel-copy();
@@ -968,10 +1228,39 @@ export global Files {
     in property <string> sel-name: "";
     // copy or move waiting for a destination: "", "copy", "move"
     in property <string> clip-mode: "";
+    // the video in a small window over the other apps
+    in-out property <bool> afloat: false;
+    callback float-video();
+    // the PDF page shown opens in Studio, to write on
+    callback write-on();
+    // folders kept open, and the one shown
+    in property <[string]> tabs;
+    in property <int> tab: 0;
+    callback tab-new();
+    callback tab-go(int);
+    callback tab-close(int);
+    // a second folder beside the first
+    in-out property <bool> two: false;
+    in property <string> two-label;
+    in property <bool> two-up: false;
+    in property <[FileRow]> two-entries;
+    callback two-open(int);
+    callback two-back();
+    callback two-show();
+    // the chosen files go there: copied, or moved
+    callback two-take(bool);
+    // the two change places
+    callback two-swap();
     in property <int> clip-count: 0;
     // a file job running on its own thread
     in property <bool> busy: false;
     in property <string> busy-label: "";
+    // how far a copy is, 0 to 1 (below 0: not counted), and in words
+    in property <float> busy-part: -1;
+    in property <string> busy-amount;
+    in property <bool> held: false;
+    // 0 go on, 1 wait, 2 give up
+    callback hold(int);
     callback select(int);
     callback select-all();
     callback clear-selection();
@@ -979,6 +1268,11 @@ export global Files {
     callback cancel-clip();
     callback paste();
     callback rename-selected(string);
+    in property <bool> trash-on: true;
+    callback open-trash();
+    callback drop-on(int);
+    callback more-selected();
+    callback hide-selected();
     callback remove-selected();
     // Installatore APK
     in-out property <bool> apk-shown: false;
@@ -1003,6 +1297,10 @@ export global Files {
     callback mkdir(string);
     callback remove(int);
     callback close-viewer();
+    // the video: 1x, 1.5x ...; the pictures one after the other
+    in property <string> speed: "1x";
+    callback next-speed();
+    in-out property <bool> slideshow: false;
     callback next();
     callback prev();
     callback play-pause();
@@ -1013,7 +1311,16 @@ export global Files {
 }
 
 export struct OptRow { key: string, label: string, hint: string, kind: int, on: bool, choices: [string], sel: int }
+// a whole theme on the Themes page
+export struct ThemeCard { name: string, wallpaper: int, icons: int, shape: int, surface: color, accent: color, on: bool }
+
 export global Settings {
+    // the Google account (src/apps/gdrive.rs); no name: not signed in
+    in property <string> acct-name: "";
+    in property <string> acct-mail: "";
+    in property <image> acct-pic;
+    in property <bool> acct-photo: false;
+    in property <[ThemeCard]> theme-cards;
     // rows still applying a change (CPU speed, RAM boost...): a spinning wheel
     in property <string> busy-key: "";
     // the choice sheet of list rows (lock screen shortcuts, timeout...)
@@ -1027,10 +1334,13 @@ export global Settings {
     in property <bool> lang-busy: false;
     // a short text asked from a row (the device name in About)
     in-out property <bool> name-open: false;
+    in property <bool> name-private: false;
     in property <string> name-title;
     in property <string> name-text;
     callback name-done(string);
     in-out property <string> page: "";
+    // the page of the main list that is open (lit in the sidebar)
+    in property <string> section: "";
     // Lock screen setup: 1 choose a PIN, 2 a pattern; verify the current one first
     in-out property <int> lock-setup: 0;
     in-out property <bool> lock-setup-open: false;
@@ -1045,10 +1355,11 @@ export global Settings {
     in property <[string]> bt-devices;
     in property <string> storage-used: "";
     in property <string> storage-total: "";
-    // About: the tiles under the NOXEN OS header
-    in property <string> about-cpu: "";
-    in property <string> about-screen: "";
-    in property <string> about-arch: "";
+    // About: its head and credits are drawn (noxen/about.slint)
+    in property <bool> about-on: false;
+    in property <bool> about-open: false;
+    in property <[Credit]> about-made;
+    in property <string> about-notice: "";
     in property <float> storage-ratio: 0;
     in property <string> storage-free: "";
     in property <[StorageRow]> storage-rows;
@@ -1117,12 +1428,16 @@ export global Style {
     // small copies for the picker: the eleven full ones decoded were 40 MB of
     // RAM; the chosen one alone comes from Rust (wp-image)
     in property <[image]> wallpapers: [
-        @image-url("wallpapers/thumbs/nebula.jpg"), @image-url("wallpapers/thumbs/aurora.jpg"), @image-url("wallpapers/thumbs/ember.jpg"), @image-url("wallpapers/thumbs/glacier.jpg"), @image-url("wallpapers/thumbs/graphite.jpg"), @image-url("wallpapers/thumbs/prism.jpg"), @image-url("wallpapers/thumbs/lagoon.jpg"), @image-url("wallpapers/thumbs/sunrise.jpg"), @image-url("wallpapers/thumbs/forest.jpg"), @image-url("wallpapers/thumbs/rose.jpg"), @image-url("wallpapers/thumbs/midnight.jpg"), @image-url("wallpapers/thumbs/obsidian.png"), @image-url("wallpapers/thumbs/depth.png")];
+        @image-url("wallpapers/thumbs/nebula.jpg"), @image-url("wallpapers/thumbs/aurora.jpg"), @image-url("wallpapers/thumbs/ember.jpg"), @image-url("wallpapers/thumbs/glacier.jpg"), @image-url("wallpapers/thumbs/graphite.jpg"), @image-url("wallpapers/thumbs/prism.jpg"), @image-url("wallpapers/thumbs/lagoon.jpg"), @image-url("wallpapers/thumbs/sunrise.jpg"), @image-url("wallpapers/thumbs/forest.jpg"), @image-url("wallpapers/thumbs/rose.jpg"), @image-url("wallpapers/thumbs/midnight.jpg"), @image-url("wallpapers/thumbs/obsidian.png"), @image-url("wallpapers/thumbs/depth.png"), @image-url("wallpapers/thumbs/flow.jpg"), @image-url("wallpapers/thumbs/flowday.jpg"), @image-url("wallpapers/thumbs/dune.jpg"), @image-url("wallpapers/thumbs/tide.jpg")];
     // the chosen wallpaper, full size
     in property <image> wp-image;
     // the wallpaper blurred (glass behind the PIN pad and sheets)
     in property <image> wp-blur;
-    in property <[string]> wallpaper-names: ["Nebula", "Aurora", "Ember", "Glacier", "Graphite", "Prism", "Lagoon", "Sunrise", "Forest", "Rosé", "Midnight", "Obsidian Flow", "Indigo Depth"];
+    // the calmest of three heights for the lock screen's clock in this picture
+    in property <int> clock-calm: 0;
+    // 0 at the top, 1 lower, 2 where the picture is calm
+    in property <int> clock-place: 0;
+    in property <[string]> wallpaper-names: ["Nebula", "Aurora", "Ember", "Glacier", "Graphite", "Prism", "Lagoon", "Sunrise", "Forest", "Rosé", "Midnight", "Obsidian Flow", "Indigo Depth", "Flow", "Flow Day", "Dune", "Tide"];
     // 0 cerchio, 1 squircle, 2 cookie, 3 trifoglio, 4 sole
     in-out property <int> icon-shape: 2;
     // 0 a tema, 1 colori, 2 mono, 3 contorno
@@ -1135,7 +1450,7 @@ export global Style {
     in-out property <int> palette: 0;
     // 0 tonal spot, 1 vibrante, 2 espressivo, 3 neutro, 4 monocromo, 5 AMOLED
     in-out property <int> scheme: 0;
-    // AMOLED: black everywhere, the wallpaper too, Lumia accent colours
+    // AMOLED: black everywhere, the wallpaper too, bright accent colours
     in property <bool> amoled: false;
     in-out property <float> font-scale: 1.0;
     in-out property <bool> bold-text: false;
@@ -1196,6 +1511,9 @@ export global Calc {
     in property <string> expr;
     in property <string> result;
     callback key(string);
+    // the scientific keys, and their angles in radians
+    in-out property <bool> sci: false;
+    in property <bool> rad: false;
 }
 
 // Prima accensione: benvenuto, data e ora
@@ -1211,13 +1529,24 @@ export global Setup {
     in-out property <int> minute: 0;
     in property <int> first-dow: 0;
     in property <int> days: 31;
+    // the last step was forward: the page comes in from that side
+    in-out property <bool> forward: true;
+    // the wheels were turned: only then the clock is set at the end
+    in-out property <bool> touched: false;
+    in property <[string]> langs: ["English"];
+    in property <int> lang: 0;
+    callback pick-lang(int);
+    // the clock again (after the time zone)
+    callback now();
     callback month-changed(int, int);
     callback finish();
 }
 
 
 // NOXEN Store: Android apps (F-Droid, curated), Linux apps, NOXEN apps
-export struct StoreItem { id: string, glyph: string, name: string, summary: string, category: string, version: string, size: string, icon: image, has-icon: bool, action: string, busy: bool, progress: float, fixed: bool }
+export struct StoreItem { id: string, glyph: string, name: string, summary: string, category: string, version: string, size: string, icon: image, has-icon: bool, action: string, busy: bool, progress: float, fixed: bool, hue: int, initial: string }
+export struct StoreShelf { title: string, key: string, items: [StoreItem] }
+export struct StoreFact { k: string, v: string }
 // Detox: a quiet phone. A big clock, two or three apps, nothing else
 export global DetoxG {
     in-out property <bool> active: false;
@@ -1263,6 +1592,7 @@ export global StoreG {
     in property <StoreItem> detail;
     in property <string> detail-desc: "";
     in property <string> detail-meta: "";
+    in property <[StoreFact]> detail-facts;
     in property <[image]> detail-shots;
     // a Linux app: what it may use (off until allowed here)
     in property <bool> detail-perms: false;
@@ -1274,14 +1604,23 @@ export global StoreG {
     in property <[StoreItem]> updates;
     // Linux apps (Alpine, curated)
     in property <[StoreItem]> linux;
-    in-out property <bool> updates-open: false;
+    in property <[StoreItem]> installed;
     callback update-all();
+    // 0 Today, 1 Games, 2 Apps, 3 Linux, 4 NOXEN, 5 Updates, 6 Search
     in-out property <int> tab: 0;
-    in property <[StoreItem]> apps;
+    in property <[StoreItem]> today;
+    in property <[StoreShelf]> shelves;
+    in property <[StoreShelf]> game-shelves;
+    // a category page: its key ("" none) and its title
+    in-out property <string> cat: "";
+    in-out property <string> cat-title: "";
+    callback open-cat(string, string);
+    // the icon of an app that is on screen
+    callback want(string);
     in property <[StoreItem]> system;
     in property <string> state: "";
     in property <bool> loading: false;
-    callback refresh();
+    callback refresh(); callback alive();
     // install, update, open or remove, by the row's action
     callback act(string);
     callback remove(string);
