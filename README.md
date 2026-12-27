@@ -1,5 +1,7 @@
 <div align="center">
 
+<a href="https://eyad-ayman.github.io/noxen-os/"><img src="site/img/banner.jpg" alt="NOXEN OS: a system for every device, for now on the Galaxy Tab A 10.1" width="100%"></a>
+
 # NOXEN OS
 
 **A fast, light Linux system meant for every device. For now it runs on one: the Samsung Galaxy Tab A 10.1 (2016) LTE, SM-T585.**
@@ -7,8 +9,6 @@
 Its own interface, smooth at 60 fps on the GPU, Linux and Android apps, signed over-the-air updates, and a full control center for people who like to tune their device.
 
 [Website](https://eyad-ayman.github.io/noxen-os/) · [Telegram: @noxenos](https://t.me/noxenos) · [What works](#what-works-and-what-is-left) · [Features](#features) · [Building](#building)
-
-![NOXEN OS on the Galaxy Tab A 10.1](site/img/share.jpg)
 
 Made by **[Eyad Ayman](https://eyad-ayman.github.io/)**, designer and developer from Cairo, Egypt.
 
