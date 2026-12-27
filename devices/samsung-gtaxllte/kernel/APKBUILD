@@ -1,24 +1,18 @@
-# NOXEN OS: Linux 7.3 from the LineageOS port for the Galaxy Tab A 10.1
-# (2016) Wi-Fi, SM-T580 (github.com/alessandro-fontana/linux-exynos7870,
-# branch gtaxlwifi/7.3, Linux 7.3.8): the display (DECON, DSI, HX8279D
-# panel), touch and touch keys, GPU, eMMC in HS400 with enhanced strobe,
-# Wi-Fi, Bluetooth, sound, both cameras, the hardware video codec (MFC),
-# battery, charger, CPU frequency scaling (cpufreq-dt), the CPU and GPU
-# temperature sensor and CPU idle states. The SM-T585 is the same board
-# with an LTE modem: exynos7870-gtaxllte.dts includes the SM-T580's DECON
-# device tree, with the CPU voltages and the 1690 MHz overclock NOXEN OS
-# runs on this tablet, and one patch lets the CPU clock reach 1690 MHz.
-# Kernel config: the 7.1 one of this port, with every option of the
-# SM-T580's gtaxlwifi_defconfig it lacked (Android security ones aside).
+# The kernel of NOXEN OS: Linux 7.3.11 for the Samsung Galaxy Tab A 10.1
+# (2016) LTE, SM-T585, from github.com/Eyad-Ayman/linux-noxen: the display
+# (DECON, DSI, HX8279D panel), touch and touch keys, GPU, eMMC in HS400 with
+# enhanced strobe, Wi-Fi, Bluetooth, sound, both cameras, the video codec
+# (MFC), battery, charger, CPU frequency scaling, the CPU and GPU temperature
+# sensor and CPU idle states. What it stands on: NOTICE, and that tree's log.
 maintainer="methanal <kauschluss+methanal@disroot.org>"
 pkgname=linux-postmarketos-exynos7870
 pkgver=7.3.11
 pkgrel=0
-pkgdesc="Exynos 7870 Linux 7.3 (LineageOS gtaxl tree) for the Galaxy Tab A 10.1 LTE (NOXEN OS)"
+pkgdesc="Linux 7.3 of NOXEN OS for the Galaxy Tab A 10.1 LTE"
 arch="aarch64"
 _carch="arm64"
 _flavor="postmarketos-exynos7870"
-url="https://github.com/alessandro-fontana/linux-exynos7870"
+url="https://github.com/Eyad-Ayman/linux-noxen"
 license="GPL-2.0-only"
 options="!strip !check !tracedeps pmb:cross-native"
 makedepends="
@@ -38,27 +32,19 @@ makedepends="
 	zstd
 "
 
-# alessandro-fontana/linux-exynos7870, branch gtaxlwifi/7.3 (Linux 7.3.8)
-_commit="405038d55f42f9389d614bd2060851ac3561141e"
+# linux-noxen, branch noxen/7.3
+_commit="30cd99a0dc4867970f8fa31226c170fcaef0256c"
 _config="config-$_flavor.aarch64"
 
 source="
-	linux-exynos7870-$_commit.tar.gz::https://github.com/alessandro-fontana/linux-exynos7870/archive/$_commit.tar.gz
+	linux-noxen-$_commit.tar.gz::https://github.com/Eyad-Ayman/linux-noxen/archive/$_commit.tar.gz
 	$_config
 	exynos7870-gtaxllte.dts
-	0001-clk-samsung-exynos7870-let-a-board-offer-1690-MHz-on.patch
-	0002-clk-samsung-exynos7870-offer-the-1146-MHz-G3D-PLL-ra.patch
-	0003-cpuidle-dt-a-state-can-start-disabled.patch
-	0004-drm-panfrost-give-a-job-three-seconds.patch
-	linux-7.3.8-to-7.3.11-noxen.diff.xz
 "
-builddir="$srcdir/linux-exynos7870-$_commit"
+builddir="$srcdir/linux-noxen-$_commit"
 
 prepare() {
 	default_prepare
-	# kernel.org's 7.3.9, 7.3.10 and 7.3.11, made to fit this tree, and two
-	# scheduler values of the Zen kernel (base slice 0.4 ms, migration cost 0.3 ms)
-	unxz -c "$srcdir"/linux-7.3.8-to-7.3.11-noxen.diff.xz | patch -p1 -N -s
 	cp "$srcdir/$_config" .config
 
 	# NOXEN OS: the tablet's own device tree (devices/samsung-gtaxllte/kernel)
@@ -98,12 +84,7 @@ package() {
 }
 
 sha512sums="
-9b00ceb406671731b29a04e12c81ec6e931d5764b972b592bb4df39429369d1e02a515e7349ff6c35d9a36a849f5939b66f3f63aaf81440180adc09ec3f5d0ff  linux-exynos7870-405038d55f42f9389d614bd2060851ac3561141e.tar.gz
+d77da0689211e1b2082c97ee1e00c6207fef562361612c9f975fb3bdfcba114a1e870552803f4cc4c863289dd3a7058caddc45e8c8db6a9efc4602f8f6334ea4  linux-noxen-30cd99a0dc4867970f8fa31226c170fcaef0256c.tar.gz
 a894b9e32b1702850937b8d2fe20866abff60c47f3d94d8279a9e2f5b05dbd9752cb34efae7112408f6c17627181f6cb4fefafdc88bfa93acf1dbc90517f6ba2  config-postmarketos-exynos7870.aarch64
 836ef6de8d03e7384922c1596dabb889e8308e82289d6dd7e3ffc73aee6f03c6f2fdd7a8a20c367e2db3b17032c9deeb9497f401df8627b3fc309cc9b14d5a31  exynos7870-gtaxllte.dts
-9c5370a074efc101ec2e5077f2ece3c691c8043f3c9add40c2da22774b9c23d444481ae5a088de81d552dae584939b704df684016c6fa1d53e6bf542c4fa5c21  0001-clk-samsung-exynos7870-let-a-board-offer-1690-MHz-on.patch
-fd486df04f1bfa76a4df41defc0f7bba7bad662d4e6e5ec4d9cc63d7cab56aad2bdab28e0028f11ae7208749f0e94e64e3fe23ef2d867f42af87a4dc147efe20  0002-clk-samsung-exynos7870-offer-the-1146-MHz-G3D-PLL-ra.patch
-2d3219f6afa096d1404134c402b3e19bc9240b0b9e859b273a5e69688cd9985615eded2b50c2666b8dd9e842fa782ed15e92f232ef836ab11bf99af193f90745  0003-cpuidle-dt-a-state-can-start-disabled.patch
-0633ad3fb4c79ba813468afca1b6209028c1e725e22f05668c64f90f213b4b4aa31ac465a83c9cf0344585208214183a85a452347887644fcadfc141641a8369  0004-drm-panfrost-give-a-job-three-seconds.patch
-a071e559e5879878ca28d647cacf6838d99826aa667cb80bc1822c1fb8face3d19714de6afe72c704cee3a496cb7ba31ee26d42a013e3acc8febfc3dd1d9a552  linux-7.3.8-to-7.3.11-noxen.diff.xz
 "

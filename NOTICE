@@ -44,8 +44,10 @@ apps/words/typing.py) keeps the words that the vocabularies of OpenAI Whisper
 above (GPL-2.0-or-later) have in common.
 
 The system is built on postmarketOS (https://postmarketos.org) and Alpine
-Linux. The kernel comes from linux-exynos7870
-(https://github.com/alessandro-fontana/linux-exynos7870), GPL-2.0.
+Linux. The kernel (https://github.com/Eyad-Ayman/linux-noxen, GPL-2.0) is Linux
+with NOXEN OS's changes on top of the Exynos 7870 work in
+https://github.com/alessandro-fontana/linux-exynos7870; its log names the
+author of every change.
 
 The tablet in the pictures of the website, the README and posts (site/img):
 photographs by Alekc2m on Wikimedia Commons,

@@ -15,7 +15,8 @@
 - `kernel/exynos7870-gtaxllte.dts`: the tablet's mainline device tree. Facts come
   from the vendor (GPL) device tree `exynos7870-gtaxl_common.dtsi` /
   `exynos7870-gtaxllte_eur_open_05.dts`.
-- `kernel/APKBUILD` and the patches beside it: the kernel package.
+- `kernel/APKBUILD`: the kernel package. Its source is
+  [linux-noxen](https://github.com/Eyad-Ayman/linux-noxen).
 - `pmaports/device-samsung-gtaxllte/`: the postmarketOS device package (start,
   sleep, charging screen).
 - `pmaports/mesa/`: the graphics driver changes for the Mali-T830.

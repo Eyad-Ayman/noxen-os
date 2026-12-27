@@ -36,7 +36,7 @@ There is no desktop compositor and no Android underneath: the shell draws straig
 - **Android apps without Android**: a translation layer on ART with its sound, message boxes, video path and drawing calls rewritten or repaired.
 - **A Miracast receiver** of our own: a Windows laptop shows on the tablet at 1080p60, decoded by the video chip.
 - **Graphics driver work** for the one-core Mali-T830: compressed pictures between apps and shell, longer waits, a build for this processor.
-- **A kernel** for this tablet: Linux 7.3.11 with its device tree, drivers and storage at 251 MB/s (it began at 21).
+- **[A kernel](https://github.com/Eyad-Ayman/linux-noxen)** for this tablet: Linux 7.3.11 with its device tree, drivers and storage at 251 MB/s (it began at 21).
 - **NOXEN Recovery and one install file** with system, kernel, recovery and start picture, which reads every byte back.
 - **Lily**, an assistant in Egyptian Arabic and English that needs no internet.
 
