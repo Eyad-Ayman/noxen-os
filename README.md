@@ -2,7 +2,7 @@
 
 # NOXEN OS
 
-**A fast, light Linux system for the Samsung Galaxy Tab A 10.1 (2016) LTE, SM-T585.**
+**A fast, light Linux system meant for every device. For now it runs on one: the Samsung Galaxy Tab A 10.1 (2016) LTE, SM-T585.**
 
 Its own interface, smooth at 60 fps on the GPU, Linux and Android apps, signed over-the-air updates, and a full control center for people who like to tune their device.
 
@@ -24,7 +24,7 @@ There is no desktop compositor and no Android underneath: the shell draws straig
 
 | | |
 |---|---|
-| Device | Samsung Galaxy Tab A 10.1 (2016) LTE, SM-T585 (`gtaxllte`) |
+| Device, for now | Samsung Galaxy Tab A 10.1 (2016) LTE, SM-T585 (`gtaxllte`) |
 | Chip | Exynos 7870, 8× Cortex-A53, Mali-T830 MP1 (panfrost) |
 | RAM | 2 GB (plus zram and swap, managed by the system) |
 | Base | postmarketOS edge, OpenRC, Linux 7.3.11 |
@@ -123,6 +123,7 @@ As of 27 December 2026. This list is written by `tools/site/make.py`, the same o
 | Build number and serial on every build | Works |  |
 | NOXEN Recovery | Partly | The stuck buttons are fixed in the newest build, now being tried. |
 | Updates over the air | Partly | Signed and ready; the first public version has to come first. |
+| Other tablets and phones | Left to fix | Planned. For now only the SM-T585. |
 | Public download | Left to fix | The first version will be on this website. |
 <!-- /status -->
 
@@ -189,7 +190,7 @@ NOXEN OS updates itself from its own signed repository on GitHub Pages. Settings
 
 **The first version is not out yet.** It will be downloaded from the [website](https://eyad-ayman.github.io/noxen-os/#get). News: [@noxenos](https://t.me/noxenos) on Telegram.
 
-> Installing replaces Android on the tablet. Back up your data first. It is for the SM-T585 only.
+> Installing replaces Android on the tablet. Back up your data first. This version is for the SM-T585 only; other devices come later.
 
 1. Unlock the bootloader (Developer options, OEM unlock) and put a custom recovery for `gtaxllte` on the tablet.
 2. Back up everything, BOOT first.
@@ -264,7 +265,7 @@ Not made by or linked to Samsung or Google.
 
 ## بالعربي
 
-**NOXEN OS** نظام لينكس سريع وخفيف لتابلت سامسونج Galaxy Tab A 10.1 موديل SM-T585. ليه واجهته الخاصة اللي بتشتغل 60 فريم على كرت الشاشة، ومتجر فيه برامج لينكس وأندرويد، وتحديثات بتوصل لوحدها وموقّعة، و"المعمل المتقدم" للي بيحب يظبط جهازه بنفسه.
+**NOXEN OS** نظام لينكس سريع وخفيف لكل الأجهزة. حاليًا شغال على تابلت سامسونج Galaxy Tab A 10.1 موديل SM-T585 بس، والباقي بعدين. ليه واجهته الخاصة اللي بتشتغل 60 فريم على كرت الشاشة، ومتجر فيه برامج لينكس وأندرويد، وتحديثات بتوصل لوحدها وموقّعة، و"المعمل المتقدم" للي بيحب يظبط جهازه بنفسه.
 
 من عمل **إياد أيمن**. التحميل هيبقى من [الويبسايت](https://eyad-ayman.github.io/noxen-os/#get)، والأخبار على قناة تيليجرام [@noxenos](https://t.me/noxenos).
 

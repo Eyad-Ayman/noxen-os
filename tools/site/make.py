@@ -151,12 +151,13 @@ STATUS = [
         ("ok", "Build number and serial on every build", "رقم وسيريال لكل بيلد", "", ""),
         ("pt", "NOXEN Recovery", "ريكافري NOXEN", "The stuck buttons are fixed in the newest build, now being tried.", "الزراير اللي كانت بتعلق اتصلحت في آخر بيلد، وبتتجرب دلوقتي."),
         ("pt", "Updates over the air", "التحديثات من الهوا", "Signed and ready; the first public version has to come first.", "موقعة وجاهزة، ومستنية أول نسخة عامة."),
+        ("no", "Other tablets and phones", "تابلتات وموبايلات تانية", "Planned. For now only the SM-T585.", "في الخطة. حاليًا الـSM-T585 بس."),
         ("no", "Public download", "تحميل للجميع", "The first version will be on this website.", "أول نسخة هتنزل على الويبسايت ده."),
     ]),
 ]
 
 SUPPORT = [
-    ("Tablet", "التابلت", "Samsung Galaxy Tab A 10.1 (2016) LTE, <b>SM-T585</b>, code name gtaxllte. No other model.", "Samsung Galaxy Tab A 10.1 (2016) LTE، موديل <b>SM-T585</b>، اسمه الكودي gtaxllte. مفيش موديل تاني."),
+    ("Devices", "الأجهزة", "For now: Samsung Galaxy Tab A 10.1 (2016) LTE, <b>SM-T585</b>, code name gtaxllte. Other devices come later.", "حاليًا: Samsung Galaxy Tab A 10.1 (2016) LTE، موديل <b>SM-T585</b>، اسمه الكودي gtaxllte. وأجهزة تانية بعدين."),
     ("App types", "أنواع البرامج", "NOXEN apps, Linux packages from Alpine and postmarketOS, Android files (APK, XAPK, APKS, APKM), websites as apps, Windows programs through Wine", "برامج NOXEN، وبرامج لينكس من Alpine وpostmarketOS، وملفات أندرويد (APK وXAPK وAPKS وAPKM)، ومواقع كبرامج، وبرامج ويندوز بـWine"),
     ("App sources", "مصادر البرامج", "NOXEN Store, F-Droid, Alpine and postmarketOS repositories, or your own file", "متجر NOXEN، وF-Droid، ومخازن Alpine وpostmarketOS، أو ملف من عندك"),
     ("Screens it can show", "شاشات بيعرضها", "Windows (Miracast), iPhone, iPad and Mac (AirPlay), Android (scrcpy), any computer with Chrome or Edge", "ويندوز (Miracast)، وآيفون وآيباد وماك (AirPlay)، وأندرويد (scrcpy)، وأي كمبيوتر عليه كروم أو إيدج"),
@@ -180,7 +181,7 @@ SPECS = [
 
 FAQ = [
     ("Can I install it today?", "أقدر أثبته النهارده؟", 'Not yet. The first version will be on this page, in the <a href="#get">Download</a> section. The source is open, so you can also build it yourself.', 'لسه. أول نسخة هتنزل هنا في الصفحة، في قسم <a href="#get">التحميل</a>. والسورس مفتوح، فممكن تبنيه بنفسك.'),
-    ("Will it run on my other tablet or phone?", "هيشتغل على تابلت أو موبايل تاني؟", "No. The kernel, the graphics work and the installer are for the SM-T585 only. Even the Wi-Fi model, SM-T580, is refused.", "لأ. الكيرنال وشغل الجرافيك والتثبيت للـSM-T585 بس. حتى موديل الواي فاي SM-T580 بيترفض."),
+    ("Will it run on my other tablet or phone?", "هيشتغل على تابلت أو موبايل تاني؟", "Not yet. NOXEN OS is meant for every device, but for now the kernel and the installer are for the SM-T585 only. Do not install this version on anything else, not even the Wi-Fi model, SM-T580. The installer refuses it.", "لسه. NOXEN OS معمول لكل الأجهزة، بس حاليًا الكيرنال والتثبيت للـSM-T585 بس. متثبتش النسخة دي على أي جهاز تاني، حتى موديل الواي فاي SM-T580. المثبت هيرفضه."),
     ("Does it erase my tablet?", "هيمسح التابلت؟", "Coming from Android, yes: back up first. Moving from one NOXEN build to the next keeps your files.", "لو جاي من أندرويد، أيوه: خد نسخة احتياطية الأول. لكن من بيلد NOXEN للي بعده ملفاتك بتفضل."),
     ("Do WhatsApp, Instagram and banking apps work?", "واتساب وإنستجرام وبرامج البنوك شغالة؟", "WhatsApp, Instagram and others are there as website apps. Banking apps check for a certified Android device, and this is not one.", "واتساب وإنستجرام وغيرهم موجودين كبرامج ويب. برامج البنوك بتشترط جهاز أندرويد معتمد، وده مش جهاز معتمد."),
     ("Are the pictures real?", "الصور حقيقية؟", "The tablet is a photograph of a real Galaxy Tab A 10.1 (2016). The screens in it are drawn by NOXEN's own interface code, with sample content.", "التابلت صورة فوتوغرافية لجهاز Galaxy Tab A 10.1 (2016) حقيقي. والشاشات اللي جواه مرسومة بكود واجهة NOXEN نفسه، بمحتوى تجريبي."),
@@ -196,13 +197,13 @@ a(f'''<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>NOXEN OS: a system of its own for the Galaxy Tab A 10.1</title>
-<meta name="description" content="NOXEN OS is a Linux system made for one tablet, the Samsung Galaxy Tab A 10.1 (SM-T585): its own 60 fps interface, Android apps without Android, a wireless display, and Lily. By Eyad Ayman.">
+<title>NOXEN OS: a system for every device, first on the Galaxy Tab A 10.1</title>
+<meta name="description" content="NOXEN OS is a Linux system meant for every device, for now on the Samsung Galaxy Tab A 10.1 (SM-T585): its own 60 fps interface, Android apps without Android, a wireless display, and Lily. By Eyad Ayman.">
 <meta name="author" content="Eyad Ayman">
 <meta name="theme-color" content="#05060b">
 <meta property="og:type" content="website">
 <meta property="og:title" content="NOXEN OS. Beyond ordinary.">
-<meta property="og:description" content="A 2016 tablet with a system built for it alone.">
+<meta property="og:description" content="A system for every device. First, a tablet from 2016.">
 <meta property="og:url" content="https://eyad-ayman.github.io/noxen-os/">
 <meta property="og:image" content="https://eyad-ayman.github.io/noxen-os/img/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -210,7 +211,7 @@ a(f'''<!DOCTYPE html>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,200..700&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 ''')
@@ -221,8 +222,8 @@ a(f'''<header class="bar"><span class="bar-l"><time id="clock">NOXEN OS</time><s
 
 a('<main>')
 a('<section class="hero" id="top"><div class="walls" aria-hidden="true"><i id="wa"></i><i id="wb"></i></div><div class="wrap hero-in"><div class="hero-t">')
-a(t("h1", "A 2016 tablet.<br>A system built<br>for it alone.", "تابلت من 2016.<br>ونظام معمول له لوحده."))
-a(t("p", "NOXEN OS replaces Android on the Samsung Galaxy Tab A 10.1 with a new Linux system and an interface written for its exact screen, chip and 2 GB of memory.", "نظام NOXEN OS بيشيل أندرويد من تابلت سامسونج Galaxy Tab A 10.1، ويحط مكانه نظام لينكس جديد وواجهة مكتوبة لشاشته وشريحته والـ2 جيجا رام بتوعه.", "lead"))
+a(t("h1", "A system for<br>every device.<br>First, this tablet.", "نظام لكل الأجهزة.<br>والبداية بالتابلت ده."))
+a(t("p", "NOXEN OS replaces Android with a new Linux system and an interface of its own. For now it runs on one device, the Samsung Galaxy Tab A 10.1 from 2016. More come after it.", "نظام NOXEN OS بيشيل أندرويد ويحط مكانه نظام لينكس جديد وواجهة خاصة بيه. حاليًا شغال على جهاز واحد: تابلت سامسونج Galaxy Tab A 10.1 من 2016. والباقي بعده.", "lead"))
 a(f'<div class="cta"><a class="btn main" href="#get">{ic("download")}' + t("span", "Download", "تحميل") + f'</a><a class="btn" href="{TG}">{ic("plane")}<span dir="ltr">@noxenos</span></a><a class="btn" href="{GH}">{ic("github")}' + t("span", "Source code", "السورس كود") + '</a></div>')
 a('<div class="looks" role="group" aria-label="Looks">')
 for k, en, ar, c in LOOKS:
@@ -244,7 +245,7 @@ a('</div></section>')
 
 a('<section class="wrap sec" id="made"><div class="head">')
 a(t("h2", "What we made", "عملنا إيه"))
-a(t("p", "A kernel, a graphics driver, a recovery, an installer, an Android layer and an interface, all aimed at one device. The repository holds about 113,000 lines of code, and it started as a fork of Cheip OS.", "كيرنال وتعريف كارت شاشة وريكافري ومثبت وطبقة أندرويد وواجهة، كلهم موجهين لجهاز واحد. المستودع فيه حوالي 113 ألف سطر كود، وبدأ كنسخة من Cheip OS.", "sub"))
+a(t("p", "A kernel, a graphics driver, a recovery, an installer, an Android layer and an interface, all working together on the first device. The repository holds about 113,000 lines of code, and it started as a fork of Cheip OS.", "كيرنال وتعريف كارت شاشة وريكافري ومثبت وطبقة أندرويد وواجهة، كلهم شغالين مع بعض على أول جهاز. المستودع فيه حوالي 113 ألف سطر كود، وبدأ كنسخة من Cheip OS.", "sub"))
 a('</div><div class="made">')
 for i, h, har, b, bar in MADE:
     a(f'<article>{ic(i)}' + t("h3", h, har) + t("p", b, bar) + '</article>')
@@ -341,7 +342,7 @@ a('<nav class="dock" aria-label="Sections">')
 for k, i, en, ar in DOCK:
     a(f'<a href="#{k}">{ic(i)}' + t("span", en, ar) + '</a>')
 a(f'<hr><a class="tg" href="{TG}">{ic("plane")}' + t("span", "Telegram", "تيليجرام") + '</a></nav>')
-a('<script src="app.js?v=13"></script>\n</body>\n</html>')
+a('<script src="app.js?v=14"></script>\n</body>\n</html>')
 open(OUT, "w", encoding="utf-8", newline="\n").write("\n".join(p) + "\n")
 print("written", cnt)
 
