@@ -219,7 +219,7 @@ a(f'''<!DOCTYPE html>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,200..700&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 ''')
@@ -344,20 +344,15 @@ for q, qa, r, ra in FAQ:
 a('</section></main>')
 
 a('<footer class="wrap"><div>')
-a(t("p", "© 2026 Eyad Ayman. Free software under the GNU GPL 3.", "© 2026 إياد أيمن. برنامج حر برخصة GNU GPL 3."))
-a(t("p", f'Built on <a href="https://postmarketos.org">postmarketOS</a> and Alpine Linux. Kernel tree from <a href="https://github.com/alessandro-fontana/linux-exynos7870">linux-exynos7870</a>. The interface began as a fork of <a href="https://github.com/cheipstudio-cmyk/cheip-os">Cheip OS</a>. All credits are in the <a href="{GH}/blob/main/NOTICE">NOTICE</a>.',
-     f'مبني على <a href="https://postmarketos.org">postmarketOS</a> وAlpine Linux. الكيرنال من <a href="https://github.com/alessandro-fontana/linux-exynos7870">linux-exynos7870</a>. والواجهة بدأت كنسخة من <a href="https://github.com/cheipstudio-cmyk/cheip-os">Cheip OS</a>. كل الحقوق في ملف <a href="{GH}/blob/main/NOTICE">NOTICE</a>.'))
-FR, BK = "https://commons.wikimedia.org/?curid=103336318", "https://commons.wikimedia.org/?curid=103336301"
-CC = "https://creativecommons.org/licenses/by-sa/4.0/"
-a(t("p", f'Tablet photographs: <a href="{FR}">front</a> and <a href="{BK}">back</a> by Alekc2m, <a href="{CC}">CC BY-SA 4.0</a>, cut out, straightened and given NOXEN screens. The edited pictures carry the same licence.',
-     f'صور التابلت: <a href="{FR}">الوش</a> و<a href="{BK}">الضهر</a> تصوير Alekc2m، برخصة <a href="{CC}">CC BY-SA 4.0</a>، اتقصت واتعدلت واتحط فيها شاشات NOXEN. والصور المعدلة بنفس الرخصة.'))
-a(t("p", "Not made by or linked to Samsung or Google. Their names and logos are theirs.", "المشروع مش تبع سامسونج ولا جوجل. الأسماء والعلامات ملك أصحابها."))
+# the credits of others are in NOTICE; the photographs' licence asks for a way to them from this page
+a(t("p", "Made by Eyad Ayman", "من عمل إياد أيمن", "by"))
+a('<p>© 2026 · ' + f'<a href="{GH}/blob/main/NOTICE">' + t("span", "Licences", "الرخص") + '</a></p>')
 a('</div></footer>')
 a('<nav class="dock" aria-label="Sections">')
 for k, i, en, ar in DOCK:
     a(f'<a href="#{k}">{ic(i)}' + t("span", en, ar) + '</a>')
 a(f'<hr><a class="tg" href="{TG}">{ic("plane")}' + t("span", "Telegram", "تيليجرام") + '</a></nav>')
-a('<script src="app.js?v=16"></script>\n</body>\n</html>')
+a('<script src="app.js?v=17"></script>\n</body>\n</html>')
 open(OUT, "w", encoding="utf-8", newline="\n").write("\n".join(p) + "\n")
 print("written", cnt)
 
